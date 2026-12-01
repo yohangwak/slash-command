@@ -1863,6 +1863,14 @@ final class ClaudePickerTests: KoreanMessagesTestCase {
         let below = ["   Select model", "   ❯ 1.  Haiku 4.5 ✔   설명", "   ○ Effort not supported for Haiku 4.5",
                      "   Enter to set as default · s to use this session only · Esc to cancel", "I put some effort into how users need to adjust it"]
         XCTAssertNil(Picker.claudeEffort(below), "Not read below the hint line")
+        // A numbered line of the conversation below the hint is not the picker's last row: the real effort line is still read.
+        let numbered = ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ◉ xHigh effort ←/→ to adjust",
+                        "   Enter to set as default · s to use this session only · Esc to cancel", "1. next item", "2. other"]
+        XCTAssertEqual(Picker.claudeEffort(numbered), "xhigh")
+        let numberedHaiku = ["   Select model", "   ❯ 1.  Haiku 4.5 ✔   설명", "   ○ Effort not supported for Haiku 4.5",
+                             "   Enter to set as default · s to use this session only · Esc to cancel", "1. next item", "2. other"]
+        XCTAssertNil(Picker.claudeEffort(numberedHaiku))
+        XCTAssertTrue(Picker.claudeEffortUnsupported(numberedHaiku))
         // Positive control: the same quoted lines above a picker that does have its effort line.
         let opus = quoted + ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ◉ xHigh effort ←/→ to adjust",
                              "   Enter to set as default · s to use this session only · Esc to cancel"]
