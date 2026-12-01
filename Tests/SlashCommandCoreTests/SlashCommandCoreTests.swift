@@ -1859,6 +1859,10 @@ final class ClaudePickerTests: KoreanMessagesTestCase {
         XCTAssertTrue(Picker.claudeEffortUnsupported(haiku))
         // The picker is closed and the conversation shows the same words: no picker, no effort.
         XCTAssertNil(Picker.claudeEffort(quoted + ["────", "❯", "────", "  ⏵⏵ auto mode on"]))
+        // Below the hint line is the conversation again (a snapshot taken while the picker is closing, or text drawn after it).
+        let below = ["   Select model", "   ❯ 1.  Haiku 4.5 ✔   설명", "   ○ Effort not supported for Haiku 4.5",
+                     "   Enter to set as default · s to use this session only · Esc to cancel", "I put some effort into how users need to adjust it"]
+        XCTAssertNil(Picker.claudeEffort(below), "Not read below the hint line")
         // Positive control: the same quoted lines above a picker that does have its effort line.
         let opus = quoted + ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ◉ xHigh effort ←/→ to adjust",
                              "   Enter to set as default · s to use this session only · Esc to cancel"]

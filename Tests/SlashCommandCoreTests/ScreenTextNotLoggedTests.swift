@@ -95,13 +95,16 @@ final class ScreenTextNotLoggedTests: KoreanMessagesTestCase {
         }
     }
 
-    func testOpenCodeTopRowOfADialogWithoutTheWantedRowIsNotLogged() throws {
+    /// The log says which preset name was not found and among how many rows, but never the row read from the screen.
+    func testOpenCodeNoRowLogHasThePresetAndTheRowCountButNotTheRow() throws {
         let config = try openCodeConfig()
         let io = FakeOpenCode(configURL: config)
-        io.models[0] = .init(name: "MARKOC-Model", provider: "OpenCode Go", variants: [], variant: nil)
-        XCTAssertThrowsError(try openCode(io, config: config).apply(AgentPreset(model: "MARKOC-Mod", effort: ""))) {
-            assertLogHasNoScreenText($0, marker: "MARKOC-Model")
-            XCTAssertFalse(SlashCommandError.logText($0).contains("MARKOC"), "The wanted name may be a dialog row too: \(SlashCommandError.logText($0))")
+        io.models[0] = .init(name: "SCREENROW-Model", provider: "OpenCode Go", variants: [], variant: nil)
+        XCTAssertThrowsError(try openCode(io, config: config).apply(AgentPreset(model: "SCREE-Mod", effort: ""))) {
+            assertLogHasNoScreenText($0, marker: "SCREENROW-Model")
+            let log = SlashCommandError.logText($0)
+            XCTAssertTrue(log.contains("'SCREE-Mod'"), "The configured preset name is logged: \(log)")
+            XCTAssertTrue(log.contains("among 1 rows"), log)
         }
     }
 }

@@ -4,8 +4,9 @@ import Foundation
 public protocol TerminalIO {
     func type(_ text: String) throws
     func press(_ key: Key) throws
-    /// The same key `count` times as one chunk, with nothing checked or read between the presses.
-    /// A terminal that turns text into key events (Windows console) must send real keys here, not the bytes of the key as text.
+    /// The same key `count` times, submitted to the platform as one call; nothing is read between the presses.
+    /// The Windows bridge writes each key event in turn after its own target check, so a failure part-way can leave the earlier keys delivered.
+    /// A terminal that turns text into key events (Windows console) sends real keys here: no key is ever turned into a bare Esc.
     func press(_ key: Key, count: Int) throws
     /// The lines of the screen right now. nil for a terminal whose screen cannot be read.
     func screen() -> [String]?

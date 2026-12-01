@@ -319,10 +319,12 @@ public enum Picker {
     // MARK: the effort line of the claude picker
 
     /// `● High effort ←/→ to adjust` → "high". nil if there is no effort line or the model does not support it.
-    /// Read only from the open picker, below its last row: the same words in the conversation above it are never read.
+    /// Read only from the open picker, between its last row and its hint line: the same words in the conversation above the picker
+    /// or below the hint line are never read.
     public static func claudeEffort(_ lines: [String]) -> String? {
-        guard open(lines) != nil, let last = lines.lastIndex(where: { row($0) != nil }) else { return nil }
-        for line in lines[(last + 1)...].reversed() where line.contains("to adjust") {
+        guard open(lines) != nil, let last = lines.lastIndex(where: { row($0) != nil }),
+              let hint = lines.indices.first(where: { index in index > last && footerMarks.contains { mark in lines[index].contains(mark) } }) else { return nil }
+        for line in lines[(last + 1)..<hint].reversed() where line.contains("to adjust") {
             let words = line.split(separator: " ")
             if let index = words.firstIndex(of: "effort"), index > 0 { return words[index - 1].lowercased() }
         }

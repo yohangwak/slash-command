@@ -434,32 +434,39 @@ public struct OpenCodeDriver {
     /// Moves down to the filtered row that is «equal» to `text` and picks it with Enter. The cursor is not visible as text: right after filtering it is on the top row
     /// and each ↓ moves down one row (measured). Similar names often come first (`GLM-5.3-Flash` above `GLM-5.3`), so looking only at the top row is not enough.
     /// The caller checks what was picked with the input box's model line.
-    private func choose(row text: String, in dialog: Dialog, failure: (String, String?) -> SlashCommandError) throws {
+    /// `preset` is the name from the configured preset when `text` is that name; it is nil when `text` was read from the screen.
+    /// The log gets the preset name, the step and the number of rows — never a row read from the screen.
+    private func choose(row text: String, in dialog: Dialog, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
         guard let at = dialog.rows.firstIndex(where: { OpenCodeScreen.key($0.text) == OpenCodeScreen.key(text) }) else {
             let shownTop = dialog.rows.first?.text
             let top = shownTop ?? loc("no rows")
             throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", text, top), nil)
-                .logging("Not chosen: the OpenCode dialog has no row of the wanted name.")
+                .logging("Not chosen: the OpenCode dialog has no row \(wanted(text, preset)), not found among \(dialog.rows.count) rows.")
         }
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
             guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows == dialog.rows else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
-                    .logging("The OpenCode dialog was not filtered to the wanted row.")
+                    .logging("The OpenCode dialog changed while moving down to the row \(wanted(text, preset)) (\(dialog.rows.count) rows before the move).")
             }
         }
         try io.press(.enter)
     }
 
+    /// How the wanted row is named in the log: the configured preset name, or only the length of a name read from the screen.
+    private func wanted(_ text: String, _ preset: String?) -> String {
+        preset.map { "'\($0)'" } ?? "of \(text.count) characters"
+    }
+
     /// Types `text` in the open dialog to filter it, then picks the row equal to that text.
-    private func chooseInOpenDialog(text: String, failure: (String, String?) -> SlashCommandError) throws {
+    private func chooseInOpenDialog(text: String, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
         try io.type(text)
         guard let dialog = try settled(search: text) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
-                .logging("The OpenCode dialog was not filtered to the wanted row.")
+                .logging("The OpenCode dialog was not filtered to the row \(wanted(text, preset)): the rows did not settle.")
         }
-        try choose(row: text, in: dialog, failure: failure)
+        try choose(row: text, in: dialog, preset: preset, failure: failure)
     }
 
     /// Erases `count` characters of the search field. Sent in one go; depending on the terminal a single write takes tens of ms.
@@ -518,7 +525,7 @@ public struct OpenCodeDriver {
             }
             dialog = named
         }
-        try choose(row: row, in: dialog, failure: failure)
+        try choose(row: row, in: dialog, preset: row, failure: failure)
         // A model with no remembered variant is followed by the variant dialog; wait until it settles (the next step handles it).
         guard (try poll(timeoutMs: 3000) { lines in
             if OpenCodeScreen.dialogTitle(lines) == "Select variant" { return true }
@@ -542,7 +549,7 @@ public struct OpenCodeDriver {
             throw failure(loc("This OpenCode model has no variant '%@' (%@).", variant, rows), nil).quoting([rows])
         }
         if wanted.current { try io.press(.escape); return true }
-        try chooseInOpenDialog(text: wanted.text, failure: failure)
+        try chooseInOpenDialog(text: wanted.text, preset: variant, failure: failure)
         return true
     }
 
