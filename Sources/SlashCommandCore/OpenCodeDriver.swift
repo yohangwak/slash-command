@@ -525,7 +525,7 @@ public struct OpenCodeDriver {
             }
             dialog = named
         }
-        try choose(row: row, in: dialog, preset: row, failure: failure)
+        try choose(row: row, in: dialog, preset: model, failure: failure) // `row` may be the name without the provider; the log names the whole preset
         // A model with no remembered variant is followed by the variant dialog; wait until it settles (the next step handles it).
         guard (try poll(timeoutMs: 3000) { lines in
             if OpenCodeScreen.dialogTitle(lines) == "Select variant" { return true }
