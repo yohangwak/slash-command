@@ -4,6 +4,9 @@ import Foundation
 public protocol TerminalIO {
     func type(_ text: String) throws
     func press(_ key: Key) throws
+    /// The same key `count` times as one chunk, with nothing checked or read between the presses.
+    /// A terminal that turns text into key events (Windows console) must send real keys here, not the bytes of the key as text.
+    func press(_ key: Key, count: Int) throws
     /// The lines of the screen right now. nil for a terminal whose screen cannot be read.
     func screen() -> [String]?
     /// Specific reason a read stopped, when known. Never contains screen text.
@@ -25,6 +28,11 @@ public struct ScreenSnapshot: Sendable {
 }
 
 public extension TerminalIO {
+    func press(_ key: Key, count: Int) throws {
+        guard count > 0 else { return }
+        try type(String(repeating: key.bytes, count: count))
+    }
+
     var lastFailure: String? { nil }
     func draft() -> String? { nil }
 
@@ -175,6 +183,7 @@ public final class LaggingIO: TerminalIO {
 
     public func type(_ text: String) throws { try base.type(text) }
     public func press(_ key: Key) throws { try base.press(key) }
+    public func press(_ key: Key, count: Int) throws { try base.press(key, count: count) }
     public var screenLagMs: Int { lagMs }
 
     public func snapshot() -> ScreenSnapshot? {

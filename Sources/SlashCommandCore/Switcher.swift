@@ -126,6 +126,7 @@ struct TracingIO: TerminalIO {
 
     func type(_ text: String) throws { try base.type(text); trace.mark("type") }
     func press(_ key: Key) throws { try base.press(key); trace.mark("key(\(key))") }
+    func press(_ key: Key, count: Int) throws { try base.press(key, count: count); trace.mark("key(\(key)) x\(count)") }
     func screen() -> [String]? { let r = base.screen(); trace.mark("read"); return r }
     func draft() -> String? { let r = base.draft(); trace.mark("read draft"); return r }
     func snapshot() -> ScreenSnapshot? { let r = base.snapshot(); trace.mark("read"); return r }
@@ -982,7 +983,7 @@ public struct Runner {
                   let cursor = rows.firstIndex(where: \.selected) else { return false }
             if target == cursor { return true }
             let key = target > cursor ? Key.down : Key.up
-            try io.type(String(repeating: key.bytes, count: abs(target - cursor)))
+            try io.press(key, count: abs(target - cursor))
             // Recalculating before the screen catches up would move twice; move on after seeing it arrive.
             let arrived = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
                 let now = Picker.rows(lines)
