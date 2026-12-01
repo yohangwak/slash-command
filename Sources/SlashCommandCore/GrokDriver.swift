@@ -401,7 +401,8 @@ public struct GrokDriver {
         }
         let next = at + (up ? 1 : -1)
         guard model.efforts.indices.contains(next) else {
-            var error = SlashCommandError(up ? loc("Already at the highest level (%@).", current) : loc("Already at the lowest level (%@).", current))
+            let end = SlashCommandError.alreadyAtEnd(up: up, level: current)
+            var error = SlashCommandError(end.message).logging(end.log)
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error

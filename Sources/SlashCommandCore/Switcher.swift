@@ -395,7 +395,7 @@ public struct Switcher {
                                 warning: nil, confirmations: confirmations, pendingRestore: nil)
         } catch let error as SlashCommandError where error.cleanlyAborted && planned.fallback != nil {
             // The picker closed and we are back at the input box. Nothing changed, so do it again with commands.
-            trace?.mark("command instead of picker (\(error.message))")
+            trace?.mark("command instead of picker (\(error.logDescription))")
         }
         try requireRestorableDefaults(target)
         return try applyCommands(planned, io: io, target: target, screen: try readyScreen(io, target: target),
@@ -474,7 +474,9 @@ public struct Switcher {
         } catch let error as SlashCommandError where error.awaitingUser {
             // No reply came while waiting. If Yes is chosen later, claude writes the default then, and we have already let go; report it as it is.
             // Keep what the first error quoted from the screen (the model claude asks about), so the log still leaves it out.
-            var wrapped = SlashCommandError(error.message + " " + loc("If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both).")).quoting(error.quoted).quotingOutput(error.quotedOutput)
+            let advice = loc("If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both).")
+            var wrapped = SlashCommandError(error.message + " " + advice).quoting(error.quoted).quotingOutput(error.quotedOutput)
+            wrapped.logMessage = error.logMessage.map { $0 + " " + advice }
             wrapped.awaitingUser = true
             throw wrapped
         } catch {
@@ -648,14 +650,16 @@ public struct Runner {
                     stepped = level
                     // Record the value seen here, in case the result line after the picker closes does not show the effort.
                     confirmations.append("Set effort level to \(level)")
-                case .stopped(let reason, let atEdge):
+                case .stopped(let reason, let atEdge, let log):
                     var error = try aborted(abort, reason)
+                    if error.message == reason, let log { error.logMessage = log }
                     error.nothingToDo = atEdge
                     throw error
                 }
             case .stepRow(let up, let timeoutMs, let abort):
-                if case .stopped(let reason, let atEdge) = try stepRow(up: up, timeoutMs: timeoutMs) {
+                if case .stopped(let reason, let atEdge, let log) = try stepRow(up: up, timeoutMs: timeoutMs) {
                     var error = try aborted(abort, reason)
+                    if error.message == reason, let log { error.logMessage = log }
                     error.nothingToDo = atEdge
                     throw error
                 }
@@ -1049,7 +1053,8 @@ public struct Runner {
     enum StepOutcome {
         case moved(String)
         /// Nothing was changed. If `atEdge`, it was already at the end step so there was nothing to change.
-        case stopped(String, atEdge: Bool = false)
+        /// `log` is the wording for the log file when `String` carries a row read from the screen.
+        case stopped(String, atEdge: Bool = false, log: String? = nil)
     }
 
     /// Moves the effort of the claude picker by one row. At the end, pressing wraps to the other end, so it is not pressed at the end.
@@ -1066,7 +1071,7 @@ public struct Runner {
         }
         let order = Picker.claudeEffortOrder
         let edge = up ? order.last : order.first
-        if now == edge { return .stopped(up ? loc("Already at the highest level (%@).", now) : loc("Already at the lowest level (%@).", now), atEdge: true) }
+        if now == edge { let end = SlashCommandError.alreadyAtEnd(up: up, level: now); return .stopped(end.message, atEdge: true, log: end.log) }
         try io.press(up ? .right : .left)
         var after: String?
         let moved = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
@@ -1078,7 +1083,8 @@ public struct Runner {
         if let from = order.firstIndex(of: now), let to = order.firstIndex(of: after), (to > from) != up {
             try io.press(up ? .left : .right)
             _ = try poll(timeoutMs: min(timeoutMs, 1000)) { Picker.claudeEffort($0) == now }
-            return .stopped(up ? loc("Already at the highest level (%@).", now) : loc("Already at the lowest level (%@).", now), atEdge: true)
+            let end = SlashCommandError.alreadyAtEnd(up: up, level: now)
+            return .stopped(end.message, atEdge: true, log: end.log)
         }
         return .moved(after)
     }
@@ -1088,7 +1094,8 @@ public struct Runner {
     private func stepRow(up: Bool, timeoutMs: Int) throws -> StepOutcome {
         let more = "More reasoning"
         func edge(_ label: String) -> StepOutcome {
-            .stopped(up ? loc("Already at the highest level (%@).", label) : loc("Already at the lowest level (%@).", label), atEdge: true)
+            let end = SlashCommandError.alreadyAtEnd(up: up, level: label)
+            return .stopped(end.message, atEdge: true, log: end.log)
         }
         var rows: [Picker.Row] = []
         guard try poll(timeoutMs: timeoutMs, { lines in

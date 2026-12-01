@@ -366,7 +366,8 @@ public struct OpenCodeDriver {
         }
         let next = at + (up ? 1 : -1)
         guard dialog.rows.indices.contains(next) else {
-            var error = fail(up ? loc("Already at the highest level (%@).", dialog.rows[at].text) : loc("Already at the lowest level (%@).", dialog.rows[at].text))
+            let end = SlashCommandError.alreadyAtEnd(up: up, level: dialog.rows[at].text)
+            var error = fail(end.message).logging(end.log)
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
@@ -437,13 +438,15 @@ public struct OpenCodeDriver {
         guard let at = dialog.rows.firstIndex(where: { OpenCodeScreen.key($0.text) == OpenCodeScreen.key(text) }) else {
             let shownTop = dialog.rows.first?.text
             let top = shownTop ?? loc("no rows")
-            throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", text, top), nil).quoting(shownTop.map { [$0] } ?? [])
+            throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", text, top), nil)
+                .logging("Not chosen: the OpenCode dialog has no row of the wanted name.")
         }
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
             guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows == dialog.rows else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                    .logging("The OpenCode dialog was not filtered to the wanted row.")
             }
         }
         try io.press(.enter)
@@ -454,6 +457,7 @@ public struct OpenCodeDriver {
         try io.type(text)
         guard let dialog = try settled(search: text) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                .logging("The OpenCode dialog was not filtered to the wanted row.")
         }
         try choose(row: text, in: dialog, failure: failure)
     }
