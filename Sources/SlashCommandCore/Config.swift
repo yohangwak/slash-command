@@ -442,6 +442,10 @@ public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
     /// Pieces of `message` that came from the screen or a window title. The log file never gets them (see `logDescription`).
     public var quoted: [String] = []
 
+    /// The wording for the log file when `message` carries a value read from the screen. It is written without that value, as its own sentence,
+    /// so nothing is cut out of `message` (see `logDescription`).
+    public var logMessage: String?
+
     /// Pieces of `message` that an external command (tmux, kitty, WezTerm, osascript, the orca command…) printed — they can carry window titles or screen text.
     /// Like `quoted`, the log file never gets them.
     public var quotedOutput: [String] = []
@@ -473,6 +477,19 @@ public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
         return copy
     }
 
+    /// A copy whose log line is `text`: the same failure without the value read from the screen. The notification and the command line still show `message`.
+    public func logging(_ text: String) -> SlashCommandError {
+        var copy = self
+        copy.logMessage = text
+        return copy
+    }
+
+    /// "Already at the highest/lowest level (X)." for the notification, and the same sentence without the level for the log: the level is a row read from the screen.
+    public static func alreadyAtEnd(up: Bool, level: String) -> (message: String, log: String) {
+        (up ? loc("Already at the highest level (%@).", level) : loc("Already at the lowest level (%@).", level),
+         up ? "Already at the highest level." : "Already at the lowest level.")
+    }
+
     /// A copy that remembers which exact strings inside `message` were printed by an external command.
     public func quotingOutput(_ values: [String]) -> SlashCommandError {
         var copy = self
@@ -482,6 +499,7 @@ public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
 
     /// `message` with the screen-derived pieces replaced, for the log file. The notification and the command line still show `message`.
     public var logDescription: String {
+        if let logMessage { return logMessage }
         var text = message
         for value in quoted.filter({ $0.count >= 2 }).sorted(by: { $0.count > $1.count }) {
             text = text.replacingOccurrences(of: value, with: "‹screen text›")

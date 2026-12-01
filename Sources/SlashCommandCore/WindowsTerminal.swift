@@ -468,5 +468,7 @@ final class WindowsConsoleIO: TerminalIO {
     }
     func type(_ text: String) throws { try write(text.utf16.map { .character($0) }) }
     func press(_ key: Key) throws { try write([.key(key)]) }
+    /// One chunk of real key events. Typing the bytes of an arrow (`ESC [ B`) would arrive as a bare Esc and two characters.
+    func press(_ key: Key, count: Int) throws { try write(Array(repeating: .key(key), count: max(0, count))) }
 }
 #endif

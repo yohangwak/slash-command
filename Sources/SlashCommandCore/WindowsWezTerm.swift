@@ -250,6 +250,7 @@ final class WindowsWezTermIO: TerminalIO {
     }
     func type(_ text: String) throws { try requireTarget(writing: true); try base.type(text) }
     func press(_ key: Key) throws { try requireTarget(writing: true); try base.press(key) }
+    func press(_ key: Key, count: Int) throws { try requireTarget(writing: true); try base.press(key, count: count) }
     func screen() -> [String]? {
         do { try requireTarget(writing: false) } catch { return nil }
         return base.screen()

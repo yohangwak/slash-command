@@ -215,7 +215,14 @@ public enum Picker {
     /// Text in the conversation that looks like a picker is not at the bottom, even if it exists (measured 2026-10-06: we almost read its rows and sent arrow keys).
     /// In a narrow window a row's description wraps to a deeply indented next line; such lines are skipped.
     public static func open(_ lines: [String]) -> Open? {
-        let shown = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        layout(lines)?.open
+    }
+
+    /// `open`, and where the picker sits in `lines`: its last row and the first line of its hint (indexes into `lines`, blank lines included).
+    /// Whatever is drawn below the hint line (conversation text, even a numbered line) is not part of the picker.
+    private static func layout(_ lines: [String]) -> (open: Open, lastRow: Int, footer: Int)? {
+        let kept = lines.indices.filter { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+        let shown = kept.map { lines[$0] }
         // Hint line: must be within the last three lines (it takes two or three lines when wrapped).
         guard let footerAt = shown.indices.suffix(3).last(where: { index in footerMarks.contains { shown[index].contains($0) } }) else {
             return nil
@@ -227,6 +234,7 @@ public enum Picker {
         // Between the rows and the hint: effort line · warning · "… +2 models" · wrapped line of the last row.
         var skipped = 0
         while index >= 0, row(shown[index]) == nil, skipped < 8 { index -= 1; skipped += 1 }
+        let lastRow = index
         var rows: [Row] = []
         while index >= 0 {
             if let found = row(shown[index]) {
@@ -236,7 +244,7 @@ public enum Picker {
             }
             index -= 1
         }
-        guard !rows.isEmpty else { return nil }
+        guard !rows.isEmpty, lastRow >= 0 else { return nil }
         // Between the header and the rows: description sentence (several lines if narrow) · codex's warning line.
         let above = index
         skipped = 0
@@ -245,7 +253,7 @@ public enum Picker {
             if headers.contains(where: { text.hasPrefix($0) }) {
                 // At 38 columns codex's header wraps into two (`Select Reasoning Level for` / `GPT-6-Astra`; measured in a split pane of iTerm2 on 2026-10-12).
                 let whole = shown[index...above].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-                return Open(header: whole, rows: rows, footer: footer)
+                return (Open(header: whole, rows: rows, footer: footer), kept[lastRow], kept[footerStart])
             }
             index -= 1
             skipped += 1
@@ -319,8 +327,11 @@ public enum Picker {
     // MARK: the effort line of the claude picker
 
     /// `● High effort ←/→ to adjust` → "high". nil if there is no effort line or the model does not support it.
+    /// Read only from the open picker, between its last row and its hint line: the same words in the conversation above the picker
+    /// or below the hint line are never read.
     public static func claudeEffort(_ lines: [String]) -> String? {
-        for line in lines.reversed() where line.contains("to adjust") {
+        guard let picker = layout(lines) else { return nil }
+        for line in lines[(picker.lastRow + 1)..<picker.footer].reversed() where line.contains("to adjust") {
             let words = line.split(separator: " ")
             if let index = words.firstIndex(of: "effort"), index > 0 { return words[index - 1].lowercased() }
         }
@@ -335,10 +346,10 @@ public enum Picker {
         claudeEffortNote(lines) != nil
     }
 
-    /// The `Effort not supported …` line of the open picker: only below its last row, so the same words higher up in the conversation are never read.
+    /// The `Effort not supported …` line of the open picker: only between its last row and its hint line, so the same words in the conversation are never read.
     public static func claudeEffortNote(_ lines: [String]) -> String? {
-        guard open(lines) != nil, let last = lines.lastIndex(where: { row($0) != nil }) else { return nil }
-        return lines[(last + 1)...].first { $0.contains("Effort not supported") }?.trimmingCharacters(in: .whitespaces)
+        guard let picker = layout(lines) else { return nil }
+        return lines[(picker.lastRow + 1)..<picker.footer].first { $0.contains("Effort not supported") }?.trimmingCharacters(in: .whitespaces)
     }
 }
 

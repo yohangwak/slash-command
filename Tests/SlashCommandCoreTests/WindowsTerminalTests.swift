@@ -178,6 +178,17 @@ final class WindowsTerminalTests: XCTestCase {
         XCTAssertEqual(fake.writes, [.character(0x13), .character(47), .character(109), .character(13)])
         XCTAssertEqual(fake.chunks, 1); XCTAssertEqual(checks, 1)
     }
+    /// Moving a picker cursor several rows is one chunk of real arrow keys, never the bytes of an arrow typed as text (a bare Esc).
+    func testRepeatedKeyIsOneChunkOfRealKeys() throws {
+        let fake = FakeConsole()
+        var checks = 0
+        let io = try paneIO(fake) { n in checks = n; return .init(text: fake.text, identity: "pane") }
+        try io.press(.down, count: 3)
+        XCTAssertEqual(fake.writes, [.key(.down), .key(.down), .key(.down)])
+        XCTAssertEqual(fake.chunks, 1); XCTAssertEqual(checks, 1)
+        try io.press(.up, count: 0)
+        XCTAssertEqual(fake.chunks, 1)
+    }
     func testNextChunkIsRefusedOnceTheTextStopsMatching() throws {
         let fake = FakeConsole()
         let settles = Count()
