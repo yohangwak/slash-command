@@ -15,6 +15,16 @@ import Foundation
 //   After doing anything, it becomes the old hint line.
 // - When the permission mode is not the default it follows the label: `Grok 4.7 (high) · always-approve`, `· plan`, `· auto-review`.
 // - If the window is taller than 20 lines there is one blank line between the bottom border and the hint line. At 20 lines or fewer the hint line is always just `Ctrl+x:shortcuts`.
+//
+// Measured 2026-12-03 (Grok Build 2.0.9 `[unified]`, in a separately opened test session):
+// - The release channel marker stays at the right end of the hint line: `Shift+Tab:mode  │  Ctrl+x:shortcuts        [unified]`.
+// - `/model <model> [window] [effort]` still switches, but for a model with a Fast option a second picker (`❯ Standard` / `Fast`) follows Enter,
+//   with the cursor always on Standard. The session's current speed shows in the label: `Grok 4.7 (medium) · Fast · always-approve`.
+//   The app picks the row that keeps the session's current speed. Then `Switched to Grok 4.7 (xhigh effort, Standard)`.
+// - The model list moved to `~/.grok/agent-host/models_cache.json` (Cursor's model catalog: `name`, `clientDisplayName`, `parameterDefinitions`).
+//   The effort parameter is called `reasoning_effort`, `effort` or `reasoning` depending on the model.
+// - The two keys in `[models]` are the same; the model is written with its speed: `default = "grok-4.7[fast=false]"`.
+// - A model without effort given an effort answers `current model does not support reasoning effort` and changes nothing.
 
 /// Reads the grok input box from the screen. Reads from the bottom line up — similar text in the conversation is ignored.
 public enum GrokScreen {
@@ -24,6 +34,8 @@ public enum GrokScreen {
         /// The model part from the label on the bottom border (`Grok 4.7 (xhigh)`). nil if none.
         public let label: String?
         public let footer: String
+        /// The label says the session runs in Fast mode (`Grok 4.7 (medium) · Fast · always-approve`, 2.0).
+        public var fast: Bool = false
     }
 
     static let placeholders: Set<String> = ["Build anything"]
@@ -60,7 +72,43 @@ public enum GrokScreen {
             }
             text += (text.isEmpty ? "" : "\n") + body
         }
-        return Box(input: text, label: label(inBorder: bottom), footer: footer)
+        return Box(input: text, label: label(inBorder: bottom), footer: footer, fast: fast(inBorder: bottom))
+    }
+
+    static func fast(inBorder border: String) -> Bool {
+        let parts = border.split(separator: "─", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let whole = parts.last(where: { !$0.isEmpty && $0 != "╯" && $0 != "╰" }) else { return false }
+        return whole.components(separatedBy: " · ").dropFirst().contains { $0.trimmingCharacters(in: .whitespaces) == "Fast" }
+    }
+
+    /// The hint line without the release channel marker that 2.0 keeps at its right end (`… Ctrl+x:shortcuts   [unified]`).
+    static func hint(_ footer: String) -> String {
+        let words = footer.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+        guard words.count > 1, let last = words.last, last.range(of: "^\\[[a-z0-9-]+\\]$", options: .regularExpression) != nil else {
+            return words.joined(separator: " ")
+        }
+        return words.dropLast().joined(separator: " ")
+    }
+
+    /// The speed picker 2.0 shows after `/model …` for a model with a Fast option: the two rows `❯ Standard` and `Fast` above the input box.
+    /// Returns the row the cursor is on, or nil when that picker is not showing.
+    public static func speedPicker(_ screen: [String]) -> (cursor: String, rows: [String])? {
+        // The speed the model already runs at is marked `(active)` when the model stays the same: `❯ Standard (active)`.
+        func row(_ line: String) -> (name: String, cursor: Bool) {
+            var text = line.trimmingCharacters(in: .whitespaces)
+            let cursor = text.hasPrefix("❯ ")
+            if cursor { text = String(text.dropFirst(2)) }
+            if text.hasSuffix(" (active)") { text = String(text.dropLast(" (active)".count)) }
+            return (text, cursor)
+        }
+        let lines = screen.map(row)
+        guard let top = lines.firstIndex(where: { $0.name == "Standard" }), top + 1 < lines.count, lines[top + 1].name == "Fast" else { return nil }
+        let rows = [lines[top], lines[top + 1]]
+        let marked = rows.filter(\.cursor)
+        guard marked.count == 1 else { return nil }
+        // Only above an input box that holds the command (the picker belongs to it).
+        guard let box = box(screen), box.input.hasPrefix("/model") else { return nil }
+        return (marked[0].name, ["Standard", "Fast"])
     }
 
     /// The label from `╰───── Grok 4.7 (xhigh) ─╯`. The trailing permission mode (` · always-approve`) is stripped.
@@ -90,9 +138,9 @@ public enum GrokScreen {
     /// a picker or text being written is caught because the input box has text.
     public static func idle(_ screen: [String]) -> Bool {
         guard let box = box(screen), !working(screen) else { return false }
-        let footer = box.footer.components(separatedBy: .whitespaces).filter { !$0.isEmpty }.joined(separator: " ")
+        let footer = hint(box.footer)
         let known = footer == "Shift+Tab:mode │ Ctrl+x:shortcuts" || footer == "Ctrl+x:shortcuts"
-            || (footer.hasPrefix("Space:prompt") && !footer.contains("cancel")) || isChannelTag(footer)
+            || (footer.hasPrefix("Space:prompt") && !footer.contains("cancel")) || isChannelTag(box.footer.trimmingCharacters(in: .whitespaces))
         return known && (box.input.isEmpty || placeholders.contains(box.input))
     }
 
@@ -116,7 +164,7 @@ public enum GrokScreen {
         return tail.map { $0.trimmingCharacters(in: .whitespaces) }.filter { line in
             // Only grok's own refusal lines: a conversation line that merely says "not available" is not one, and a missed refusal
             // ends in the timeout below instead (nothing more is sent).
-            ["Unknown model", "Invalid model", "Invalid effort"].contains { line.hasPrefix($0) }
+            ["Unknown model", "Invalid model", "Invalid effort", "current model does not support"].contains { line.hasPrefix($0) }
         }
     }
 }
@@ -138,9 +186,42 @@ public struct GrokModels: Sendable {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".grok/models_cache.json")
     }
 
-    public static func load(from url: URL = GrokModels.defaultURL) -> GrokModels {
+    /// Grok Build 2.0 keeps the list here, in the shape of Cursor's model catalog.
+    public static var unifiedURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".grok/agent-host/models_cache.json")
+    }
+
+    /// The 2.0 list when it is there, otherwise the 1.x list.
+    public static func load() -> GrokModels {
+        if let data = try? Data(contentsOf: unifiedURL) {
+            let models = parseUnified(data)
+            if !models.models.isEmpty { return models }
+        }
+        return load(from: defaultURL)
+    }
+
+    public static func load(from url: URL) -> GrokModels {
         guard let data = try? Data(contentsOf: url) else { return GrokModels(models: []) }
-        return parse(data)
+        let unified = parseUnified(data)
+        return unified.models.isEmpty ? parse(data) : unified
+    }
+
+    /// 2.0: `{"models": {"0001": {"name": "grok-4.7", "clientDisplayName": "Grok 4.7", "parameterDefinitions": [{"id": "reasoning_effort", "parameterType": {"enumParameter": {"values": [{"value": "low"}, …]}}}]}}}`.
+    static func parseUnified(_ data: Data) -> GrokModels {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let table = root["models"] as? [String: Any] else { return GrokModels(models: []) }
+        var found: [Model] = []
+        for (_, value) in table {
+            guard let info = value as? [String: Any], let id = info["name"] as? String,
+                  let name = info["clientDisplayName"] as? String else { continue }
+            let parameters = info["parameterDefinitions"] as? [[String: Any]] ?? []
+            let effortParameter = parameters.first { ["reasoning_effort", "effort", "reasoning"].contains($0["id"] as? String ?? "") }
+            let type = effortParameter?["parameterType"] as? [String: Any]
+            let values = ((type?["enumParameter"] as? [String: Any])?["values"] as? [[String: Any]] ?? []).compactMap { $0["value"] as? String }
+            let efforts = values.sorted { (rank.firstIndex(of: $0) ?? 99) < (rank.firstIndex(of: $1) ?? 99) }
+            found.append(Model(id: id, name: name, efforts: efforts))
+        }
+        return GrokModels(models: found.sorted { $0.id < $1.id })
     }
 
     static func parse(_ data: Data) -> GrokModels {
@@ -433,12 +514,37 @@ public struct GrokDriver {
         }
         // Success: the label becomes the target value and the input box is empty. Failure: grok newly answered «unknown» (lines from earlier attempts are not counted).
         let errorsBefore = GrokScreen.errorLines(first)
+        // 2.0 asks for the speed after Enter for a model with a Fast option. Keep the speed the session has now.
+        let speed = GrokScreen.box(first)?.fast == true ? "Fast" : "Standard"
         var failure: String?
+        var speedPicked = false
+        var speedFailure: String?
         let landed = try poll(timeoutMs: 4000) { lines in
             let errors = GrokScreen.errorLines(lines)
             if errors.count > errorsBefore.count || (errors.last != errorsBefore.last && !errors.isEmpty) { failure = errors.last; return true }
+            if let picker = GrokScreen.speedPicker(lines) {
+                if speedPicked { return false }
+                speedPicked = true
+                do {
+                    if picker.cursor != speed { try io.press(speed == "Fast" ? .down : .up) }
+                    guard let now = io.freshSnapshot()?.lines, GrokScreen.speedPicker(now)?.cursor == speed else {
+                        speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
+                        return true
+                    }
+                    try io.press(.enter)
+                } catch {
+                    speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
+                    return true
+                }
+                return false
+            }
             guard let box = GrokScreen.box(lines) else { return false }
             return matches(box.label) && GrokScreen.draft(lines)?.isEmpty == true
+        }
+        if let speedFailure {
+            try? io.press(.escape)
+            clear(command)
+            throw finish(SlashCommandError(speedFailure))
         }
         if let failure {
             clear(command)

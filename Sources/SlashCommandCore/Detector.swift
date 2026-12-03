@@ -375,10 +375,27 @@ enum AgentProcesses {
         if name == "claude" || first.contains("/claude/versions/") { return .claude }
         if name == "codex" { return .codex }
         if name == "grok" { return .grok }
-        if name == "cursor-agent" { return .cursor }
+        if name == "cursor-agent" { return cursorAgentIsGrok(String(first)) ? .grok : .cursor }
         if name == "agy" { return .antigravity }
         if name == "opencode" { return .opencode }
         return nil
+    }
+
+    /// Grok Build 2.0's installer creates a `cursor-agent` command that starts Grok when that name is free (Grok 2.0.8 changelog;
+    /// measured 2026-12-03: `~/.local/bin/cursor-agent -> ~/.grok/bin/agent-host`, same screen as `grok`). Cursor's own CLI links
+    /// `cursor-agent` into `~/.local/share/cursor-agent/versions/…` instead.
+    static func cursorAgentIsGrok(_ command: String, home: String = NSHomeDirectory(),
+                                  path: String = ProcessInfo.processInfo.environment["PATH"] ?? "") -> Bool {
+        var candidates: [String] = []
+        if command.contains("/") {
+            candidates = [command.hasPrefix("~/") ? home + command.dropFirst(1) : command]
+        } else {
+            let folders = path.split(separator: ":").map(String.init) + [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            candidates = folders.map { $0 + "/" + command }
+        }
+        guard let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else { return false }
+        let real = URL(fileURLWithPath: found).resolvingSymlinksInPath().path
+        return real.contains("/.grok/") || URL(fileURLWithPath: real).lastPathComponent.hasPrefix("agent-host")
     }
 }
 

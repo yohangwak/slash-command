@@ -40,7 +40,7 @@ public enum AgyScreen {
     /// Typing text that starts with `/` attaches a command list below (`> /model  Set a model…`, `↑/↓ Navigate · enter Select · tab Complete`) and
     /// the hint line changes to `esc to cancel`. While working the hint line is also `esc to cancel`, but there is no command list and a spinner (`⣽  Working...`) runs above
     /// (measured 2026-10-07). Either way the input line is read as it is.
-    static func bottom(_ screen: [String]) -> (input: String, footer: String, popup: Bool, busy: Bool)? {
+    static func bottom(_ screen: [String]) -> (input: String, footer: String, popup: Bool, busy: Bool, state: String?)? {
         let lines = trimmed(screen).filter { !$0.isEmpty }
         // Input box = horizontal rule, `>` line, horizontal rule. Finds the last one within the bottom eight lines (the `>` line of the command list has no rule below it).
         guard let index = lines.indices.reversed().prefix(8).first(where: {
@@ -49,15 +49,35 @@ public enum AgyScreen {
         let after = Array(lines[(index + 2)...])
         let popup = after.contains { $0.hasPrefix("↑/↓ Navigate") }
         let footer = popup ? "" : (after.last ?? "")
-        let input = String(lines[index].dropFirst()).trimmingCharacters(in: .whitespaces)
+        var input = String(lines[index].dropFirst()).trimmingCharacters(in: .whitespaces)
+        if isModeNotice(input) { input = "" }
         let above = index >= 2 ? lines[index - 2] : ""
+        let state = status(after)
         let busy = isSpinner(above) || above.contains("Working") || above.contains("Generating") || footer.hasPrefix("esc to cancel")
-        return (input, footer, popup, busy)
+            || (state != nil && state != "READY")
+        return (input, footer, popup, busy, state)
+    }
+
+    /// 1.5 replaced the hint line with a status block under the input box (measured 2026-12-03, 1.5.23):
+    /// `╭─ ● READY [auto] ╱ Gemini 4 Neon (High) ╱ folder (branch)` · `╰─ ctx ··· 0.0% · 5h 5% …`. While working it reads `⚙ WORKING`,
+    /// while starting `⏳ INITIALIZING`. Returns that state word, or nil when there is no status block (1.4 and earlier).
+    static func status(_ after: [String]) -> String? {
+        guard let line = after.last(where: { $0.hasPrefix("╭─") }) else { return nil }
+        let words = line.dropFirst(2).split(separator: " ").map(String.init)
+        // The first word is a glyph (`●`, `⚙`, `⏳`), the second the state.
+        return words.first { $0.count > 1 && $0.uppercased() == $0 && $0.allSatisfy(\.isLetter) }
+    }
+
+    /// 1.5 shows the agent mode in an empty input line until something is typed:
+    /// `Auto mode: edits & safe commands auto-approved (shift+tab to cycle)`. It is not a draft.
+    static func isModeNotice(_ input: String) -> Bool {
+        input.range(of: #"^[A-Za-z ]+ mode: .*\(shift\+tab to cycle\)$"#, options: .regularExpression) != nil
     }
 
     public static func idle(_ screen: [String]) -> Bool {
         guard let bottom = bottom(screen) else { return false }
-        return !bottom.busy && !bottom.popup && bottom.input.isEmpty && bottom.footer.hasPrefix("? for shortcuts")
+        let ready = bottom.footer.hasPrefix("? for shortcuts") || bottom.state == "READY"
+        return !bottom.busy && !bottom.popup && bottom.input.isEmpty && ready
     }
 
     public static func draft(_ screen: [String]) -> String? { bottom(screen)?.input }

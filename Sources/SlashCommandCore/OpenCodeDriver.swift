@@ -18,12 +18,21 @@ import Foundation
 // - The order of filtered rows is not «most similar first»: typing `GLM-5.3 OpenCode Go` puts `GLM-5.3-Flash` on top and `GLM-5.3` second.
 //   Right after filtering the cursor is on the top row and each ↓ moves down one row (choosing the second and third rows 6 times each landed on that row 6 times).
 // - The bottom line of the dialog is `Connect an integration ctrl+a  Favorite ctrl+f` (`View all integrations ctrl+a` with one provider).
+//
+// Measured 2026-12-03 (2.4.3, in a separately opened test session):
+// - The model dialog has no title any more: its top line is the search field (`Search models   esc` while empty, the typed text after that),
+//   the rows follow after one blank line, and the bottom line is `connect integration ctrl+a   favorite ctrl+f`. Filtered rows read `GLM-5.3 OpenCode Go`.
+// - The variant dialog keeps its title (`Select variant   esc`) but has no search field, and typing does not filter it.
+// - In both, the cursor is visible as text: `┃` four columns left of the row text. `▪` two columns left marks the current model or variant.
+//   So the app moves until the cursor is on the wanted row and reads it before Enter, instead of counting rows.
 
 public enum OpenCodeScreen {
     public struct Row: Equatable, Sendable {
         /// In the form `GLM-5.3-Flash OpenCode Go` (name + provider).
         public let text: String
         public let current: Bool
+        /// The cursor is on this row (2.4 shows it as `┃` left of the row; earlier versions show it by color only, so this is always false there).
+        public var cursor: Bool = false
     }
 
     static func trimmed(_ screen: [String]) -> [String] {
@@ -79,7 +88,59 @@ public enum OpenCodeScreen {
 
     /// Whether the model dialog, the variant dialog or the command palette is up.
     static func dialogTitle(_ screen: [String]) -> String? {
-        screen.lazy.compactMap { dialogHeader($0)?.title }.first
+        if let dialog = dialog24(screen) { return dialog.title }
+        return screen.lazy.compactMap { dialogHeader($0)?.title }.first
+    }
+
+    /// The text of `line` from `column` on (the dialog floats over the input box and the conversation, which overlap on its left).
+    static func text(_ line: String, from column: Int) -> String {
+        let chars = Array(line)
+        guard column >= 0, chars.count > column else { return "" }
+        return String(chars[column...]).trimmingCharacters(in: .whitespaces)
+    }
+
+    static func character(_ line: String, at column: Int) -> Character? {
+        let chars = Array(line)
+        return column >= 0 && column < chars.count ? chars[column] : nil
+    }
+
+    /// The 2.4 dialogs (see the notes at the top). nil for the layout of earlier versions.
+    static func dialog24(_ screen: [String]) -> (title: String, search: String, rows: [Row])? {
+        var title: String
+        var search: String
+        var header: Int
+        var column: Int
+        if let footer = screen.lastIndex(where: { $0.contains("connect integration ctrl+a") }),
+           let start = screen[footer].range(of: "connect integration ctrl+a") {
+            column = screen[footer].distance(from: screen[footer].startIndex, to: start.lowerBound)
+            guard let found = screen[..<footer].lastIndex(where: { text($0, from: column).range(of: #"\s{2,}esc$"#, options: .regularExpression) != nil }) else { return nil }
+            header = found
+            let field = String(text(screen[header], from: column).dropLast(3)).trimmingCharacters(in: .whitespaces)
+            title = "Select model"
+            search = field == "Search models" ? "" : field
+        } else if let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) {
+            header = found
+            column = parsed.column
+            title = parsed.title
+            search = ""
+            // 2.4 only: no search field, and the cursor mark left of a row.
+            let below = screen[(found + 1)...].prefix(12)
+            guard !below.contains(where: { text($0, from: column) == "Search" }),
+                  below.contains(where: { character($0, at: column - 4) == "┃" }) else { return nil }
+        } else {
+            return nil
+        }
+        var rows: [Row] = []
+        var index = header + 1
+        while index < screen.count, text(screen[index], from: column).isEmpty { index += 1 }
+        while index < screen.count {
+            let line = screen[index]
+            let body = text(line, from: column)
+            if body.isEmpty || isDialogFooter(body) { break }
+            rows.append(Row(text: normalizeRow(body), current: character(line, at: column - 2) == "▪", cursor: character(line, at: column - 4) == "┃"))
+            index += 1
+        }
+        return (title, search, rows)
     }
 
     public static func idle(_ screen: [String]) -> Bool {
@@ -112,6 +173,7 @@ public enum OpenCodeScreen {
     /// The search field text and rows of the open dialog (`Select model` · `Select variant`). The dialog floats in the center, so the input box's `┃` overlaps on its left;
     /// read only from the header's column to the right.
     public static func dialog(_ screen: [String]) -> (title: String, search: String, rows: [Row])? {
+        if let dialog = dialog24(screen) { return dialog }
         guard let titleIndex = screen.firstIndex(where: { dialogHeader($0).map { $0.title.hasPrefix("Select ") } == true }),
               let header = dialogHeader(screen[titleIndex]) else { return nil }
         let column = header.column - 2
@@ -152,6 +214,7 @@ public enum OpenCodeScreen {
     /// The hint line at the bottom of the dialog: `Connect provider …` (1.x) · `Connect an integration ctrl+a  Favorite ctrl+f` · `View all integrations ctrl+a` (2.x).
     static func isDialogFooter(_ text: String) -> Bool {
         text.hasPrefix("Connect provider") || text.hasPrefix("Connect an integration") || text.hasPrefix("View all integrations")
+            || text.hasPrefix("connect integration")
     }
 
     /// `GLM-5.3-Flash (Favorite)        OpenCode Go` → `GLM-5.3-Flash OpenCode Go`.
@@ -443,6 +506,18 @@ public struct OpenCodeDriver {
             throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", text, top), nil)
                 .logging("Not chosen: the OpenCode dialog has no row \(wanted(text, preset)), not found among \(dialog.rows.count) rows.")
         }
+        if let from = dialog.rows.firstIndex(where: \.cursor) {
+            // 2.4: move until the visible cursor is on the row, and check that before Enter.
+            let steps = at - from
+            for _ in 0..<abs(steps) { try io.press(steps > 0 ? .down : .up) }
+            guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows.map(\.text) == dialog.rows.map(\.text),
+                  now.rows.firstIndex(where: \.cursor) == at else {
+                throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                    .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
+            }
+            try io.press(.enter)
+            return
+        }
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
@@ -461,6 +536,11 @@ public struct OpenCodeDriver {
 
     /// Types `text` in the open dialog to filter it, then picks the row equal to that text.
     private func chooseInOpenDialog(text: String, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
+        // 2.4's variant dialog has no search field: pick from the rows as they are.
+        if let open = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), open.title == "Select variant", open.rows.contains(where: \.cursor) {
+            try choose(row: text, in: open, preset: preset, failure: failure)
+            return
+        }
         try io.type(text)
         guard let dialog = try settled(search: text) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)

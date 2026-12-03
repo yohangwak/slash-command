@@ -11,12 +11,12 @@ public enum AgentVersions {
     /// Versions whose picker text and key behavior were checked in a real session (the table in docs/agents.md).
     /// Not being in the list does not mean it does not work; it means it was not checked.
     public static let tested: [Agent: Set<String>] = [
-        .claude: ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296"],
-        .codex: ["0.156.0", "0.160.0", "0.160.1", "0.162.0"],
-        .grok: ["1.0.46", "1.0.50"],
+        .claude: ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.335"],
+        .codex: ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.173.0"],
+        .grok: ["1.0.46", "1.0.50", "2.0.9"],
         .cursor: ["2026.10.01-14929f9", "2026.10.01-e373342"],
-        .antigravity: ["1.3.1", "1.3.3", "1.4.5"],
-        .opencode: ["1.18.35", "2.0.25"],
+        .antigravity: ["1.3.1", "1.3.3", "1.4.5", "1.5.23"],
+        .opencode: ["1.18.35", "2.0.25", "2.4.3"],
     ]
 
     public struct Report: Equatable, Sendable {
