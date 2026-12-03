@@ -68,10 +68,17 @@ public enum AgyScreen {
         return words.first { $0.count > 1 && $0.uppercased() == $0 && $0.allSatisfy(\.isLetter) }
     }
 
-    /// 1.5 shows the agent mode in an empty input line until something is typed:
-    /// `Auto mode: edits & safe commands auto-approved (shift+tab to cycle)`. It is not a draft.
+    /// 1.5 shows the agent mode in an empty input line until something is typed. It is not a draft.
+    /// Only the exact sentences 1.5.23 shows (measured 2026-12-03 by cycling with Shift+Tab; the default mode shows none),
+    /// so a draft the user typed that merely looks like one is still a draft.
+    static let modeNotices: Set<String> = [
+        "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)",
+        "Plan mode: research & plan only (shift+tab to cycle)",
+        "Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+    ]
+
     static func isModeNotice(_ input: String) -> Bool {
-        input.range(of: #"^[A-Za-z ]+ mode: .*\(shift\+tab to cycle\)$"#, options: .regularExpression) != nil
+        modeNotices.contains(input)
     }
 
     public static func idle(_ screen: [String]) -> Bool {

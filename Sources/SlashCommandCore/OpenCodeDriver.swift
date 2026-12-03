@@ -74,7 +74,24 @@ public enum OpenCodeScreen {
         let tail = line[start.lowerBound...].trimmingCharacters(in: .whitespaces)
         guard tail.hasSuffix("esc"), tail.range(of: #"^(Select [A-Za-z ]+?|Commands)\s{2,}esc$"#, options: .regularExpression) != nil else { return nil }
         let title = String(tail.dropLast(3)).trimmingCharacters(in: .whitespaces)
-        return (title, line.distance(from: line.startIndex, to: start.lowerBound))
+        return (title, cellColumn(of: start, in: line))
+    }
+
+    /// The screen column (cells, not characters) where `range` starts. Conversation text to the left of a floating dialog may hold wide characters
+    /// (Hangul, Han, emoji) that take two cells each, so a character count would point at the wrong column.
+    static func cellColumn(of range: Range<String.Index>, in line: String) -> Int {
+        CharacterWidth.cells(String(line[..<range.lowerBound]), ambiguousIsDoubleWidth: false)
+    }
+
+    /// The line laid out by screen cells: a wide character is followed by a `\0` placeholder for its second cell.
+    static func cells(_ line: String) -> [Character] {
+        var out: [Character] = []
+        for character in line {
+            out.append(character)
+            let width = CharacterWidth.cells(String(character), ambiguousIsDoubleWidth: false)
+            if width > 1 { out.append(contentsOf: repeatElement("\0", count: width - 1)) }
+        }
+        return out
     }
 
     /// The «No variants available» notice (shown instead of a dialog when `/variants` is typed on a model with no variants; 2.0.25).
@@ -94,14 +111,23 @@ public enum OpenCodeScreen {
 
     /// The text of `line` from `column` on (the dialog floats over the input box and the conversation, which overlap on its left).
     static func text(_ line: String, from column: Int) -> String {
-        let chars = Array(line)
+        let chars = cells(line)
         guard column >= 0, chars.count > column else { return "" }
-        return String(chars[column...]).trimmingCharacters(in: .whitespaces)
+        return String(chars[column...].filter { $0 != "\0" }).trimmingCharacters(in: .whitespaces)
     }
 
     static func character(_ line: String, at column: Int) -> Character? {
-        let chars = Array(line)
+        let chars = cells(line)
         return column >= 0 && column < chars.count ? chars[column] : nil
+    }
+
+    /// Whether the open dialog has the 2.4 layout, even when its cursor mark cannot be read: the model dialog has `connect integration ctrl+a` below it,
+    /// and the variant dialog marks the current variant with `▪` two columns left of a row (earlier versions put `●` inside the row text).
+    /// In this layout Enter is pressed only after seeing the cursor on the wanted row.
+    static func layout24(_ screen: [String]) -> Bool {
+        if screen.contains(where: { $0.contains("connect integration ctrl+a") }) { return true }
+        guard let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) else { return false }
+        return screen[(found + 1)...].prefix(12).contains { character($0, at: parsed.column - 4) == "┃" || character($0, at: parsed.column - 2) == "▪" }
     }
 
     /// The 2.4 dialogs (see the notes at the top). nil for the layout of earlier versions.
@@ -112,7 +138,7 @@ public enum OpenCodeScreen {
         var column: Int
         if let footer = screen.lastIndex(where: { $0.contains("connect integration ctrl+a") }),
            let start = screen[footer].range(of: "connect integration ctrl+a") {
-            column = screen[footer].distance(from: screen[footer].startIndex, to: start.lowerBound)
+            column = cellColumn(of: start, in: screen[footer])
             guard let found = screen[..<footer].lastIndex(where: { text($0, from: column).range(of: #"\s{2,}esc$"#, options: .regularExpression) != nil }) else { return nil }
             header = found
             let field = String(text(screen[header], from: column).dropLast(3)).trimmingCharacters(in: .whitespaces)
@@ -136,7 +162,7 @@ public enum OpenCodeScreen {
         while index < screen.count {
             let line = screen[index]
             let body = text(line, from: column)
-            if body.isEmpty || isDialogFooter(body) { break }
+            if body.isEmpty || isDialogFooter(body) || body == "No results found" { break }
             rows.append(Row(text: normalizeRow(body), current: character(line, at: column - 2) == "▪", cursor: character(line, at: column - 4) == "┃"))
             index += 1
         }
@@ -177,11 +203,7 @@ public enum OpenCodeScreen {
         guard let titleIndex = screen.firstIndex(where: { dialogHeader($0).map { $0.title.hasPrefix("Select ") } == true }),
               let header = dialogHeader(screen[titleIndex]) else { return nil }
         let column = header.column - 2
-        func cut(_ line: String) -> String {
-            let chars = Array(line)
-            guard chars.count > column, column >= 0 else { return "" }
-            return String(chars[column...]).trimmingCharacters(in: .whitespaces)
-        }
+        func cut(_ line: String) -> String { text(line, from: column) }
         let title = header.title
         // During a conversation there are blank lines (margins) between the header, the search field and the rows: the first non-blank line is the search field, and from the next non-blank line up to a blank line are the rows.
         var index = titleIndex + 1
@@ -518,6 +540,12 @@ public struct OpenCodeDriver {
             try io.press(.enter)
             return
         }
+        // Counting rows from the top is only for versions that show the cursor by colour. In the 2.4 layout a cursor that cannot be read
+        // (or a screen that cannot be read) means the row under it is unknown: nothing is pressed.
+        guard let screen = io.freshSnapshot()?.lines, !OpenCodeScreen.layout24(screen) else {
+            throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
+        }
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
@@ -537,7 +565,12 @@ public struct OpenCodeDriver {
     /// Types `text` in the open dialog to filter it, then picks the row equal to that text.
     private func chooseInOpenDialog(text: String, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
         // 2.4's variant dialog has no search field: pick from the rows as they are.
-        if let open = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), open.title == "Select variant", open.rows.contains(where: \.cursor) {
+        // The dialog must be on screen before anything is typed into it.
+        guard let screen = io.freshSnapshot()?.lines, let open = OpenCodeScreen.dialog(screen) else {
+            throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                .logging("The OpenCode dialog could not be read before choosing the row \(wanted(text, preset)).")
+        }
+        if open.title == "Select variant", OpenCodeScreen.layout24(screen) {
             try choose(row: text, in: open, preset: preset, failure: failure)
             return
         }

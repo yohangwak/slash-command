@@ -11,6 +11,10 @@ Checked end to end on 2026-12-03 with the agents and terminals current that day:
 - Antigravity 1.5: switching works again. The app reads the `READY` state on the input box's top border and treats the "… mode: … (shift+tab to cycle)" notice as an empty box. An agent started from the Homebrew `antigravity-cli` cask is recognised.
 - OpenCode 2.4: switching works again with the new model and variant dialogs. The app moves by the dialog's visible cursor and checks it is on the wanted row before pressing Enter.
 - Ghostty 1.4: the app finds the agent from the terminal's tty, so an agent started without a title or folder is found, and tmux inside Ghostty is followed into its pane. Ghostty 1.3 works as before.
+- OpenCode: dialog columns are counted in screen cells, so Korean, Chinese or Japanese text in the conversation to the left of the model dialog no longer shifts what the app reads. In OpenCode 2.4's dialogs Enter is pressed only after seeing the cursor on the wanted row, and nothing is typed into a dialog the app cannot read.
+- Grok 2.0: the speed picker is read only from the two rows directly above the input box, the switch counts only once the session shows its old speed again, and Esc is sent only while the picker is on screen.
+- Antigravity 1.5: only the mode notices Antigravity shows (Auto, Plan, Accept-edits) count as an empty input box; any other text is your draft.
+- A `cursor-agent` session is told apart (Cursor or Grok) by the program actually running, and an agent stopped with Ctrl-Z on the same tty no longer makes the agent in front ambiguous (Ghostty 1.4, WezTerm, kitty).
 - Claude Code: a list with its own cursor drawn under the model picker's hint line (another dialog's `❯ 1. Yes`) means the picker is not the open list, so nothing is confirmed there.
 - Checked versions: Claude Code 2.1.334 and 2.1.335, Codex 0.172.0 and 0.173.0, Grok 2.0.9, Antigravity 1.5.20 and 1.5.23, OpenCode 2.4.3.
 

@@ -101,13 +101,17 @@ public enum GrokScreen {
             if text.hasSuffix(" (active)") { text = String(text.dropLast(" (active)".count)) }
             return (text, cursor)
         }
-        let lines = screen.map(row)
-        guard let top = lines.firstIndex(where: { $0.name == "Standard" }), top + 1 < lines.count, lines[top + 1].name == "Fast" else { return nil }
-        let rows = [lines[top], lines[top + 1]]
+        // Only above an input box that holds the command (the picker belongs to it), and only the two rows between the rules
+        // directly above that box: `Standard` and `Fast` in the conversation are never read.
+        guard let box = box(screen), box.input.hasPrefix("/model") else { return nil }
+        let trimmed = screen.map { $0.trimmingCharacters(in: .whitespaces) }
+        func rule(_ index: Int) -> Bool { index >= 0 && trimmed[index].hasPrefix("──") }
+        guard let top = trimmed.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }), top >= 4,
+              rule(top - 1), rule(top - 4) else { return nil }
+        let rows = [row(screen[top - 3]), row(screen[top - 2])]
+        guard rows[0].name == "Standard", rows[1].name == "Fast" else { return nil }
         let marked = rows.filter(\.cursor)
         guard marked.count == 1 else { return nil }
-        // Only above an input box that holds the command (the picker belongs to it).
-        guard let box = box(screen), box.input.hasPrefix("/model") else { return nil }
         return (marked[0].name, ["Standard", "Fast"])
     }
 
@@ -559,10 +563,13 @@ public struct GrokDriver {
                 return false
             }
             guard let box = GrokScreen.box(lines) else { return false }
+            // After choosing a speed, the border shows it (`· Fast`): the switch counts only with the speed the session had.
+            if speedPicked && box.fast != (speed == "Fast") { return false }
             return matches(box.label) && GrokScreen.draft(lines)?.isEmpty == true
         }
         if let speedFailure {
-            try? io.press(.escape)
+            // Esc only while the speed picker is on screen: an unreadable screen gets nothing.
+            if let now = read(), GrokScreen.speedPicker(now) != nil { try? io.press(.escape) }
             clear(command)
             throw finish(SlashCommandError(speedFailure))
         }

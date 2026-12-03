@@ -292,7 +292,7 @@ enum AgentProcesses {
         let candidates = entries.compactMap { entry -> (pid: String, agent: Agent)? in
             // A process inside a tmux pane has the same handle inherited from the server, but it is not on this terminal's screen (detach the client and only a shell shows).
             guard entry.environment.contains(marker), !hasAncestor(of: entry.pid, parents: parents, where: isTmux),
-                  let agent = agent(forCommandLine: entry.arguments.joined(separator: " ")) else { return nil }
+                  let agent = agent(of: entry) else { return nil }
             return (String(entry.pid), agent)
         }
         let table = Dictionary(uniqueKeysWithValues: parents.map { (String($0.key), String($0.value)) })
@@ -369,6 +369,20 @@ enum AgentProcesses {
         #endif
     }
 
+    /// The agent a running process is. For `cursor-agent` the file actually running decides (Grok 2.0's installer links that name to Grok):
+    /// looking the name up in this app's PATH could find a different `cursor-agent` than the one the terminal started.
+    static func agent(of entry: ProcessTable.Entry) -> Agent? {
+        let found = agent(forCommandLine: entry.arguments.joined(separator: " "))
+        guard found == .cursor || found == .grok, let first = entry.arguments.first,
+              first.split(separator: "/").last.map(String.init) == "cursor-agent", !entry.executable.isEmpty else { return found }
+        return isGrokHost(entry.executable) ? .grok : .cursor
+    }
+
+    /// Whether a resolved path is Grok Build's agent host.
+    static func isGrokHost(_ real: String) -> Bool {
+        real.contains("/.grok/") || URL(fileURLWithPath: real).lastPathComponent.hasPrefix("agent-host")
+    }
+
     static func nonWindowsAgent(forCommandLine commandLine: String) -> Agent? {
         guard let first = commandLine.split(separator: " ").first else { return nil }
         let name = first.split(separator: "/").last.map(String.init) ?? ""
@@ -397,8 +411,7 @@ enum AgentProcesses {
             candidates = folders.map { $0 + "/" + command }
         }
         guard let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else { return false }
-        let real = URL(fileURLWithPath: found).resolvingSymlinksInPath().path
-        return real.contains("/.grok/") || URL(fileURLWithPath: real).lastPathComponent.hasPrefix("agent-host")
+        return isGrokHost(URL(fileURLWithPath: found).resolvingSymlinksInPath().path)
     }
 }
 
