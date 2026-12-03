@@ -2,6 +2,24 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.0
+
+Checked end to end on 2026-12-03 with the agents and terminals current that day: Claude Code, Codex, Grok, Antigravity and OpenCode in Orca's terminals, Ghostty, iTerm2, WezTerm, kitty and tmux, and Claude and Codex in Orca's Chat UI.
+
+- Grok Build 2.0: switching works again. Grok 2.0 asks for the speed (Standard or Fast) after the model; the app keeps the speed the session had and stops if the picker does not show it. Effort levels come from Grok 2.0's model list (`~/.grok/agent-host/models_cache.json`). A `cursor-agent` command made by the Grok 2.0 installer is treated as Grok.
+- Grok in Orca: Orca hands over Grok's input row without its text, so typed text looked like an empty box. The app now puts Orca's copy of the text back and sends nothing while you have text there.
+- Antigravity 1.5: switching works again. The app reads the `READY` state on the input box's top border and treats the "… mode: … (shift+tab to cycle)" notice as an empty box. An agent started from the Homebrew `antigravity-cli` cask is recognised.
+- OpenCode 2.4: switching works again with the new model and variant dialogs. The app moves by the dialog's visible cursor and checks it is on the wanted row before pressing Enter.
+- Ghostty 1.4: the app finds the agent from the terminal's tty, so an agent started without a title or folder is found, and tmux inside Ghostty is followed into its pane. Ghostty 1.3 works as before.
+- OpenCode: dialog columns are counted in screen cells, so Korean, Chinese or Japanese text in the conversation to the left of the model dialog no longer shifts what the app reads. In OpenCode 2.4's dialogs Enter is pressed only after seeing the cursor on the wanted row, and nothing is typed into a dialog the app cannot read.
+- Grok 2.0: the speed picker is read only from the two rows directly above the input box, the switch counts only once the session shows its old speed again, and Esc is sent only while the picker is on screen.
+- OpenCode: a switch that OpenCode undid no longer counts as done. OpenCode 2.4 applies its `model.json` to running sessions, so putting the variant back turned the session back to its old variant while the app reported success. With OpenCode 2.4 the app now puts back only the model new sessions start on (`recent`); the variant it chose stays saved for that model, as when you choose it in OpenCode. Earlier versions are unchanged. The model line is checked again after putting the default back.
+- Antigravity 1.5: in a window wide enough for its status block to fit on one line (about 150 columns), the input box was not recognised and nothing was switched. That one-line status is read now.
+- Antigravity 1.5: only the mode notices Antigravity shows (Auto, Plan, Accept-edits) count as an empty input box; any other text is your draft.
+- A `cursor-agent` session is told apart (Cursor or Grok) by the program actually running, and an agent stopped with Ctrl-Z on the same tty no longer makes the agent in front ambiguous (Ghostty 1.4, WezTerm, kitty).
+- Claude Code: a list with its own cursor drawn under the model picker's hint line (another dialog's `❯ 1. Yes`) means the picker is not the open list, so nothing is confirmed there.
+- Checked versions: Claude Code 2.1.334 and 2.1.335, Codex 0.172.0 and 0.173.0, Grok 2.0.9, Antigravity 1.5.20 and 1.5.23, OpenCode 2.4.3.
+
 ## 0.2.24
 
 - Settings: a preset's collapsed line shows the model a Claude Code alias meant when this version of Slash Command was made, as in `Claude Code opus (Opus 5.5)`, and the model menu reads "always the newest Opus (Opus 5.5 when this version of Slash Command was made)". The alias is still what is sent, so Claude Code moves to a newer model as soon as it has one; only this note waits for the next version of Slash Command, and an older Claude Code may still mean an older model.

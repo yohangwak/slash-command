@@ -16,7 +16,7 @@ Slash Command 是一款 macOS 菜单栏应用,也是一款 Windows 托盘应用�
 
 - **一次按键**,不必再输入 `/model`、找到对应的选项、再设置 effort。
 - **对话进行中也能用。** 你正在输入的内容会原样保留在输入框里。
-- **只作用于当前会话。** 新会话的默认设置保持不变。
+- **只作用于当前会话。** 新会话的默认设置保持不变。（OpenCode 2.4 为每个模型保存一个 effort，并会应用到正在运行的会话，因此在那里你选的 effort 会为该模型保存下来。参见 [Agents](docs/agents.md#notes-per-agent)。）
 - **一个编号,适用于所有智能体。** 预设 1 在 Claude Code 中可以代表 Opus,在 Codex 中可以代表某个 GPT 模型。应用会根据最前面的是哪个智能体来决定。
 - **设计上很谨慎。** 只有在能看到智能体输入框时才会发送按键,拿不准时就会停下。
 
@@ -131,12 +131,12 @@ slashcommand run 2 claude      # open a new session with preset 2
 
 | 终端 | 说明 |
 |---|---|
-| Ghostty | 需要辅助功能和自动化。暂不支持 Ghostty 内部的 tmux |
+| Ghostty | 需要辅助功能和自动化。Ghostty 内部的 tmux 需要 Ghostty 1.4 |
 | Orca | 辅助功能,用于识别当前显示的标签页。请保持侧边栏显示 |
 | iTerm2 | 需要自动化,检查 Broadcast Input 还需要辅助功能 |
 | WezTerm | 无需设置 |
 | kitty | 先开启远程控制 |
-| tmux | 在 Orca、iTerm2、WezTerm 和 kitty 内部可用 |
+| tmux | 在 Orca、iTerm2、WezTerm、kitty 和 Ghostty 1.4 内部可用 |
 
 不支持 Terminal.app 和 VS Code 终端。
 

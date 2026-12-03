@@ -42,9 +42,13 @@ enum TTYProcesses {
     #if os(macOS)
     /// The agent of that terminal (agents launched by an agent are not counted). nil if they do not converge on one kind.
     static func agent(in entries: [ProcessTable.Entry], parents: [Int32: Int32]) -> Agent? {
-        let candidates = entries.compactMap { entry -> (pid: String, agent: Agent)? in
-            AgentProcesses.agent(forCommandLine: entry.arguments.joined(separator: " ")).map { (String(entry.pid), $0) }
+        // An agent stopped with Ctrl-Z stays on the same tty. When an agent is the terminal's foreground job, only foreground agents count,
+        // so a stopped Codex does not make the Claude in front ambiguous.
+        func agents(_ entries: [ProcessTable.Entry]) -> [(pid: String, agent: Agent)] {
+            entries.compactMap { entry in AgentProcesses.agent(of: entry).map { (String(entry.pid), $0) } }
         }
+        let foreground = agents(entries.filter(\.isForeground))
+        let candidates = foreground.isEmpty ? agents(entries) : foreground
         let table = Dictionary(uniqueKeysWithValues: parents.map { (String($0.key), String($0.value)) })
         return AgentProcesses.outermostAgent(candidates, parents: table)
     }

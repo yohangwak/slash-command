@@ -16,7 +16,7 @@ macOS では、Orca のチャット UI でも Claude と Codex に対応しま�
 
 - `/model` を入力して、該当の行を探し、effort を設定する代わりに、**キー一つ**で済みます。
 - **会話の途中でも使えます。** 入力中のテキストは入力欄にそのまま残ります。
-- **対象は今のセッションだけです。** 新しいセッションの既定値は変わりません。
+- **対象は今のセッションだけです。** 新しいセッションの既定値は変わりません。（OpenCode 2.4 はモデルごとに effort を 1 つ保存し、起動中のセッションにも適用するため、選んだ effort はそのモデル用に保存されたままになります。[Agents](docs/agents.md#notes-per-agent) を参照してください。）
 - **一つの番号で、どのエージェントにも。** プリセット 1 は、Claude Code では Opus、Codex では GPT 系のモデルを意味できます。アプリが最前面のエージェントを見て判断します。
 - **慎重な設計です。** エージェントの入力欄が見えているときだけキーを送り、確信が持てないときは止まります。
 
@@ -131,12 +131,12 @@ slashcommand run 2 claude      # open a new session with preset 2
 
 | ターミナル | 備考 |
 |---|---|
-| Ghostty | アクセシビリティとオートメーションが必要です。Ghostty 内の tmux にはまだ対応していません |
+| Ghostty | アクセシビリティとオートメーションが必要です。Ghostty 内の tmux には Ghostty 1.4 が必要です |
 | Orca | アクセシビリティ(画面に表示されているタブを知るため)。サイドバーは表示したままにしてください |
 | iTerm2 | オートメーションが必要です。Broadcast Input の確認にはアクセシビリティも必要です |
 | WezTerm | 設定は不要です |
 | kitty | 先にリモートコントロールを有効にします |
-| tmux | Orca、iTerm2、WezTerm、kitty の内側で使えます |
+| tmux | Orca、iTerm2、WezTerm、kitty、Ghostty 1.4 の内側で使えます |
 
 Terminal.app と VS Code のターミナルには対応していません。
 

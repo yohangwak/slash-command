@@ -54,7 +54,11 @@ extension Detector {
         tell application "Ghostty"
             if (count of windows) is 0 then return ""
             set t to focused terminal of selected tab of front window
-            return (id of t) & linefeed & (name of t) & linefeed & (working directory of t)
+            set ttyPath to ""
+            try
+                set ttyPath to tty of t
+            end try
+            return (id of t) & linefeed & (name of t) & linefeed & (working directory of t) & linefeed & ttyPath
         end tell
         """
         let result = GhosttyIO.osascript(script)
@@ -69,7 +73,13 @@ extension Detector {
         let id = parts[0]
         let name = parts[1]
         let cwd = parts.count > 2 ? parts[2] : ""
+        let tty = parts.count > 3 ? parts[3].trimmingCharacters(in: .whitespaces) : ""
 
+        // Ghostty 1.4 tells each terminal's tty (measured 2026-12-03, Ghostty 1.4.0; 1.3.1 did not). Then the agent is the one
+        // running on that tty, as in WezTerm and kitty, and a tmux client in front is followed into its pane.
+        if !tty.isEmpty, let device = TTYProcesses.device(ofTTY: tty) {
+            return try session(host: .ghostty(terminalID: id), appName: "Ghostty", label: name, table: ProcessTable.snapshot(), device: device)
+        }
         if let agent = agent(inTitle: name) {
             return Target(host: .ghostty(terminalID: id), agent: agent, label: name)
         }

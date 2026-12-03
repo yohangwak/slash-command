@@ -205,6 +205,7 @@
 "Still switching" = "전환 중입니다";
 "Stopped: Antigravity did not respond to the model switch." = "antigravity가 모델 전환에 응답하지 않아 멈췄습니다.";
 "Stopped: Grok did not respond to '%@'." = "grok이 '%@'에 응답하지 않아 멈췄습니다.";
+"Stopped: could not choose the speed in Grok's picker." = "grok 선택창에서 속도를 고르지 못해 멈췄습니다.";
 "Stopped: could not read the Antigravity terminal screen." = "antigravity 터미널 화면을 읽지 못해 중단했습니다.";
 "Stopped: could not read the Cursor terminal screen." = "cursor 터미널 화면을 읽지 못해 중단했습니다.";
 "Stopped: could not read the Grok terminal screen." = "grok 터미널 화면을 읽지 못해 중단했습니다.";

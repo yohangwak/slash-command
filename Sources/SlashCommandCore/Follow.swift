@@ -36,7 +36,7 @@ public enum Follow {
         /// False if the launch failed or the user quit. Even if another session appears in the same terminal, nothing is written to it (PR #29 review).
         func isRunning(_ agent: Agent, entries: [ProcessTable.Entry], startTime: (Int32) -> UInt64?) -> Bool {
             guard startTime(pid) == started, let entry = entries.first(where: { $0.pid == pid }) else { return false }
-            return entry.isForeground && AgentProcesses.agent(forCommandLine: entry.arguments.joined(separator: " ")) == agent
+            return entry.isForeground && AgentProcesses.agent(of: entry) == agent
         }
         #endif
     }

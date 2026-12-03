@@ -205,6 +205,7 @@
 "Still switching" = "Changement en cours";
 "Stopped: Antigravity did not respond to the model switch." = "Arrêt : Antigravity n’a pas répondu au changement de modèle.";
 "Stopped: Grok did not respond to '%@'." = "Arrêt : Grok n’a pas répondu à « %@ ».";
+"Stopped: could not choose the speed in Grok's picker." = "Arrêt : impossible de choisir la vitesse dans le sélecteur de Grok.";
 "Stopped: could not read the Antigravity terminal screen." = "Arrêt : impossible de lire l’écran du terminal d’Antigravity.";
 "Stopped: could not read the Cursor terminal screen." = "Arrêt : impossible de lire l’écran du terminal de Cursor.";
 "Stopped: could not read the Grok terminal screen." = "Arrêt : impossible de lire l’écran du terminal de Grok.";

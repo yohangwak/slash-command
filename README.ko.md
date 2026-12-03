@@ -16,7 +16,7 @@ macOS 에서는 Orca 의 채팅 UI 에서도 Claude 와 Codex 를 지원합니�
 
 - **키 한 번.** `/model` 을 치고, 행을 찾고, effort 를 맞추는 일을 대신합니다.
 - **대화 도중에도 됩니다.** 쓰던 글은 입력창에 그대로 남습니다.
-- **이 세션만 바꿉니다.** 새 세션의 기본값은 그대로입니다.
+- **이 세션만 바꿉니다.** 새 세션의 기본값은 그대로입니다. (OpenCode 2.4 는 모델마다 effort 를 하나씩 저장하고 실행 중인 세션에도 적용하므로, 거기서는 고른 effort 가 그 모델에 저장된 채 남습니다. [Agents](docs/agents.md#notes-per-agent) 참고.)
 - **번호 하나로 모든 에이전트.** 1번이 Claude Code 에서는 Opus, Codex 에서는 GPT 모델일 수 있습니다. 앱이 맨 앞의 에이전트가 무엇인지 봅니다.
 - **조심스럽게 설계했습니다.** 에이전트의 입력창이 보일 때만 키를 보내고, 확실하지 않으면 멈춥니다.
 
@@ -131,12 +131,12 @@ slashcommand run 2 claude      # 프리셋 2 로 새 세션을 엽니다
 
 | 터미널 | 참고 |
 |---|---|
-| Ghostty | 손쉬운 사용과 자동화가 필요합니다. Ghostty 안의 tmux 는 아직 지원하지 않습니다 |
+| Ghostty | 손쉬운 사용과 자동화가 필요합니다. Ghostty 안의 tmux 는 Ghostty 1.4 가 필요합니다 |
 | Orca | 손쉬운 사용(화면에 보이는 탭을 알기 위해). 사이드바를 켜 두세요 |
 | iTerm2 | 자동화가 필요하고, 입력 방송 확인에 손쉬운 사용이 필요합니다 |
 | WezTerm | 설정할 것 없음 |
 | kitty | 먼저 원격 제어를 켭니다 |
-| tmux | Orca, iTerm2, WezTerm, kitty 안에서 |
+| tmux | Orca, iTerm2, WezTerm, kitty, Ghostty 1.4 안에서 |
 
 Terminal.app 과 VS Code 터미널은 지원하지 않습니다.
 

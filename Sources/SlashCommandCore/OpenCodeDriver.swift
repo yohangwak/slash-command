@@ -18,12 +18,21 @@ import Foundation
 // - The order of filtered rows is not «most similar first»: typing `GLM-5.3 OpenCode Go` puts `GLM-5.3-Flash` on top and `GLM-5.3` second.
 //   Right after filtering the cursor is on the top row and each ↓ moves down one row (choosing the second and third rows 6 times each landed on that row 6 times).
 // - The bottom line of the dialog is `Connect an integration ctrl+a  Favorite ctrl+f` (`View all integrations ctrl+a` with one provider).
+//
+// Measured 2026-12-03 (2.4.3, in a separately opened test session):
+// - The model dialog has no title any more: its top line is the search field (`Search models   esc` while empty, the typed text after that),
+//   the rows follow after one blank line, and the bottom line is `connect integration ctrl+a   favorite ctrl+f`. Filtered rows read `GLM-5.3 OpenCode Go`.
+// - The variant dialog keeps its title (`Select variant   esc`) but has no search field, and typing does not filter it.
+// - In both, the cursor is visible as text: `┃` four columns left of the row text. `▪` two columns left marks the current model or variant.
+//   So the app moves until the cursor is on the wanted row and reads it before Enter, instead of counting rows.
 
 public enum OpenCodeScreen {
     public struct Row: Equatable, Sendable {
         /// In the form `GLM-5.3-Flash OpenCode Go` (name + provider).
         public let text: String
         public let current: Bool
+        /// The cursor is on this row (2.4 shows it as `┃` left of the row; earlier versions show it by color only, so this is always false there).
+        public var cursor: Bool = false
     }
 
     static func trimmed(_ screen: [String]) -> [String] {
@@ -65,7 +74,24 @@ public enum OpenCodeScreen {
         let tail = line[start.lowerBound...].trimmingCharacters(in: .whitespaces)
         guard tail.hasSuffix("esc"), tail.range(of: #"^(Select [A-Za-z ]+?|Commands)\s{2,}esc$"#, options: .regularExpression) != nil else { return nil }
         let title = String(tail.dropLast(3)).trimmingCharacters(in: .whitespaces)
-        return (title, line.distance(from: line.startIndex, to: start.lowerBound))
+        return (title, cellColumn(of: start, in: line))
+    }
+
+    /// The screen column (cells, not characters) where `range` starts. Conversation text to the left of a floating dialog may hold wide characters
+    /// (Hangul, Han, emoji) that take two cells each, so a character count would point at the wrong column.
+    static func cellColumn(of range: Range<String.Index>, in line: String) -> Int {
+        CharacterWidth.cells(String(line[..<range.lowerBound]), ambiguousIsDoubleWidth: false)
+    }
+
+    /// The line laid out by screen cells: a wide character is followed by a `\0` placeholder for its second cell.
+    static func cells(_ line: String) -> [Character] {
+        var out: [Character] = []
+        for character in line {
+            out.append(character)
+            let width = CharacterWidth.cells(String(character), ambiguousIsDoubleWidth: false)
+            if width > 1 { out.append(contentsOf: repeatElement("\0", count: width - 1)) }
+        }
+        return out
     }
 
     /// The «No variants available» notice (shown instead of a dialog when `/variants` is typed on a model with no variants; 2.0.25).
@@ -79,7 +105,71 @@ public enum OpenCodeScreen {
 
     /// Whether the model dialog, the variant dialog or the command palette is up.
     static func dialogTitle(_ screen: [String]) -> String? {
-        screen.lazy.compactMap { dialogHeader($0)?.title }.first
+        if let dialog = dialog24(screen) { return dialog.title }
+        return screen.lazy.compactMap { dialogHeader($0)?.title }.first
+    }
+
+    /// The text of `line` from `column` on (the dialog floats over the input box and the conversation, which overlap on its left).
+    static func text(_ line: String, from column: Int) -> String {
+        let chars = cells(line)
+        guard column >= 0, chars.count > column else { return "" }
+        return String(chars[column...].filter { $0 != "\0" }).trimmingCharacters(in: .whitespaces)
+    }
+
+    static func character(_ line: String, at column: Int) -> Character? {
+        let chars = cells(line)
+        return column >= 0 && column < chars.count ? chars[column] : nil
+    }
+
+    /// Whether the open dialog has the 2.4 layout, even when its cursor mark cannot be read: the model dialog has `connect integration ctrl+a` below it,
+    /// and the variant dialog marks the current variant with `▪` two columns left of a row (earlier versions put `●` inside the row text).
+    /// In this layout Enter is pressed only after seeing the cursor on the wanted row.
+    static func layout24(_ screen: [String]) -> Bool {
+        // The model dialog: its own footer under its own search field (`dialog24`), not the same words quoted in the conversation.
+        if screen.contains(where: { $0.contains("connect integration ctrl+a") }), let open = dialog24(screen), open.title == "Select model" { return true }
+        guard let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) else { return false }
+        return screen[(found + 1)...].prefix(12).contains { character($0, at: parsed.column - 4) == "┃" || character($0, at: parsed.column - 2) == "▪" }
+    }
+
+    /// The 2.4 dialogs (see the notes at the top). nil for the layout of earlier versions.
+    static func dialog24(_ screen: [String]) -> (title: String, search: String, rows: [Row])? {
+        var title: String
+        var search: String
+        var header: Int
+        var column: Int
+        if let footer = screen.lastIndex(where: { $0.contains("connect integration ctrl+a") }),
+           let start = screen[footer].range(of: "connect integration ctrl+a") {
+            column = cellColumn(of: start, in: screen[footer])
+            guard let found = screen[..<footer].lastIndex(where: { text($0, from: column).range(of: #"\s{2,}esc$"#, options: .regularExpression) != nil }) else { return nil }
+            header = found
+            let field = String(text(screen[header], from: column).dropLast(3)).trimmingCharacters(in: .whitespaces)
+            // An earlier version's `Select model … esc` title is not a 2.4 search field (the footer words would then be quoted text below that dialog).
+            guard !field.hasPrefix("Select "), text(screen[footer], from: column).hasPrefix("connect integration ctrl+a") else { return nil }
+            title = "Select model"
+            search = field == "Search models" ? "" : field
+        } else if let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) {
+            header = found
+            column = parsed.column
+            title = parsed.title
+            search = ""
+            // 2.4 only: no search field, and the cursor mark left of a row.
+            let below = screen[(found + 1)...].prefix(12)
+            guard !below.contains(where: { text($0, from: column) == "Search" }),
+                  below.contains(where: { character($0, at: column - 4) == "┃" }) else { return nil }
+        } else {
+            return nil
+        }
+        var rows: [Row] = []
+        var index = header + 1
+        while index < screen.count, text(screen[index], from: column).isEmpty { index += 1 }
+        while index < screen.count {
+            let line = screen[index]
+            let body = text(line, from: column)
+            if body.isEmpty || isDialogFooter(body) || body == "No results found" { break }
+            rows.append(Row(text: normalizeRow(body), current: character(line, at: column - 2) == "▪", cursor: character(line, at: column - 4) == "┃"))
+            index += 1
+        }
+        return (title, search, rows)
     }
 
     public static func idle(_ screen: [String]) -> Bool {
@@ -112,14 +202,11 @@ public enum OpenCodeScreen {
     /// The search field text and rows of the open dialog (`Select model` · `Select variant`). The dialog floats in the center, so the input box's `┃` overlaps on its left;
     /// read only from the header's column to the right.
     public static func dialog(_ screen: [String]) -> (title: String, search: String, rows: [Row])? {
+        if let dialog = dialog24(screen) { return dialog }
         guard let titleIndex = screen.firstIndex(where: { dialogHeader($0).map { $0.title.hasPrefix("Select ") } == true }),
               let header = dialogHeader(screen[titleIndex]) else { return nil }
         let column = header.column - 2
-        func cut(_ line: String) -> String {
-            let chars = Array(line)
-            guard chars.count > column, column >= 0 else { return "" }
-            return String(chars[column...]).trimmingCharacters(in: .whitespaces)
-        }
+        func cut(_ line: String) -> String { text(line, from: column) }
         let title = header.title
         // During a conversation there are blank lines (margins) between the header, the search field and the rows: the first non-blank line is the search field, and from the next non-blank line up to a blank line are the rows.
         var index = titleIndex + 1
@@ -152,6 +239,7 @@ public enum OpenCodeScreen {
     /// The hint line at the bottom of the dialog: `Connect provider …` (1.x) · `Connect an integration ctrl+a  Favorite ctrl+f` · `View all integrations ctrl+a` (2.x).
     static func isDialogFooter(_ text: String) -> Bool {
         text.hasPrefix("Connect provider") || text.hasPrefix("Connect an integration") || text.hasPrefix("View all integrations")
+            || text.hasPrefix("connect integration")
     }
 
     /// `GLM-5.3-Flash (Favorite)        OpenCode Go` → `GLM-5.3-Flash OpenCode Go`.
@@ -221,7 +309,12 @@ public struct OpenCodeDefaults: Sendable {
         }
     }
 
+    /// `recent` (the model new sessions start on) and `variant` (one saved variant per model) are put back.
     static let keys = ["recent", "variant"]
+    /// OpenCode 2.4 applies a change to that file to running sessions (measured 2026-12-03, 2.4.3: putting back `deepseek…: high` turned the session
+    /// just switched to `low` back to `high`). With the 2.4 dialogs only `recent` is put back, so the variant a switch chose stays saved for that model,
+    /// as when you choose it in OpenCode yourself.
+    static let keys24 = ["recent"]
 
     public func snapshot() -> DefaultsSnapshot { DefaultsFile.snapshot(url) }
 
@@ -232,8 +325,8 @@ public struct OpenCodeDefaults: Sendable {
     }
 
     /// Puts only the model-related keys back to their pre-switch values (`DefaultsFile.restoreJSON`). If the file did not exist before the switch, those keys are removed, and if nothing is left the file is removed too.
-    public func restore(to snapshot: DefaultsSnapshot) -> Outcome {
-        switch DefaultsFile.restoreJSON(url: url, keys: OpenCodeDefaults.keys, to: snapshot, pretty: false, name: "opencode") {
+    public func restore(to snapshot: DefaultsSnapshot, layout24: Bool = false) -> Outcome {
+        switch DefaultsFile.restoreJSON(url: url, keys: layout24 ? OpenCodeDefaults.keys24 : OpenCodeDefaults.keys, to: snapshot, pretty: false, name: "opencode") {
         case .unchanged: return .unchanged
         case .restored: return .restored
         case .failed(let reason): return .failed(reason)
@@ -244,6 +337,10 @@ public struct OpenCodeDefaults: Sendable {
 }
 
 public struct OpenCodeDriver {
+    /// Whether a 2.4 dialog was seen during this switch (decides which keys of the defaults file are put back).
+    private final class Seen { var layout24 = false }
+    private let seen = Seen()
+
     public let io: TerminalIO
     public let sleep: (Int) -> Void
     public let defaults: OpenCodeDefaults
@@ -266,6 +363,7 @@ public struct OpenCodeDriver {
         var simulated = 0
         while true {
             guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the OpenCode terminal screen.")) }
+            if !seen.layout24, OpenCodeScreen.layout24(screen.lines) { seen.layout24 = true }
             if condition(screen.lines) { return screen.lines }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { return nil }
@@ -304,7 +402,7 @@ public struct OpenCodeDriver {
         } catch {
             if let before {
                 sleep(250)
-                _ = defaults.restore(to: before)
+                _ = defaults.restore(to: before, layout24: seen.layout24)
             }
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
@@ -316,7 +414,7 @@ public struct OpenCodeDriver {
         let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         let currentModel = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.model
@@ -335,7 +433,7 @@ public struct OpenCodeDriver {
         } else if OpenCodeScreen.dialogTitle(io.freshSnapshot()?.lines ?? []) == "Select variant" {
             back()   // A preset that sets no variant: close the automatically opened dialog as is
         }
-        let outcome = try finish(before: before, model: model, failure: fail)
+        let outcome = try finish(before: before, model: model, variant: variant.isEmpty || note != nil ? nil : variant, failure: fail)
         let warnings = [note, outcome.warning].compactMap { $0 }
         return Outcome(confirmations: outcome.confirmations, warning: warnings.isEmpty ? nil : warnings.joined(separator: " "))
     }
@@ -346,14 +444,14 @@ public struct OpenCodeDriver {
         let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
         let shown = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.variant
         guard try openVariants(failure: fail) else {
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."))
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
@@ -373,7 +471,7 @@ public struct OpenCodeDriver {
             throw error
         }
         try chooseInOpenDialog(text: dialog.rows[next].text, failure: fail)
-        return try finish(before: before, model: nil, failure: fail)
+        return try finish(before: before, model: nil, variant: dialog.rows[next].text, failure: fail)
     }
 
     // MARK: steps
@@ -443,6 +541,25 @@ public struct OpenCodeDriver {
             throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", text, top), nil)
                 .logging("Not chosen: the OpenCode dialog has no row \(wanted(text, preset)), not found among \(dialog.rows.count) rows.")
         }
+        if let from = dialog.rows.firstIndex(where: \.cursor) {
+            // 2.4: move until the visible cursor is on the row, and check that before Enter.
+            let steps = at - from
+            for _ in 0..<abs(steps) { try io.press(steps > 0 ? .down : .up) }
+            guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows.map(\.text) == dialog.rows.map(\.text),
+                  now.rows.firstIndex(where: \.cursor) == at else {
+                throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                    .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
+            }
+            try io.press(.enter)
+            return
+        }
+        // Counting rows from the top is only for versions that show the cursor by colour. In the 2.4 layout a cursor that cannot be read
+        // (or a screen that cannot be read) means the row under it is unknown: nothing is pressed.
+        guard let screen = io.freshSnapshot()?.lines, !OpenCodeScreen.layout24(screen),
+              let now = OpenCodeScreen.dialog(screen), now.rows == dialog.rows else {
+            throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
+        }
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
@@ -461,6 +578,16 @@ public struct OpenCodeDriver {
 
     /// Types `text` in the open dialog to filter it, then picks the row equal to that text.
     private func chooseInOpenDialog(text: String, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
+        // 2.4's variant dialog has no search field: pick from the rows as they are.
+        // The dialog must be on screen before anything is typed into it.
+        guard let screen = io.freshSnapshot()?.lines, let open = OpenCodeScreen.dialog(screen) else {
+            throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
+                .logging("The OpenCode dialog could not be read before choosing the row \(wanted(text, preset)).")
+        }
+        if open.title == "Select variant", OpenCodeScreen.layout24(screen) {
+            try choose(row: text, in: open, preset: preset, failure: failure)
+            return
+        }
         try io.type(text)
         guard let dialog = try settled(search: text) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
@@ -554,18 +681,39 @@ public struct OpenCodeDriver {
     }
 
     /// If `model` is given, success only when the input box's model line is that model: rows in the dialog were picked by «counting», so the result is checked in text.
-    private func finish(before: DefaultsSnapshot?, model: String?, failure: (String, String?) -> SlashCommandError) throws -> Outcome {
-        guard let lines = try poll(timeoutMs: 4000, { OpenCodeScreen.idle($0) }), let status = OpenCodeScreen.status(lines) else {
+    /// `variant` likewise: the model line has to end in that variant (`Default` is shown as no variant).
+    private func finish(before: DefaultsSnapshot?, model: String?, variant: String?, failure: (String, String?) -> SlashCommandError) throws -> Outcome {
+        func holds(_ status: (model: String, variant: String?)) -> Bool {
+            if let model, OpenCodeScreen.key(status.model) != OpenCodeScreen.key(model) { return false }
+            if let variant, OpenCodeScreen.key(status.variant ?? "Default") != OpenCodeScreen.key(variant) { return false }
+            return true
+        }
+        // Name what did not hold: the model if that is wrong, else model and variant. The log gets neither (the variant may be a row read from the screen).
+        func expected(_ status: (model: String, variant: String?)?) -> String {
+            if let model, status.map({ OpenCodeScreen.key($0.model) != OpenCodeScreen.key(model) }) ?? true { return model }
+            return [model, variant].compactMap { $0 }.joined(separator: " · ")
+        }
+        let logged = "The OpenCode model line did not show the \(model == nil ? "variant" : "model and variant") chosen."
+        guard let lines = try poll(timeoutMs: 4000, { OpenCodeScreen.idle($0) && OpenCodeScreen.status($0).map(holds) == true })
+                ?? (try poll(timeoutMs: 0, { OpenCodeScreen.idle($0) })),
+              let status = OpenCodeScreen.status(lines) else {
             throw failure(loc("Stopped: the OpenCode input box did not come back."), nil)
         }
-        if let model, OpenCodeScreen.key(status.model) != OpenCodeScreen.key(model) {
-            throw failure(loc("The OpenCode model line did not change to '%@'.", model), nil)
+        guard holds(status) else {
+            throw failure(loc("The OpenCode model line did not change to '%@'.", expected(status)), nil).logging(logged)
         }
         var warning: String?
         if let before {
-            if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            if case .failed(let reason) = defaults.restore(to: before, layout24: seen.layout24) { warning = loc("Could not put back the default for new sessions: %@", reason) }
             sleep(250)
-            if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            if case .failed(let reason) = defaults.restore(to: before, layout24: seen.layout24) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            // OpenCode applies a change to its file to running sessions: the switch counts only if the session still shows it after the restore.
+            sleep(300)
+            let after = io.freshSnapshot().flatMap({ OpenCodeScreen.status($0.lines) })
+            guard let after, holds(after) else {
+                // The switch had finished: no keys now (a dialog on screen may be the user's).
+                throw SlashCommandError(loc("The OpenCode model line did not change to '%@'.", expected(after))).logging(logged + " It went back after the default was put back.")
+            }
         }
         return Outcome(confirmations: ["Using \(status.model)" + (status.variant.map { " · \($0)" } ?? "")], warning: warning)
     }

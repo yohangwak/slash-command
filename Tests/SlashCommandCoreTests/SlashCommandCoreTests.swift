@@ -1871,6 +1871,12 @@ final class ClaudePickerTests: KoreanMessagesTestCase {
                              "   Enter to set as default · s to use this session only · Esc to cancel", "1. next item", "2. other"]
         XCTAssertNil(Picker.claudeEffort(numberedHaiku))
         XCTAssertTrue(Picker.claudeEffortUnsupported(numberedHaiku))
+        // Another list with its cursor below the hint (a permission dialog under a stale picker) is not the picker: nothing is read or confirmed.
+        let dialogBelow = ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ● High effort ←/→ to adjust",
+                           "   Enter to set as default · s to use this session only · Esc to cancel", " ❯ 1. Yes", "   2. No"]
+        XCTAssertNil(Picker.open(dialogBelow))
+        XCTAssertNil(Picker.claudeEffort(dialogBelow))
+        XCTAssertNotNil(Picker.open(Array(dialogBelow.prefix(4))), "positive control: the same picker without the dialog")
         // Positive control: the same quoted lines above a picker that does have its effort line.
         let opus = quoted + ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ◉ xHigh effort ←/→ to adjust",
                              "   Enter to set as default · s to use this session only · Esc to cancel"]
@@ -3213,6 +3219,12 @@ final class OpenCodeDefaultsTests: KoreanMessagesTestCase {
         let now = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         XCTAssertEqual((now["recent"] as? [[String: String]])?.count, 1)
         XCTAssertEqual((now["variant"] as? [String: String])?["x/a"], "high")
+        // With OpenCode 2.4's dialogs the variant is left as the switch chose it (2.4 applies the file to running sessions).
+        try write(["recent": [["modelID": "b"], ["modelID": "a"]], "favorite": [["modelID": "a"]], "variant": ["x/a": "low"]])
+        XCTAssertEqual(OpenCodeDefaults(url: url).restore(to: .content(before), layout24: true), .restored)
+        let after24 = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual((after24["recent"] as? [[String: String]])?.count, 1)
+        XCTAssertEqual((after24["variant"] as? [String: String])?["x/a"], "low")
         XCTAssertEqual((now["favorite"] as? [Any])?.count, 2, "Favorites were changed separately by the user, so they are left as is")
     }
 }
@@ -3376,7 +3388,7 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         XCTAssertEqual(io.mode, .idle)
         XCTAssertEqual(outcome.confirmations, ["Using Big Pickle OpenCode Zen"])
         XCTAssertEqual(outcome.warning, loc("This OpenCode model has no variants, so the effort (%@) was not set.", "high"))
-        XCTAssertEqual(try Data(contentsOf: url), original, "The defaults file stays as is")
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original), "The model new sessions start on stays as is")
     }
 
     func testEffortOnAModelWithoutVariantsSaysSoAndChangesNothing() throws {
@@ -3416,7 +3428,7 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         let outcome = try driver(io).apply(AgentPreset(model: "DeepSeek V4.1 Flash OpenCode Go", effort: "low"))
         XCTAssertEqual(outcome.confirmations, ["Using DeepSeek V4.1 Flash OpenCode Go · low"])
         XCTAssertEqual(io.models[io.current].name, "DeepSeek V4.1 Flash")
-        XCTAssertEqual(try? Data(contentsOf: url), original, "The new-session default must stay as is")
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original), "The model new sessions start on must stay as is")
     }
 
     func testOnlyVariantChangeSkipsTheModelDialog() throws {
@@ -3442,7 +3454,7 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         XCTAssertEqual(outcome.confirmations, ["Using GLM-5.3 OpenCode Go · high"])
         XCTAssertEqual(io.current, 3)
         XCTAssertEqual(io.presses.filter { $0 == .down }.count, 1)
-        XCTAssertEqual(try? Data(contentsOf: url), original)
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original))
     }
 
     func testSameNameUnderTwoProviders() throws {
@@ -3473,7 +3485,7 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         _ = try driver(io).apply(AgentPreset(model: "GLM-5.3  OpenCode Go", effort: "high"))
         XCTAssertEqual(io.current, 3, "Even with two spaces between words · the row below the similar name")
         XCTAssertEqual(io.mode, .idle)
-        XCTAssertEqual(try? Data(contentsOf: url), original)
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original))
     }
 
     func testOneProviderRefusesAModelOfAnotherProvider() {
@@ -3507,7 +3519,7 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         let io = FakeOpenCode(configURL: url)
         XCTAssertThrowsError(try driver(io).apply(AgentPreset(model: "DeepSeek V4.1 Flash OpenCode Go", effort: "max")))
         XCTAssertEqual(io.mode, .idle)
-        XCTAssertEqual(try? Data(contentsOf: url), original)
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original))
     }
 
     func testClosesTheAutoOpenedVariantDialogWhenThePresetHasNoVariant() throws {
@@ -3630,7 +3642,7 @@ final class DefaultsRestoredWhenTheScreenGoesBlindTests: KoreanMessagesTestCase 
         let driver = OpenCodeDriver(io: GoesBlind(fake, afterEnters: 2), sleep: { _ in }, defaults: OpenCodeDefaults(url: url), keepDefaults: true)
         XCTAssertThrowsError(try driver.apply(AgentPreset(model: "GLM-5.3-Flash OpenCode Go", effort: "max")))
         XCTAssertEqual(fake.models[0].variant, "max", "Positive control")
-        XCTAssertEqual(try Data(contentsOf: url), original)
+        XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original))
     }
 }
 
@@ -4309,4 +4321,10 @@ final class L10nTests: XCTestCase {
         L10n.use(language: "en", directory: nil)
         XCTAssertEqual(loc("Quit Slash Command"), "Quit Slash Command")
     }
+}
+
+/// The `recent` list of an OpenCode `model.json` (the model new sessions start on), for comparing before and after a switch.
+func openCodeRecent(_ data: Data?) -> String? {
+    guard let data, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let recent = object["recent"] else { return nil }
+    return (try? JSONSerialization.data(withJSONObject: recent, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) }
 }

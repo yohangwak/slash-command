@@ -16,7 +16,7 @@ En macOS también es compatible con Claude y Codex en la interfaz de chat de Orc
 
 - **Una sola pulsación** en lugar de escribir `/model`, buscar la fila y fijar el effort.
 - **En plena conversación.** Lo que estabas escribiendo se queda en el cuadro de entrada.
-- **Solo en esta sesión.** Los valores predeterminados de tus sesiones nuevas no cambian.
+- **Solo en esta sesión.** Los valores predeterminados de tus sesiones nuevas no cambian. (OpenCode 2.4 guarda un esfuerzo por modelo y lo aplica a las sesiones abiertas, así que allí el esfuerzo que eliges queda guardado para ese modelo. Consulta [Agents](docs/agents.md#notes-per-agent).)
 - **Un número, todos los agentes.** El preajuste 1 puede significar Opus en Claude Code y un modelo GPT en Codex. La app mira qué agente está en primer plano.
 - **Cuidadosa por diseño.** Solo envía teclas cuando ve el cuadro de entrada del agente, y se detiene cuando no está segura.
 
@@ -131,12 +131,12 @@ slashcommand run 2 claude      # open a new session with preset 2
 
 | Terminal | Notas |
 |---|---|
-| Ghostty | Necesita Accesibilidad y Automatización. tmux dentro de Ghostty aún no es compatible |
+| Ghostty | Necesita Accesibilidad y Automatización. tmux dentro de Ghostty requiere Ghostty 1.4 |
 | Orca | Accesibilidad, para saber qué pestaña está en pantalla. Mantén visible la barra lateral |
 | iTerm2 | Necesita Automatización, y Accesibilidad para comprobar Broadcast Input |
 | WezTerm | Sin configuración |
 | kitty | Activa primero el control remoto |
-| tmux | Dentro de Orca, iTerm2, WezTerm y kitty |
+| tmux | Dentro de Orca, iTerm2, WezTerm, kitty y Ghostty 1.4 |
 
 Terminal.app y la terminal de VS Code no son compatibles.
 
