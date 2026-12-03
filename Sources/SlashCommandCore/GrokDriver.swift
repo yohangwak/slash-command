@@ -106,8 +106,9 @@ public enum GrokScreen {
         guard let box = box(screen), box.input.hasPrefix("/model") else { return nil }
         let trimmed = screen.map { $0.trimmingCharacters(in: .whitespaces) }
         func rule(_ index: Int) -> Bool { index >= 0 && trimmed[index].hasPrefix("──") }
-        guard let top = trimmed.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }), top >= 4,
-              rule(top - 1), rule(top - 4) else { return nil }
+        // The rule above the rows may be cut off at the top of a low window; then the rows are the first lines on screen.
+        guard let top = trimmed.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }), top >= 3,
+              rule(top - 1), top == 3 || rule(top - 4) else { return nil }
         let rows = [row(screen[top - 3]), row(screen[top - 2])]
         guard rows[0].name == "Standard", rows[1].name == "Fast" else { return nil }
         let marked = rows.filter(\.cursor)
@@ -425,7 +426,9 @@ public struct GrokDriver {
     /// If the text we wrote remains in the input box, erase it (other text is left alone).
     private func clear(_ text: String) {
         guard io.lastFailure == nil else { return }
-        guard let lines = read(), let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
+        // Only an input box that is being edited: while the speed picker (or anything else) is drawn above it, Backspace would go there.
+        guard let lines = read(), GrokScreen.speedPicker(lines) == nil, !lines.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("❯ Standard") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("❯ Fast") }),
+              let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
         for _ in 0..<(now.count + 2) {
             try? io.press(.backspace)
             guard let lines = read() else { return }

@@ -125,7 +125,8 @@ public enum OpenCodeScreen {
     /// and the variant dialog marks the current variant with `▪` two columns left of a row (earlier versions put `●` inside the row text).
     /// In this layout Enter is pressed only after seeing the cursor on the wanted row.
     static func layout24(_ screen: [String]) -> Bool {
-        if screen.contains(where: { $0.contains("connect integration ctrl+a") }) { return true }
+        // The model dialog: its own footer under its own search field (`dialog24`), not the same words quoted in the conversation.
+        if screen.contains(where: { $0.contains("connect integration ctrl+a") }), let open = dialog24(screen), open.title == "Select model" { return true }
         guard let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) else { return false }
         return screen[(found + 1)...].prefix(12).contains { character($0, at: parsed.column - 4) == "┃" || character($0, at: parsed.column - 2) == "▪" }
     }
@@ -306,7 +307,10 @@ public struct OpenCodeDefaults: Sendable {
         }
     }
 
-    static let keys = ["recent", "variant"]
+    /// Only `recent` (the model new sessions start on) is put back. `variant` holds one saved variant per model, and OpenCode 2.4 applies a change
+    /// to that file to running sessions (measured 2026-12-03, 2.4.3: putting back `deepseek…: high` turned the session just switched to `low` back to `high`).
+    /// So the variant a switch chose stays saved for that model, as when you choose it in OpenCode yourself.
+    static let keys = ["recent"]
 
     public func snapshot() -> DefaultsSnapshot { DefaultsFile.snapshot(url) }
 
@@ -420,7 +424,7 @@ public struct OpenCodeDriver {
         } else if OpenCodeScreen.dialogTitle(io.freshSnapshot()?.lines ?? []) == "Select variant" {
             back()   // A preset that sets no variant: close the automatically opened dialog as is
         }
-        let outcome = try finish(before: before, model: model, failure: fail)
+        let outcome = try finish(before: before, model: model, variant: variant.isEmpty || note != nil ? nil : variant, failure: fail)
         let warnings = [note, outcome.warning].compactMap { $0 }
         return Outcome(confirmations: outcome.confirmations, warning: warnings.isEmpty ? nil : warnings.joined(separator: " "))
     }
@@ -458,7 +462,7 @@ public struct OpenCodeDriver {
             throw error
         }
         try chooseInOpenDialog(text: dialog.rows[next].text, failure: fail)
-        return try finish(before: before, model: nil, failure: fail)
+        return try finish(before: before, model: nil, variant: dialog.rows[next].text, failure: fail)
     }
 
     // MARK: steps
@@ -542,7 +546,8 @@ public struct OpenCodeDriver {
         }
         // Counting rows from the top is only for versions that show the cursor by colour. In the 2.4 layout a cursor that cannot be read
         // (or a screen that cannot be read) means the row under it is unknown: nothing is pressed.
-        guard let screen = io.freshSnapshot()?.lines, !OpenCodeScreen.layout24(screen) else {
+        guard let screen = io.freshSnapshot()?.lines, !OpenCodeScreen.layout24(screen),
+              let now = OpenCodeScreen.dialog(screen), now.rows == dialog.rows else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                 .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
         }
@@ -667,18 +672,37 @@ public struct OpenCodeDriver {
     }
 
     /// If `model` is given, success only when the input box's model line is that model: rows in the dialog were picked by «counting», so the result is checked in text.
-    private func finish(before: DefaultsSnapshot?, model: String?, failure: (String, String?) -> SlashCommandError) throws -> Outcome {
-        guard let lines = try poll(timeoutMs: 4000, { OpenCodeScreen.idle($0) }), let status = OpenCodeScreen.status(lines) else {
+    /// `variant` likewise: the model line has to end in that variant (`Default` is shown as no variant).
+    private func finish(before: DefaultsSnapshot?, model: String?, variant: String?, failure: (String, String?) -> SlashCommandError) throws -> Outcome {
+        func holds(_ status: (model: String, variant: String?)) -> Bool {
+            if let model, OpenCodeScreen.key(status.model) != OpenCodeScreen.key(model) { return false }
+            if let variant, OpenCodeScreen.key(status.variant ?? "Default") != OpenCodeScreen.key(variant) { return false }
+            return true
+        }
+        // Name what did not hold: the model if that is wrong, else model and variant.
+        func expected(_ status: (model: String, variant: String?)?) -> String {
+            if let model, status.map({ OpenCodeScreen.key($0.model) != OpenCodeScreen.key(model) }) ?? true { return model }
+            return [model ?? status?.model, variant].compactMap { $0 }.joined(separator: " · ")
+        }
+        guard let lines = try poll(timeoutMs: 4000, { OpenCodeScreen.idle($0) && OpenCodeScreen.status($0).map(holds) == true })
+                ?? (try poll(timeoutMs: 0, { OpenCodeScreen.idle($0) })),
+              let status = OpenCodeScreen.status(lines) else {
             throw failure(loc("Stopped: the OpenCode input box did not come back."), nil)
         }
-        if let model, OpenCodeScreen.key(status.model) != OpenCodeScreen.key(model) {
-            throw failure(loc("The OpenCode model line did not change to '%@'.", model), nil)
+        guard holds(status) else {
+            throw failure(loc("The OpenCode model line did not change to '%@'.", expected(status)), nil)
         }
         var warning: String?
         if let before {
             if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
             sleep(250)
             if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            // OpenCode applies a change to its file to running sessions: the switch counts only if the session still shows it after the restore.
+            sleep(300)
+            let after = io.freshSnapshot().flatMap({ OpenCodeScreen.status($0.lines) })
+            guard let after, holds(after) else {
+                throw failure(loc("The OpenCode model line did not change to '%@'.", expected(after)), nil)
+            }
         }
         return Outcome(confirmations: ["Using \(status.model)" + (status.variant.map { " · \($0)" } ?? "")], warning: warning)
     }

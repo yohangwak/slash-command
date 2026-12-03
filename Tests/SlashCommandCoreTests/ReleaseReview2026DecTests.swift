@@ -81,6 +81,36 @@ final class ReleaseReview2026DecTests: XCTestCase {
         XCTAssertEqual(dialog.rows, [])
     }
 
+    // MARK: Antigravity in a wide window
+
+    func testAntigravity15OneLineStatusInAWideWindow() throws {
+        let wide = try screen("agy-15-wide")
+        XCTAssertEqual(AgyScreen.bottom(wide)?.state, "READY")
+        XCTAssertTrue(AgyScreen.idle(wide))
+        let working = wide.map { $0.replacingOccurrences(of: "● READY", with: "⚙ WORKING") }
+        XCTAssertFalse(AgyScreen.idle(working))
+        XCTAssertFalse(AgyScreen.isStatusLine("I think the READY ╱ thing is fine"), "a sentence is not the status line")
+    }
+
+    // MARK: OpenCode keeps the variant a switch chose
+
+    func testOpenCodePutsBackOnlyTheModelNewSessionsStartOn() {
+        XCTAssertEqual(OpenCodeDefaults.keys, ["recent"])
+    }
+
+    func testOpenCodeSwitchThatDoesNotHoldIsAFailure() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("oc24-revert-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(#"{"recent":[],"variant":{}}"#.utf8).write(to: url)
+        let io = RevertingOpenCode24()
+        let driver = OpenCodeDriver(io: io, sleep: { _ in }, defaults: OpenCodeDefaults(url: url), keepDefaults: true)
+        XCTAssertThrowsError(try driver.stepEffort(up: false), "the session went back to high after the switch")
+        let plain = FakeOpenCode24()
+        let ok = OpenCodeDriver(io: plain, sleep: { _ in }, defaults: OpenCodeDefaults(url: url), keepDefaults: true)
+        XCTAssertNoThrow(try ok.stepEffort(up: false), "positive control")
+        XCTAssertEqual(plain.variant, "low")
+    }
+
     // MARK: processes
 
     #if os(macOS)
@@ -126,5 +156,22 @@ final class NoCursorOpenCode24: TerminalIO {
             if chars.count > 30, chars[30] == "┃" { chars[30] = " " }
             return String(chars)
         }
+    }
+}
+
+/// OpenCode 2.4 whose session goes back to the old variant once the switch is done (as when its file is put back).
+final class RevertingOpenCode24: TerminalIO {
+    let inner = FakeOpenCode24()
+    var reads = 0
+    var switched = false
+    func type(_ text: String) throws { try inner.type(text) }
+    func press(_ key: Key) throws {
+        let before = inner.variant
+        try inner.press(key)
+        if inner.variant != before { switched = true; reads = 0 }
+    }
+    func screen() -> [String]? {
+        if switched { reads += 1; if reads > 1 { inner.variant = "high" } }
+        return inner.screen()
     }
 }

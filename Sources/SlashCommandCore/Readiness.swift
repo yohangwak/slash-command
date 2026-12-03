@@ -191,6 +191,8 @@ public enum Picker {
         guard open(lines) == nil else { return false }
         let shown = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard let at = shown.suffix(12).lastIndex(where: { $0 == header }) else { return false }
+        // A hint line below the header means the picker is not cut off: something else is drawn there (another dialog under it), so it is not closed with Esc.
+        guard !shown[(at + 1)...].contains(where: { line in footerMarks.contains { line.contains($0) } }) else { return false }
         return shown[(at + 1)...].contains { row($0)?.selected == true }
     }
 

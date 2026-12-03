@@ -50,9 +50,9 @@ public enum AgyScreen {
         let popup = after.contains { $0.hasPrefix("↑/↓ Navigate") }
         let footer = popup ? "" : (after.last ?? "")
         var input = String(lines[index].dropFirst()).trimmingCharacters(in: .whitespaces)
-        if isModeNotice(input) { input = "" }
         let above = index >= 2 ? lines[index - 2] : ""
         let state = status(after)
+        if isModeNotice(input, tag: statusTag(after)) { input = "" }
         let busy = isSpinner(above) || above.contains("Working") || above.contains("Generating") || footer.hasPrefix("esc to cancel")
             || (state != nil && state != "READY")
         return (input, footer, popup, busy, state)
@@ -61,9 +61,10 @@ public enum AgyScreen {
     /// 1.5 replaced the hint line with a status block under the input box (measured 2026-12-03, 1.5.23):
     /// `╭─ ● READY [auto] ╱ Gemini 4 Neon (High) ╱ folder (branch)` · `╰─ ctx ··· 0.0% · 5h 5% …`. While working it reads `⚙ WORKING`,
     /// while starting `⏳ INITIALIZING`. Returns that state word, or nil when there is no status block (1.4 and earlier).
+    /// In a wide window (150 columns, measured 2026-12-03) the block is one line: `● READY [auto] ╱ Gemini 4 Neon (High) ╱ folder  │  ctx ···`.
     static func status(_ after: [String]) -> String? {
-        guard let line = after.last(where: { $0.hasPrefix("╭─") }) else { return nil }
-        let words = line.dropFirst(2).split(separator: " ").map(String.init)
+        guard let line = after.last(where: { $0.hasPrefix("╭─") || isStatusLine($0) }) else { return nil }
+        let words = (line.hasPrefix("╭─") ? line.dropFirst(2) : Substring(line)).split(separator: " ").map(String.init)
         // The first word is a glyph (`●`, `⚙`, `⏳`), the second the state.
         return words.first { $0.count > 1 && $0.uppercased() == $0 && $0.allSatisfy(\.isLetter) }
     }
@@ -77,8 +78,31 @@ public enum AgyScreen {
         "Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
     ]
 
+    /// The one-line status block: a glyph, an upper-case state word, then ` ╱ ` before the model.
+    static func isStatusLine(_ line: String) -> Bool {
+        let words = line.split(separator: " ")
+        guard words.count > 3, words[0].count == 1, !(words[0].first?.isLetter ?? true), line.contains(" ╱ ") else { return false }
+        return words[1].count > 1 && words[1].allSatisfy { $0.isUppercase }
+    }
+
     static func isModeNotice(_ input: String) -> Bool {
         modeNotices.contains(input)
+    }
+
+    /// The notice counts only when it names the mode the status block shows (`[auto]` · `[plan]` · `[edits]`). A user who types exactly
+    /// the notice of the mode in use cannot be told apart on screen (the notice differs only by colour); that one draft would be read as empty.
+    static func isModeNotice(_ input: String, tag: String?) -> Bool {
+        guard isModeNotice(input) else { return false }
+        guard let tag else { return true }   // 1.4 and earlier have no status block
+        let mode = ["auto": "Auto mode:", "plan": "Plan mode:", "edits": "Accept-edits mode:"][tag]
+        return mode.map { input.hasPrefix($0) } ?? false
+    }
+
+    /// The bracketed mode of the status block (`● READY [auto] ╱ …` → `auto`), nil if there is none.
+    static func statusTag(_ after: [String]) -> String? {
+        guard let line = after.last(where: { $0.hasPrefix("╭─") || isStatusLine($0) }),
+              let open = line.firstIndex(of: "["), let close = line[open...].firstIndex(of: "]") else { return nil }
+        return String(line[line.index(after: open)..<close])
     }
 
     public static func idle(_ screen: [String]) -> Bool {
