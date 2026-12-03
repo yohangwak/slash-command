@@ -2,6 +2,17 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.0
+
+Checked end to end on 2026-12-03 with the agents and terminals current that day: Claude Code, Codex, Grok, Antigravity and OpenCode in Orca's terminals, Ghostty, iTerm2, WezTerm, kitty and tmux, and Claude and Codex in Orca's Chat UI.
+
+- Grok Build 2.0: switching works again. Grok 2.0 asks for the speed (Standard or Fast) after the model; the app keeps the speed the session had and stops if the picker does not show it. Effort levels come from Grok 2.0's model list (`~/.grok/agent-host/models_cache.json`). A `cursor-agent` command made by the Grok 2.0 installer is treated as Grok.
+- Grok in Orca: Orca hands over Grok's input row without its text, so typed text looked like an empty box. The app now puts Orca's copy of the text back and sends nothing while you have text there.
+- Antigravity 1.5: switching works again. The app reads the `READY` state on the input box's top border and treats the "… mode: … (shift+tab to cycle)" notice as an empty box. An agent started from the Homebrew `antigravity-cli` cask is recognised.
+- OpenCode 2.4: switching works again with the new model and variant dialogs. The app moves by the dialog's visible cursor and checks it is on the wanted row before pressing Enter.
+- Ghostty 1.4: the app finds the agent from the terminal's tty, so an agent started without a title or folder is found, and tmux inside Ghostty is followed into its pane. Ghostty 1.3 works as before.
+- Checked versions: Claude Code 2.1.334 and 2.1.335, Codex 0.172.0 and 0.173.0, Grok 2.0.9, Antigravity 1.5.20 and 1.5.23, OpenCode 2.4.3.
+
 ## 0.2.24
 
 - Settings: a preset's collapsed line shows the model a Claude Code alias meant when this version of Slash Command was made, as in `Claude Code opus (Opus 5.5)`, and the model menu reads "always the newest Opus (Opus 5.5 when this version of Slash Command was made)". The alias is still what is sent, so Claude Code moves to a newer model as soon as it has one; only this note waits for the next version of Slash Command, and an older Claude Code may still mean an older model.

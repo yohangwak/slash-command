@@ -131,12 +131,12 @@ slashcommand run 2 claude      # 프리셋 2 로 새 세션을 엽니다
 
 | 터미널 | 참고 |
 |---|---|
-| Ghostty | 손쉬운 사용과 자동화가 필요합니다. Ghostty 안의 tmux 는 아직 지원하지 않습니다 |
+| Ghostty | 손쉬운 사용과 자동화가 필요합니다. Ghostty 안의 tmux 는 Ghostty 1.4 가 필요합니다 |
 | Orca | 손쉬운 사용(화면에 보이는 탭을 알기 위해). 사이드바를 켜 두세요 |
 | iTerm2 | 자동화가 필요하고, 입력 방송 확인에 손쉬운 사용이 필요합니다 |
 | WezTerm | 설정할 것 없음 |
 | kitty | 먼저 원격 제어를 켭니다 |
-| tmux | Orca, iTerm2, WezTerm, kitty 안에서 |
+| tmux | Orca, iTerm2, WezTerm, kitty, Ghostty 1.4 안에서 |
 
 Terminal.app 과 VS Code 터미널은 지원하지 않습니다.
 

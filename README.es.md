@@ -131,12 +131,12 @@ slashcommand run 2 claude      # open a new session with preset 2
 
 | Terminal | Notas |
 |---|---|
-| Ghostty | Necesita Accesibilidad y Automatización. tmux dentro de Ghostty aún no es compatible |
+| Ghostty | Necesita Accesibilidad y Automatización. tmux dentro de Ghostty requiere Ghostty 1.4 |
 | Orca | Accesibilidad, para saber qué pestaña está en pantalla. Mantén visible la barra lateral |
 | iTerm2 | Necesita Automatización, y Accesibilidad para comprobar Broadcast Input |
 | WezTerm | Sin configuración |
 | kitty | Activa primero el control remoto |
-| tmux | Dentro de Orca, iTerm2, WezTerm y kitty |
+| tmux | Dentro de Orca, iTerm2, WezTerm, kitty y Ghostty 1.4 |
 
 Terminal.app y la terminal de VS Code no son compatibles.
 

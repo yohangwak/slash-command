@@ -131,12 +131,12 @@ slashcommand run 2 claude      # open a new session with preset 2
 
 | ターミナル | 備考 |
 |---|---|
-| Ghostty | アクセシビリティとオートメーションが必要です。Ghostty 内の tmux にはまだ対応していません |
+| Ghostty | アクセシビリティとオートメーションが必要です。Ghostty 内の tmux には Ghostty 1.4 が必要です |
 | Orca | アクセシビリティ(画面に表示されているタブを知るため)。サイドバーは表示したままにしてください |
 | iTerm2 | オートメーションが必要です。Broadcast Input の確認にはアクセシビリティも必要です |
 | WezTerm | 設定は不要です |
 | kitty | 先にリモートコントロールを有効にします |
-| tmux | Orca、iTerm2、WezTerm、kitty の内側で使えます |
+| tmux | Orca、iTerm2、WezTerm、kitty、Ghostty 1.4 の内側で使えます |
 
 Terminal.app と VS Code のターミナルには対応していません。
 

@@ -1,8 +1,8 @@
 # Terminals
 
-The hotkeys work when one of these apps is in front: **Ghostty, Orca, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm or kitty.
+The hotkeys work when one of these apps is in front: **Ghostty, Orca, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm, kitty or Ghostty 1.4.
 
-Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, and tmux inside Ghostty.
+Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, and tmux inside Ghostty 1.3.
 
 | Terminal | Accessibility | Automation | Other setup | Typical time for a switch |
 |---|---|---|---|---|
@@ -14,11 +14,11 @@ Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, and
 
 ## Ghostty
 
-Slash Command reads the frontmost terminal's id, title and folder over AppleScript, and reads the screen through Accessibility.
+Slash Command reads the frontmost terminal's id, tty, title and folder over AppleScript, and reads the screen through Accessibility.
 
 Ghostty hands out screen text that is up to half a second old. Every step that has to confirm what is on screen therefore costs half a second, which is why a Codex switch takes 3 to 4.6 seconds here. For Claude Code the app uses the `/model` and `/effort` commands instead of the picker and takes about 1.2 seconds: about 0.6 seconds for the commands and about 0.6 seconds to see the input box again before the second one. See [How it works](how-it-works.md#when-the-picker-cannot-be-used).
 
-Ghostty 1.3.1 does not expose a terminal's tty, so tmux inside Ghostty cannot be followed yet.
+Ghostty 1.4 tells each terminal's tty. The app then finds the agent running on that tty, so an agent started without a title or folder is found too, and a tmux client in front is followed into its pane. Ghostty 1.3 does not tell the tty: there the app goes by the terminal's title and folder, and tmux inside Ghostty is not followed.
 
 ## Orca
 
@@ -61,7 +61,7 @@ The app does not guess the socket from the config file. It takes the socket the 
 
 ## tmux
 
-When the frontmost pane of Orca, iTerm2, WezTerm or kitty is running a tmux client, the app goes to the tmux pane that client is showing, and reads and writes through tmux.
+When the frontmost pane of Orca, iTerm2, WezTerm, kitty or Ghostty 1.4 is running a tmux client, the app goes to the tmux pane that client is showing, and reads and writes through tmux.
 
 - A pane in copy mode is not written to. The same applies to any other pane mode.
 - A client suspended with `suspend-client` or Ctrl-Z is not followed. The screen is showing the shell.

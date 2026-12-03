@@ -49,11 +49,11 @@ Slash Command reads each agent's screen, so a new agent version can change what 
 
 | Agent | Checked |
 |---|---|
-| Claude Code | 2.1.283, 2.1.288, 2.1.289, 2.1.291, 2.1.292, 2.1.296, 2.1.335 |
-| Codex | 0.156.0, 0.160.0, 0.160.1, 0.162.0, 0.173.0 |
+| Claude Code | 2.1.283, 2.1.288, 2.1.289, 2.1.291, 2.1.292, 2.1.296, 2.1.334, 2.1.335 |
+| Codex | 0.156.0, 0.160.0, 0.160.1, 0.162.0, 0.172.0, 0.173.0 |
 | Grok | 1.0.46, 1.0.50, 2.0.9 |
 | Cursor Agent | 2026.10.01 (14929f9, e373342) |
-| Antigravity | 1.3.1, 1.3.3, 1.4.5, 1.5.23 |
+| Antigravity | 1.3.1, 1.3.3, 1.4.5, 1.5.20, 1.5.23 |
 | OpenCode | 1.18.35, 2.0.25, 2.4.3 |
 
 `slashcommand doctor` reports the installed and running versions and flags any that are not on this list. An unchecked version is not known to be broken. If its screen text has changed, switching stops instead of guessing.
@@ -64,10 +64,10 @@ Slash Command reads each agent's screen, so a new agent version can change what 
 
 **Codex.** The order of models in the picker is computed from `~/.codex/models_cache.json`. The tenth model onward cannot be chosen with a number key. In a pane as narrow as 38 columns the picker's lines wrap; the app joins neighbouring lines.
 
-**Grok.** In windows of 20 lines or fewer the hint line does not change while Grok works, so the status line above the input box is used instead.
+**Grok.** In windows of 20 lines or fewer the hint line does not change while Grok works, so the status line above the input box is used instead. Grok Build 2.0 asks for the speed (Standard or Fast) after the model; the app keeps the speed the session had. Its model list comes from `~/.grok/agent-host/models_cache.json`. The Grok 2.0 installer can also create a `cursor-agent` command; the app treats a `cursor-agent` that leads into `~/.grok` as Grok. In Orca, Grok's input row reaches the app without its text, so the app puts Orca's copy of the typed text back before deciding the box is empty.
 
 **Cursor Agent.** Only the Effort parameter is changed. Context and Fast are left as they are. Opened with `--yolo`, the model line gains `Run Everything` on the right; the app reads the model line up to that point. The list shows ten rows at a time, so the app filters by name and picks only an exact match when several names overlap.
 
-**Antigravity.** After long output the input box is sometimes not redrawn until Ctrl+L. The app then reports that the input box is not visible and stops.
+**Antigravity.** After long output the input box is sometimes not redrawn until Ctrl+L. The app then reports that the input box is not visible and stops. Antigravity 1.5 shows its state (`READY`, or a working state) on the box's top border; the app switches only on `READY`. The Homebrew `antigravity-cli` cask runs the agent as `antigravity`, which is recognised too.
 
-**OpenCode.** The cursor in the model list is shown by colour only, which the app cannot read. It counts down from the top of the filtered rows to the row that equals the preset, then checks that the model line under the input box matches. With a single provider, OpenCode 2.x filters by model name only and shows no provider column; the app first works out the provider from the dialog and picks by name only when the preset ends with that provider. A model without variants (Big Pickle, for example) shows "No variants available"; the preset sets the model and says so.
+**OpenCode.** OpenCode 2.4 marks the cursor row with `┃` and the current model with `▪`; the app moves by that cursor and checks it is on the wanted row before pressing Enter. In earlier versions the cursor in the model list is shown by colour only, which the app cannot read. It counts down from the top of the filtered rows to the row that equals the preset, then checks that the model line under the input box matches. With a single provider, OpenCode 2.x filters by model name only and shows no provider column; the app first works out the provider from the dialog and picks by name only when the preset ends with that provider. A model without variants (Big Pickle, for example) shows "No variants available"; the preset sets the model and says so.
