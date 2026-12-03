@@ -143,6 +143,8 @@ public enum OpenCodeScreen {
             guard let found = screen[..<footer].lastIndex(where: { text($0, from: column).range(of: #"\s{2,}esc$"#, options: .regularExpression) != nil }) else { return nil }
             header = found
             let field = String(text(screen[header], from: column).dropLast(3)).trimmingCharacters(in: .whitespaces)
+            // An earlier version's `Select model … esc` title is not a 2.4 search field (the footer words would then be quoted text below that dialog).
+            guard !field.hasPrefix("Select "), text(screen[footer], from: column).hasPrefix("connect integration ctrl+a") else { return nil }
             title = "Select model"
             search = field == "Search models" ? "" : field
         } else if let found = screen.firstIndex(where: { dialogHeader($0)?.title == "Select variant" }), let parsed = dialogHeader(screen[found]) {
@@ -307,10 +309,12 @@ public struct OpenCodeDefaults: Sendable {
         }
     }
 
-    /// Only `recent` (the model new sessions start on) is put back. `variant` holds one saved variant per model, and OpenCode 2.4 applies a change
-    /// to that file to running sessions (measured 2026-12-03, 2.4.3: putting back `deepseek…: high` turned the session just switched to `low` back to `high`).
-    /// So the variant a switch chose stays saved for that model, as when you choose it in OpenCode yourself.
-    static let keys = ["recent"]
+    /// `recent` (the model new sessions start on) and `variant` (one saved variant per model) are put back.
+    static let keys = ["recent", "variant"]
+    /// OpenCode 2.4 applies a change to that file to running sessions (measured 2026-12-03, 2.4.3: putting back `deepseek…: high` turned the session
+    /// just switched to `low` back to `high`). With the 2.4 dialogs only `recent` is put back, so the variant a switch chose stays saved for that model,
+    /// as when you choose it in OpenCode yourself.
+    static let keys24 = ["recent"]
 
     public func snapshot() -> DefaultsSnapshot { DefaultsFile.snapshot(url) }
 
@@ -321,8 +325,8 @@ public struct OpenCodeDefaults: Sendable {
     }
 
     /// Puts only the model-related keys back to their pre-switch values (`DefaultsFile.restoreJSON`). If the file did not exist before the switch, those keys are removed, and if nothing is left the file is removed too.
-    public func restore(to snapshot: DefaultsSnapshot) -> Outcome {
-        switch DefaultsFile.restoreJSON(url: url, keys: OpenCodeDefaults.keys, to: snapshot, pretty: false, name: "opencode") {
+    public func restore(to snapshot: DefaultsSnapshot, layout24: Bool = false) -> Outcome {
+        switch DefaultsFile.restoreJSON(url: url, keys: layout24 ? OpenCodeDefaults.keys24 : OpenCodeDefaults.keys, to: snapshot, pretty: false, name: "opencode") {
         case .unchanged: return .unchanged
         case .restored: return .restored
         case .failed(let reason): return .failed(reason)
@@ -333,6 +337,10 @@ public struct OpenCodeDefaults: Sendable {
 }
 
 public struct OpenCodeDriver {
+    /// Whether a 2.4 dialog was seen during this switch (decides which keys of the defaults file are put back).
+    private final class Seen { var layout24 = false }
+    private let seen = Seen()
+
     public let io: TerminalIO
     public let sleep: (Int) -> Void
     public let defaults: OpenCodeDefaults
@@ -355,6 +363,7 @@ public struct OpenCodeDriver {
         var simulated = 0
         while true {
             guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the OpenCode terminal screen.")) }
+            if !seen.layout24, OpenCodeScreen.layout24(screen.lines) { seen.layout24 = true }
             if condition(screen.lines) { return screen.lines }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { return nil }
@@ -393,7 +402,7 @@ public struct OpenCodeDriver {
         } catch {
             if let before {
                 sleep(250)
-                _ = defaults.restore(to: before)
+                _ = defaults.restore(to: before, layout24: seen.layout24)
             }
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
@@ -405,7 +414,7 @@ public struct OpenCodeDriver {
         let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         let currentModel = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.model
@@ -435,14 +444,14 @@ public struct OpenCodeDriver {
         let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
         let shown = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.variant
         guard try openVariants(failure: fail) else {
-            if let before { sleep(250); _ = defaults.restore(to: before) }
+            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."))
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
@@ -679,29 +688,31 @@ public struct OpenCodeDriver {
             if let variant, OpenCodeScreen.key(status.variant ?? "Default") != OpenCodeScreen.key(variant) { return false }
             return true
         }
-        // Name what did not hold: the model if that is wrong, else model and variant.
+        // Name what did not hold: the model if that is wrong, else model and variant. The log gets neither (the variant may be a row read from the screen).
         func expected(_ status: (model: String, variant: String?)?) -> String {
             if let model, status.map({ OpenCodeScreen.key($0.model) != OpenCodeScreen.key(model) }) ?? true { return model }
-            return [model ?? status?.model, variant].compactMap { $0 }.joined(separator: " · ")
+            return [model, variant].compactMap { $0 }.joined(separator: " · ")
         }
+        let logged = "The OpenCode model line did not show the \(model == nil ? "variant" : "model and variant") chosen."
         guard let lines = try poll(timeoutMs: 4000, { OpenCodeScreen.idle($0) && OpenCodeScreen.status($0).map(holds) == true })
                 ?? (try poll(timeoutMs: 0, { OpenCodeScreen.idle($0) })),
               let status = OpenCodeScreen.status(lines) else {
             throw failure(loc("Stopped: the OpenCode input box did not come back."), nil)
         }
         guard holds(status) else {
-            throw failure(loc("The OpenCode model line did not change to '%@'.", expected(status)), nil)
+            throw failure(loc("The OpenCode model line did not change to '%@'.", expected(status)), nil).logging(logged)
         }
         var warning: String?
         if let before {
-            if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            if case .failed(let reason) = defaults.restore(to: before, layout24: seen.layout24) { warning = loc("Could not put back the default for new sessions: %@", reason) }
             sleep(250)
-            if case .failed(let reason) = defaults.restore(to: before) { warning = loc("Could not put back the default for new sessions: %@", reason) }
+            if case .failed(let reason) = defaults.restore(to: before, layout24: seen.layout24) { warning = loc("Could not put back the default for new sessions: %@", reason) }
             // OpenCode applies a change to its file to running sessions: the switch counts only if the session still shows it after the restore.
             sleep(300)
             let after = io.freshSnapshot().flatMap({ OpenCodeScreen.status($0.lines) })
             guard let after, holds(after) else {
-                throw failure(loc("The OpenCode model line did not change to '%@'.", expected(after)), nil)
+                // The switch had finished: no keys now (a dialog on screen may be the user's).
+                throw SlashCommandError(loc("The OpenCode model line did not change to '%@'.", expected(after))).logging(logged + " It went back after the default was put back.")
             }
         }
         return Outcome(confirmations: ["Using \(status.model)" + (status.variant.map { " · \($0)" } ?? "")], warning: warning)

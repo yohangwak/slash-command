@@ -92,6 +92,14 @@ public enum GrokScreen {
 
     /// The speed picker 2.0 shows after `/model …` for a model with a Fast option: the two rows `❯ Standard` and `Fast` above the input box.
     /// Returns the row the cursor is on, or nil when that picker is not showing.
+    /// Whether a list is drawn directly above the input box: the speed picker ends in a `──` rule right above `╭`, also when a low window
+    /// cuts off its rows. An idle box has a blank line or the conversation there. Nothing is erased from the box while a list holds the keys.
+    static func listAboveBox(_ screen: [String]) -> Bool {
+        let trimmed = screen.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let top = trimmed.lastIndex(where: { $0.hasPrefix("╭") && $0.hasSuffix("╮") }), top >= 1 else { return false }
+        return trimmed[top - 1].hasPrefix("──")
+    }
+
     public static func speedPicker(_ screen: [String]) -> (cursor: String, rows: [String])? {
         // The speed the model already runs at is marked `(active)` when the model stays the same: `❯ Standard (active)`.
         func row(_ line: String) -> (name: String, cursor: Bool) {
@@ -427,7 +435,7 @@ public struct GrokDriver {
     private func clear(_ text: String) {
         guard io.lastFailure == nil else { return }
         // Only an input box that is being edited: while the speed picker (or anything else) is drawn above it, Backspace would go there.
-        guard let lines = read(), GrokScreen.speedPicker(lines) == nil, !lines.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("❯ Standard") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("❯ Fast") }),
+        guard let lines = read(), GrokScreen.speedPicker(lines) == nil, !GrokScreen.listAboveBox(lines),
               let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
         for _ in 0..<(now.count + 2) {
             try? io.press(.backspace)
@@ -572,8 +580,11 @@ public struct GrokDriver {
         }
         if let speedFailure {
             // Esc only while the speed picker is on screen: an unreadable screen gets nothing.
-            if let now = read(), GrokScreen.speedPicker(now) != nil { try? io.press(.escape) }
-            clear(command)
+            // After Enter the command stays in the box while the picker is open, so it is erased only once Esc has visibly closed the picker.
+            if let now = read(), GrokScreen.speedPicker(now) != nil {
+                try? io.press(.escape)
+                if (try? poll(timeoutMs: 1000) { GrokScreen.speedPicker($0) == nil && GrokScreen.box($0) != nil }) != nil { clear(command) }
+            }
             throw finish(SlashCommandError(speedFailure))
         }
         if let failure {

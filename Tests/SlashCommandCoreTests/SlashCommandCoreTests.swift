@@ -3208,7 +3208,7 @@ final class OpenCodeScreenTests: KoreanMessagesTestCase {
 }
 
 final class OpenCodeDefaultsTests: KoreanMessagesTestCase {
-    func testRestoresRecentOnly() throws {
+    func testRestoresRecentAndVariantOnly() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("oc-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         func write(_ object: [String: Any]) throws { try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: url) }
@@ -3218,7 +3218,13 @@ final class OpenCodeDefaultsTests: KoreanMessagesTestCase {
         XCTAssertEqual(OpenCodeDefaults(url: url).restore(to: before), .restored)
         let now = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         XCTAssertEqual((now["recent"] as? [[String: String]])?.count, 1)
-        XCTAssertEqual((now["variant"] as? [String: String])?["x/a"], "low", "OpenCode 2.4 applies the variant file to running sessions, so the chosen variant stays")
+        XCTAssertEqual((now["variant"] as? [String: String])?["x/a"], "high")
+        // With OpenCode 2.4's dialogs the variant is left as the switch chose it (2.4 applies the file to running sessions).
+        try write(["recent": [["modelID": "b"], ["modelID": "a"]], "favorite": [["modelID": "a"]], "variant": ["x/a": "low"]])
+        XCTAssertEqual(OpenCodeDefaults(url: url).restore(to: .content(before), layout24: true), .restored)
+        let after24 = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual((after24["recent"] as? [[String: String]])?.count, 1)
+        XCTAssertEqual((after24["variant"] as? [String: String])?["x/a"], "low")
         XCTAssertEqual((now["favorite"] as? [Any])?.count, 2, "Favorites were changed separately by the user, so they are left as is")
     }
 }
@@ -4147,7 +4153,7 @@ final class AbsentOrUnreadableDefaultsTests: KoreanMessagesTestCase {
         // The two keys that decide the new-session default must be absent.
         let left = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]) ?? [:]
         XCTAssertNil(left["recent"], "A default model that did not exist must not appear")
-        // `variant` (one saved variant per model) is left: putting it back would turn the running session back (OpenCode 2.4).
+        XCTAssertNil(left["variant"])
     }
 
     func testAbsentFileKeepsWhatAnotherSessionWrote() throws {
@@ -4156,7 +4162,7 @@ final class AbsentOrUnreadableDefaultsTests: KoreanMessagesTestCase {
         try JSONSerialization.data(withJSONObject: ["recent": [["modelID": "x"]], "variant": ["x": "high"], "favorite": [["modelID": "y"]]], options: [.sortedKeys]).write(to: url)
         XCTAssertEqual(OpenCodeDefaults(url: url).restore(to: .absent), .restored)
         let now = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        XCTAssertEqual(Set(now.keys), ["favorite", "variant"], "Remove only the key we put back and leave the rest")
+        XCTAssertEqual(Array(now.keys), ["favorite"], "Remove only our keys and leave others'")
         XCTAssertEqual(OpenCodeDefaults(url: url).restore(to: .absent), .unchanged)
     }
 

@@ -21,6 +21,15 @@ final class ReleaseReview2026DecTests: XCTestCase {
         XCTAssertNil(GrokScreen.speedPicker(quotedOnly))
     }
 
+    func testGrokSeesAListAboveTheBoxEvenWhenItsRowsAreCutOff() throws {
+        let picker = try screen("grok-20-speed")
+        let start = try XCTUnwrap(picker.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "Fast" }))
+        let cut = Array(picker[start...])   // only `Fast`, the rule and the box are left
+        XCTAssertNil(GrokScreen.speedPicker(cut))
+        XCTAssertTrue(GrokScreen.listAboveBox(cut))
+        XCTAssertFalse(GrokScreen.listAboveBox(try screen("grok-20-idle")), "positive control: an idle box")
+    }
+
     func testGrokSendsNoEscapeWhenTheScreenCannotBeReadAfterThePicker() {
         let io = UnreadableAfterSpeedPick()
         io.inner.fast = true
@@ -94,8 +103,9 @@ final class ReleaseReview2026DecTests: XCTestCase {
 
     // MARK: OpenCode keeps the variant a switch chose
 
-    func testOpenCodePutsBackOnlyTheModelNewSessionsStartOn() {
-        XCTAssertEqual(OpenCodeDefaults.keys, ["recent"])
+    func testOpenCodePutsBackOnlyTheModelNewSessionsStartOnWith24Dialogs() {
+        XCTAssertEqual(OpenCodeDefaults.keys24, ["recent"])
+        XCTAssertEqual(OpenCodeDefaults.keys, ["recent", "variant"], "earlier versions keep both put back")
     }
 
     func testOpenCodeSwitchThatDoesNotHoldIsAFailure() throws {
