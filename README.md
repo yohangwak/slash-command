@@ -16,7 +16,7 @@ On macOS, it also supports Claude and Codex in Orca's Chat UI.
 
 - **One keystroke** instead of typing `/model`, finding the row, and setting the effort.
 - **Mid-conversation.** Whatever you were typing stays in the input box.
-- **This session only.** The defaults for your new sessions stay as they were.
+- **This session only.** The defaults for your new sessions stay as they were. (OpenCode 2.4 keeps one effort per model and applies it to running sessions, so there the effort you pick stays saved for that model. See [Agents](docs/agents.md#notes-per-agent).)
 - **One number, every agent.** Preset 1 can mean Opus in Claude Code and a GPT model in Codex. The app looks at which agent is in front.
 - **Careful by design.** It sends keys only when it can see the agent's input box, and it stops when it is unsure.
 

@@ -16,7 +16,7 @@ En macOS también es compatible con Claude y Codex en la interfaz de chat de Orc
 
 - **Una sola pulsación** en lugar de escribir `/model`, buscar la fila y fijar el effort.
 - **En plena conversación.** Lo que estabas escribiendo se queda en el cuadro de entrada.
-- **Solo en esta sesión.** Los valores predeterminados de tus sesiones nuevas no cambian.
+- **Solo en esta sesión.** Los valores predeterminados de tus sesiones nuevas no cambian. (OpenCode 2.4 guarda un esfuerzo por modelo y lo aplica a las sesiones abiertas, así que allí el esfuerzo que eliges queda guardado para ese modelo. Consulta [Agents](docs/agents.md#notes-per-agent).)
 - **Un número, todos los agentes.** El preajuste 1 puede significar Opus en Claude Code y un modelo GPT en Codex. La app mira qué agente está en primer plano.
 - **Cuidadosa por diseño.** Solo envía teclas cuando ve el cuadro de entrada del agente, y se detiene cuando no está segura.
 

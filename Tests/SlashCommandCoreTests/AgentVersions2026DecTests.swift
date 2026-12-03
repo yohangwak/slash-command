@@ -324,11 +324,13 @@ final class FakeOpenCode24: TerminalIO {
 }
 
 final class OrcaAndHomebrewDetailsTests: XCTestCase {
+    #if !os(Windows)
     func testHomebrewAntigravityExecutableIsAntigravity() {
         XCTAssertEqual(AgentProcesses.agent(forCommandLine: "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity"), .antigravity)
         XCTAssertEqual(AgentProcesses.agent(forCommandLine: "agy"), .antigravity)
         XCTAssertNil(AgentProcesses.agent(forCommandLine: "/Applications/Antigravity.app/Contents/MacOS/antigravity --type=renderer"))
     }
+    #endif
 
     /// Orca leaves only `❯` of Grok's input row on screen and gives the text as `draft` (measured 2026-12-03, Orca 1.4.287).
     func testOrcaDraftIsPutBackIntoGrokInputBox() {
