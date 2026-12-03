@@ -18,6 +18,9 @@ Checked end to end on 2026-12-03 with the agents and terminals current that day:
 - Antigravity 1.5: only the mode notices Antigravity shows (Auto, Plan, Accept-edits) count as an empty input box; any other text is your draft.
 - A `cursor-agent` session is told apart (Cursor or Grok) by the program actually running, and an agent stopped with Ctrl-Z on the same tty no longer makes the agent in front ambiguous (Ghostty 1.4, WezTerm, kitty).
 - Claude Code: a list with its own cursor drawn under the model picker's hint line (another dialog's `❯ 1. Yes`) means the picker is not the open list, so nothing is confirmed there.
+- Windows: moving the cursor in Codex's effort list could reach Codex as Esc instead of an arrow key, which closed the list. Repeated arrow keys are now sent together.
+- Claude Code: the effort is read only from the open model picker, so an effort quoted in the conversation is not taken for the model's effort.
+- Logs: rows and step names read from the screen are no longer written to the log.
 - Checked versions: Claude Code 2.1.334 and 2.1.335, Codex 0.172.0 and 0.173.0, Grok 2.0.9, Antigravity 1.5.20 and 1.5.23, OpenCode 2.4.3.
 
 ## 0.2.24
