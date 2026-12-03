@@ -1871,6 +1871,12 @@ final class ClaudePickerTests: KoreanMessagesTestCase {
                              "   Enter to set as default · s to use this session only · Esc to cancel", "1. next item", "2. other"]
         XCTAssertNil(Picker.claudeEffort(numberedHaiku))
         XCTAssertTrue(Picker.claudeEffortUnsupported(numberedHaiku))
+        // Another list with its cursor below the hint (a permission dialog under a stale picker) is not the picker: nothing is read or confirmed.
+        let dialogBelow = ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ● High effort ←/→ to adjust",
+                           "   Enter to set as default · s to use this session only · Esc to cancel", " ❯ 1. Yes", "   2. No"]
+        XCTAssertNil(Picker.open(dialogBelow))
+        XCTAssertNil(Picker.claudeEffort(dialogBelow))
+        XCTAssertNotNil(Picker.open(Array(dialogBelow.prefix(4))), "positive control: the same picker without the dialog")
         // Positive control: the same quoted lines above a picker that does have its effort line.
         let opus = quoted + ["   Select model", "   ❯ 1.  Opus 5.5 ✔   설명", "   ◉ xHigh effort ←/→ to adjust",
                              "   Enter to set as default · s to use this session only · Esc to cancel"]

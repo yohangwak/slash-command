@@ -11,6 +11,7 @@ Checked end to end on 2026-12-03 with the agents and terminals current that day:
 - Antigravity 1.5: switching works again. The app reads the `READY` state on the input box's top border and treats the "… mode: … (shift+tab to cycle)" notice as an empty box. An agent started from the Homebrew `antigravity-cli` cask is recognised.
 - OpenCode 2.4: switching works again with the new model and variant dialogs. The app moves by the dialog's visible cursor and checks it is on the wanted row before pressing Enter.
 - Ghostty 1.4: the app finds the agent from the terminal's tty, so an agent started without a title or folder is found, and tmux inside Ghostty is followed into its pane. Ghostty 1.3 works as before.
+- Claude Code: a list with its own cursor drawn under the model picker's hint line (another dialog's `❯ 1. Yes`) means the picker is not the open list, so nothing is confirmed there.
 - Checked versions: Claude Code 2.1.334 and 2.1.335, Codex 0.172.0 and 0.173.0, Grok 2.0.9, Antigravity 1.5.20 and 1.5.23, OpenCode 2.4.3.
 
 ## 0.2.24

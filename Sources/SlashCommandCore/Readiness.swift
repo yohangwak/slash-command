@@ -229,6 +229,9 @@ public enum Picker {
         }
         let footerStart = shown.indices.suffix(3).first(where: { index in footerMarks.contains { shown[index].contains($0) } }) ?? footerAt
         let footer = shown[footerStart...].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        // A row with the cursor below the hint belongs to another list drawn under it (a permission dialog's `❯ 1. Yes`):
+        // keys would go there, so this is not an open picker. A plain numbered line of the conversation is allowed.
+        if shown[(footerStart + 1)...].contains(where: { row($0)?.selected == true }) { return nil }
 
         var index = footerStart - 1
         // Between the rows and the hint: effort line · warning · "… +2 models" · wrapped line of the last row.
