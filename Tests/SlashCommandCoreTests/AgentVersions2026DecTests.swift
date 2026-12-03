@@ -322,3 +322,25 @@ final class FakeOpenCode24: TerminalIO {
         return lines
     }
 }
+
+final class OrcaAndHomebrewDetailsTests: XCTestCase {
+    func testHomebrewAntigravityExecutableIsAntigravity() {
+        XCTAssertEqual(AgentProcesses.agent(forCommandLine: "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity"), .antigravity)
+        XCTAssertEqual(AgentProcesses.agent(forCommandLine: "agy"), .antigravity)
+        XCTAssertNil(AgentProcesses.agent(forCommandLine: "/Applications/Antigravity.app/Contents/MacOS/antigravity --type=renderer"))
+    }
+
+    /// Orca leaves only `❯` of Grok's input row on screen and gives the text as `draft` (measured 2026-12-03, Orca 1.4.287).
+    func testOrcaDraftIsPutBackIntoGrokInputBox() {
+        let screen = ["  main ~/sctest-ws", "  ╭────────────────────╮", "❯", "  ╰──── Grok 4.7 (high) ─╯",
+                      "  Enter:send  │  Opt+Enter:newline  │  Shift+Tab:mode  │  Ctrl+x:shortcuts     [unified]"]
+        XCTAssertNil(GrokScreen.box(screen))
+        let merged = GrokScreen.lines(screen, draft: "/model grok-4.7 high")
+        XCTAssertEqual(GrokScreen.draft(merged), "/model grok-4.7 high")
+        XCTAssertEqual(GrokScreen.box(merged)?.label, "Grok 4.7 (high)")
+        // Text the person typed is seen as a draft, so nothing is sent.
+        XCTAssertFalse(GrokScreen.idle(GrokScreen.lines(screen, draft: "hello")))
+        // Other terminals give no draft: unchanged.
+        XCTAssertEqual(GrokScreen.lines(screen, draft: nil), screen)
+    }
+}

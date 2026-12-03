@@ -144,6 +144,21 @@ public enum GrokScreen {
         return known && (box.input.isEmpty || placeholders.contains(box.input))
     }
 
+    /// Orca (1.4.287, measured 2026-12-03) gives the text of Grok's input box separately as `draft` and leaves only `❯` of that row on the
+    /// screen, borders included. Puts the draft back into the row so the box reads as it does in other terminals. Lines without a
+    /// bare `❯` row between the box borders are returned unchanged; a nil draft (other terminals) changes nothing.
+    public static func lines(_ screen: [String], draft: String?) -> [String] {
+        guard let draft else { return screen }
+        let trimmed = screen.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let row = trimmed.lastIndex(of: "❯"), row >= 1, row + 1 < screen.count,
+              trimmed[row - 1].hasPrefix("╭"), trimmed[row + 1].hasPrefix("╰") else { return screen }
+        let parts = draft.components(separatedBy: "\n")
+        let rows = parts.enumerated().map { index, text in "  │ " + (index == 0 ? "❯ " : "") + text + " │" }
+        var result = screen
+        result.replaceSubrange(row...row, with: rows)
+        return result
+    }
+
     /// The text of the input box (placeholder text counts as empty). nil if the box cannot be read.
     public static func draft(_ screen: [String]) -> String? {
         guard let box = box(screen) else { return nil }
@@ -385,12 +400,17 @@ public struct GrokDriver {
 
     // MARK: Waiting for the screen
 
+    /// The screen with Orca's separately given draft put back into the input box (`GrokScreen.lines(_:draft:)`).
+    private func read() -> [String]? {
+        io.freshSnapshot().map { GrokScreen.lines($0.lines, draft: $0.draft) }
+    }
+
     private func poll(timeoutMs: Int, _ condition: ([String]) -> Bool) throws -> [String]? {
         let started = DispatchTime.now()
         var simulated = 0
         while true {
-            guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the Grok terminal screen.")) }
-            if condition(screen.lines) { return screen.lines }
+            guard let lines = read() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the Grok terminal screen.")) }
+            if condition(lines) { return lines }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { return nil }
             sleep(Runner.pollMs)
@@ -401,10 +421,10 @@ public struct GrokDriver {
     /// If the text we wrote remains in the input box, erase it (other text is left alone).
     private func clear(_ text: String) {
         guard io.lastFailure == nil else { return }
-        guard let lines = io.freshSnapshot()?.lines, let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
+        guard let lines = read(), let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
         for _ in 0..<(now.count + 2) {
             try? io.press(.backspace)
-            guard let lines = io.freshSnapshot()?.lines else { return }
+            guard let lines = read() else { return }
             if GrokScreen.draft(lines)?.isEmpty == true { return }
         }
     }
@@ -436,14 +456,14 @@ public struct GrokDriver {
 
     /// Starts only in the idle state with an empty input box. On failure it erases only the text we wrote and stops.
     private func applyUnguarded(_ preset: AgentPreset) throws -> Outcome {
-        guard let first = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Not switched: could not read the Grok terminal screen.")) }
-        guard GrokScreen.box(first.lines) != nil else {
+        guard let first = read() else { throw SlashCommandError(io.lastFailure ?? loc("Not switched: could not read the Grok terminal screen.")) }
+        guard GrokScreen.box(first) != nil else {
             throw SlashCommandError(loc("Not switched: the Grok input box is not visible. If a picker or a confirmation is showing, deal with that first."))
         }
-        if let draft = GrokScreen.draft(first.lines), !draft.isEmpty {
+        if let draft = GrokScreen.draft(first), !draft.isEmpty {
             throw SlashCommandError(loc("Not switched: there is text in the Grok input box. Send or clear it, then press again."))
         }
-        guard GrokScreen.idle(first.lines) else {
+        guard GrokScreen.idle(first) else {
             throw SlashCommandError(loc("Not switched: Grok is working, or a picker or command list is showing."))
         }
 
@@ -462,18 +482,18 @@ public struct GrokDriver {
         }
         let command = "/model \(id)" + (effort.map { " \($0)" } ?? "")
         let expected = known.map { $0.name + (effort.map { " (\($0))" } ?? "") }
-        return try run(command: command, expectedLabel: expected, effort: effort, first: first.lines)
+        return try run(command: command, expectedLabel: expected, effort: effort, first: first)
     }
 
     /// Leaves the model alone and raises or lowers only the effort by one step. The current value is known from the label on the input box border.
     private func stepEffortUnguarded(up: Bool) throws -> Outcome {
-        guard let first = io.freshSnapshot(), let box = GrokScreen.box(first.lines) else {
+        guard let first = read(), let box = GrokScreen.box(first) else {
             throw SlashCommandError(loc("Nothing was changed: the Grok input box is not visible."))
         }
-        if let draft = GrokScreen.draft(first.lines), !draft.isEmpty {
+        if let draft = GrokScreen.draft(first), !draft.isEmpty {
             throw SlashCommandError(loc("Nothing was changed: there is text in the Grok input box. Send or clear it, then press again."))
         }
-        guard GrokScreen.idle(first.lines), let label = box.label else {
+        guard GrokScreen.idle(first), let label = box.label else {
             throw SlashCommandError(loc("Nothing was changed: Grok is working, or a picker or command list is showing."))
         }
         let (name, current) = GrokScreen.parse(label: label)
@@ -488,7 +508,7 @@ public struct GrokDriver {
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
         }
-        return try run(command: "/model \(model.id) \(model.efforts[next])", expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first.lines)
+        return try run(command: "/model \(model.id) \(model.efforts[next])", expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first)
     }
 
     private func run(command: String, expectedLabel: String?, effort: String?, first: [String]) throws -> Outcome {
@@ -527,7 +547,7 @@ public struct GrokDriver {
                 speedPicked = true
                 do {
                     if picker.cursor != speed { try io.press(speed == "Fast" ? .down : .up) }
-                    guard let now = io.freshSnapshot()?.lines, GrokScreen.speedPicker(now)?.cursor == speed else {
+                    guard let now = read(), GrokScreen.speedPicker(now)?.cursor == speed else {
                         speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
                         return true
                     }

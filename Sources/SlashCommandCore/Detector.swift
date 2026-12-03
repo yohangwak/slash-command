@@ -377,6 +377,9 @@ enum AgentProcesses {
         if name == "grok" { return .grok }
         if name == "cursor-agent" { return cursorAgentIsGrok(String(first)) ? .grok : .cursor }
         if name == "agy" { return .antigravity }
+        // Homebrew's `antigravity-cli` cask installs `agy` as a wrapper that execs `…/Caskroom/antigravity-cli/<version>/antigravity`
+        // (measured 2026-12-03, 1.5.20). The Antigravity editor's own executable lives inside its .app bundle.
+        if name == "antigravity" && !first.contains(".app/") { return .antigravity }
         if name == "opencode" { return .opencode }
         return nil
     }
