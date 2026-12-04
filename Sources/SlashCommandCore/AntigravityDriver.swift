@@ -125,8 +125,10 @@ public enum AgyScreen {
               let header = lines[..<footerIndex].lastIndex(of: "Switch Model"),
               let rule = lines[(header + 1)..<footerIndex].firstIndex(where: { isRule($0) }) else { return nil }
         let effort = lines[(rule + 1)..<footerIndex].firstIndex { $0.hasPrefix("Effort") && $0.contains("◂") }
+        // Orchestrator replaces the Effort slider with a `▸ Planner …` / `Executor …` sub-control block; stop reading model rows before it.
+        let controls = effort ?? lines[(rule + 1)..<footerIndex].firstIndex { $0.hasPrefix("▸ ") }
         var rows: [Row] = []
-        for line in lines[(rule + 1)..<(effort ?? footerIndex)] where !line.isEmpty {
+        for line in lines[(rule + 1)..<(controls ?? footerIndex)] where !line.isEmpty {
             var text = line
             let cursor = text.hasPrefix(">")
             if cursor { text = String(text.dropFirst()) }
@@ -146,39 +148,73 @@ public enum AgyScreen {
         trimmed(screen).contains { $0.hasPrefix("Effort") && $0.contains("◂") }
     }
 
-    /// Aligns the dots of the slider line (`Effort ◂ ●━━●━━◉ ▸`) with the names in the line below it by column position. The selected step is `◉`.
+    /// Aligns the dots of the slider line (`Effort ◂ ●━━●━━◉ ▸`) with the names in the line below it by visual column position. The selected step is `◉`.
+    /// Tabs are expanded to 8-column stops because tmux can compress leading spaces on the label line into `\t` (measured on 80-column panes).
     static func slider(_ screen: [String]) -> Slider? {
         guard let at = screen.lastIndex(where: { $0.contains("Effort") && $0.contains("◂") }), at + 1 < screen.count else { return nil }
-        let dots = Array(screen[at]).enumerated().filter { "●◉○".contains($0.element) }
+        var dots: [(column: Int, element: Character)] = []
+        var dotCol = 0
+        for ch in screen[at] {
+            if ch == "\t" {
+                dotCol = ((dotCol / 8) + 1) * 8
+                continue
+            }
+            if "●◉○".contains(ch) { dots.append((dotCol, ch)) }
+            dotCol += 1
+        }
         guard !dots.isEmpty else { return nil }
-        let chars = Array(screen[at + 1])
-        // Labels sit under widely spaced dots; split on two or more spaces so a multi-word label like "Extra High" stays together.
+        // Labels sit under widely spaced dots; split on a gap of two or more visual columns so a multi-word label like "Extra High" stays together.
         var names: [(text: String, center: Double)] = []
-        var start: Int?
-        var spaces = 0
-        for (offset, character) in (chars + [" ", " "]).enumerated() {
-            if character != " " {
-                if start == nil { start = offset }
-                spaces = 0
-            } else if let from = start {
-                spaces += 1
-                if spaces >= 2 {
-                    let end = offset - spaces + 1
-                    names.append((String(chars[from..<end]), Double(from + end - 1) / 2))
-                    start = nil
-                    spaces = 0
+        var col = 0
+        var word = ""
+        var startCol: Int?
+        var lastNonSpaceCol = 0
+        var gap = 0
+        func flush() {
+            guard let from = startCol, !word.isEmpty else { return }
+            let trimmedWord = word.trimmingCharacters(in: .whitespaces)
+            if !trimmedWord.isEmpty {
+                names.append((trimmedWord, Double(from + lastNonSpaceCol) / 2))
+            }
+            word = ""
+            startCol = nil
+            gap = 0
+        }
+        for ch in screen[at + 1] {
+            if ch == "\t" {
+                let nextCol = ((col / 8) + 1) * 8
+                let advance = nextCol - col
+                if startCol != nil {
+                    gap += advance
+                    if gap >= 2 { flush() } else { word.append(" ") }
                 }
+                col = nextCol
+            } else if ch == " " {
+                if startCol != nil {
+                    gap += 1
+                    if gap >= 2 { flush() } else { word.append(" ") }
+                }
+                col += 1
+            } else {
+                if startCol == nil { startCol = col }
+                word.append(ch)
+                lastNonSpaceCol = col
+                gap = 0
+                col += 1
             }
         }
+        flush()
         guard !names.isEmpty else { return nil }
         var labels: [String] = []
         guard dots.filter({ $0.element == "◉" }).count == 1 else { return nil }
         var selected = 0
         for (position, dot) in dots.enumerated() {
-            guard let nearest = names.min(by: { abs($0.center - Double(dot.offset)) < abs($1.center - Double(dot.offset)) }) else { return nil }
+            guard let nearest = names.min(by: { abs($0.center - Double(dot.column)) < abs($1.center - Double(dot.column)) }) else { return nil }
             labels.append(nearest.text)
             if dot.element == "◉" { selected = position }
         }
+        // Duplicate labels mean column alignment failed; refuse rather than stepping to the wrong effort.
+        guard Set(labels.map(key)).count == labels.count else { return nil }
         return Slider(labels: labels, selected: selected)
     }
 

@@ -2,6 +2,22 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.1
+
+Checked end to end on 2026-12-05 in isolated sessions across all six agents: Claude Code, Codex, Grok, Cursor Agent, Antigravity and OpenCode.
+
+- Codex 0.174.0: switching works again. Codex 0.174.0 draws horizontal rules above and below its input box, which previously made the app treat the input box as not visible.
+- Antigravity 1.5.24: the Effort slider now expands tab characters (`\t`) to visual columns and refuses misaligned duplicate labels, fixing an off-by-one effort selection in 80-column tmux panes where leading spaces on the label row are compressed into tabs. The picker also stops reading model rows before Orchestrator's `▸ Planner` / `Executor` sub-controls, recognises wrapped status blocks in narrow windows, keeps multi-word slider labels together (`Extra High`), and preserves non-effort parentheses in result summaries (`Orchestrator (Neon)`).
+- Cursor Agent: switching now works outside git repositories (where the bottom path line has no ` · branch` suffix). Confirmation checks the exact normalized model name instead of a prefix, so `Claude Opus 5.5` no longer satisfies a switch to `Claude Opus 5`, and `Thinking` / `No Thinking` suffixes are stripped when parsing the status line.
+- Grok 2.0: after moving the cursor in the speed picker, the app polls until the cursor visually moves before confirming with Enter, and presets with an empty effort no longer send a trailing space.
+- Claude Code: stepping effort past the top or bottom on non-wrapping pickers (2.1.296+) now reports "Already at the highest/lowest level" cleanly.
+- Orca Chat: effort matching accepts `xhigh` / `Extra High` / `extra-high` aliases after exact checks, and ambiguous model matches now report a distinct message instead of "does not offer the model".
+- Codex: model slugs and efforts match case-insensitively.
+- Settings: **Refresh Model Lists** now runs agent commands concurrently, skips listing headers when reporting failures, avoids writing an empty `model-lists.json`, and updates built-in Antigravity/Cursor defaults (`Gemini 4 Neon` first). Saved models that are no longer in the current model list are marked with an orange warning badge (`⚠️`), expanded Claude Code alias rows show a muted note explaining that aliases track the newest version, presets can be reordered with Up/Down buttons, control characters and backslashes are rejected on save, and `AgentCatalog` reloads cleanly when opening or refreshing Settings.
+- macOS menu bar & CLI: clickable empty-preset and hotkey-conflict menu items, preset actions disabled when no terminal is in front, permissions polling limited to installed terminals, `-h` exiting 0, Windows-accurate CLI usage output, and `modifierWarning` / `--orca` accessibility status in `list` and `doctor`.
+- Windows tray app: safer UTF-16 tooltip clamping, null-trimmed startup registry checks, Notepad/folder fallback when opening `presets.json`, and removal of a force-unwrap in hotkey scan-code lookup.
+- Checked versions: Claude Code 2.1.337, Codex 0.174.0, Grok 2.0.9, Cursor Agent 2026.12.02-8b70b6c, Antigravity 1.5.24, OpenCode 2.4.4.
+
 ## 1.0.0
 
 Checked end to end on 2026-12-03 with the agents and terminals current that day: Claude Code, Codex, Grok, Antigravity and OpenCode in Orca's terminals, Ghostty, iTerm2, WezTerm, kitty and tmux, and Claude and Codex in Orca's Chat UI.

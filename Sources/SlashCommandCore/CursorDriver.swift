@@ -32,11 +32,11 @@ public enum CursorScreen {
 
     // MARK: idle state
 
-    /// Bottom: the path line (`~/… · branch`), above it the model line (`Grok 4.7 256K Medium`), and above that (skipping a few blank lines) the input line (`→ …`).
+    /// Bottom: the path line (`~/… · branch`, or just `~/…` / `/…` outside a git repo), above it the model line (`Grok 4.7 256K Medium`), and above that (skipping a few blank lines) the input line (`→ …`).
     /// Once a conversation starts, context usage (`· 7.1%`) is appended to the end of the model line (measured 2026-10-07) and the placeholder text of the input line changes.
     static func bottom(_ screen: [String]) -> (input: String, status: String, path: String, busy: Bool)? {
         let lines = trimmed(screen)
-        guard lines.count >= 3, let path = lines.last, path.contains(" · "), path.hasPrefix("~") || path.hasPrefix("/") else { return nil }
+        guard lines.count >= 3, let path = lines.last, isPathLine(path) else { return nil }
         var index = lines.count - 2
         while index >= 0, lines[index].isEmpty { index -= 1 }
         guard index >= 1 else { return nil }
@@ -61,6 +61,13 @@ public enum CursorScreen {
             above -= 1
         }
         return (input, status, path, busy)
+    }
+
+    private static func isPathLine(_ line: String) -> Bool {
+        guard line == "~" || line.hasPrefix("~/") || line.hasPrefix("/") else { return false }
+        if line.contains(" · ") { return true }
+        // Outside a git repository, Cursor prints only the directory path without ` · branch`.
+        return !line.contains("  ")
     }
 
     static let placeholders: Set<String> = ["Plan, search, build anything", "Add a follow-up"]

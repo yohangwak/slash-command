@@ -194,4 +194,95 @@ final class Release101Tests: XCTestCase {
         XCTAssertTrue(saved.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Do not create an empty model-lists.json when nothing succeeded")
     }
+
+    // MARK: Live-verification fixes (Codex 0.174, Antigravity 1.5.24 tabs & Orchestrator, Cursor non-git)
+
+    func testCodex0174BorderedComposerVisible() {
+        let screen = [
+            "  /model - choose what model and reasoning effort to use",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "› Ask Codex to do anything",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "  GPT-6.2-Sol high · /tmp/project",
+            "  ← for agents · ? for shortcuts",
+        ]
+        XCTAssertTrue(Readiness.inputVisible(agent: .codex, screen: screen))
+
+        // A numbered approval choice followed by a rule must still be refused.
+        let approval = [
+            "  Allow command?",
+            "› 1. Yes",
+            "  2. No",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "  enter select · esc cancel",
+        ]
+        XCTAssertFalse(Readiness.inputVisible(agent: .codex, screen: approval))
+    }
+
+    func testAntigravitySliderExpandsLeadingTabsAndRejectsDuplicates() {
+        // Captured on an 80-column tmux pane where leading spaces before `low` are compressed to `\t        `.
+        let screen = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon",
+            "  Gemini 4 Carbon   (current)",
+            "  Effort  ◂      ●━━━━━━━━━━●━━━━━━━━━━◉──────────○      ▸",
+            "\t        low      medium      high       xhigh",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+        ]
+        let picker = AgyScreen.picker(screen)
+        XCTAssertEqual(picker?.slider?.labels, ["low", "medium", "high", "xhigh"])
+        XCTAssertEqual(picker?.slider?.selected, 2)
+
+        // If labels are severely misaligned and collapse onto duplicate names, refuse the slider.
+        let misaligned = [
+            "  Effort  ◂      ●━━━━━━━━━━●━━━━━━━━━━◉──────────○      ▸",
+            "  low medium",
+        ]
+        XCTAssertNil(AgyScreen.slider(misaligned))
+    }
+
+    func testAntigravityPickerStopsBeforeOrchestratorControls() {
+        let screen = [
+            "Switch Model",
+            "────────────────────",
+            "  Gemini 4 Neon",
+            "  Gemini 4 Carbon   (current)",
+            "  Gemini 4 Hydrogen",
+            "> Orchestrator",
+            "  Claude Opus 5.5",
+            "  Claude Sonnet 5.5",
+            "",
+            "▸ Planner   ◂ [Gemini 4 Neon] ▸      1 of 3    Effort    ●━━━━━━━●━━━━━━━◉───────○    high",
+            "  Executor     Gemini 4 Hydrogen     1 of 3    Effort    ●━━━━━━━●━━━━━━━◉───────○    high",
+            "",
+            "Keyboard: ↑/↓ Navigate  ←/→ Planner  tab Next Field  enter Select  esc Go Back",
+        ]
+        let picker = AgyScreen.picker(screen)
+        XCTAssertEqual(picker?.rows.map(\.name), [
+            "Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen",
+            "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5",
+        ])
+        XCTAssertNil(picker?.slider)
+    }
+
+    func testCursorIdleRecognizesNonGitDirectoryPath() {
+        let screen = [
+            "  Cursor Agent",
+            "  v2026.12.02-8b70b6c",
+            "  → Plan, search, build anything",
+            "  Auto",
+            "  /tmp/my-folder",
+        ]
+        XCTAssertTrue(CursorScreen.idle(screen))
+        XCTAssertEqual(CursorScreen.status(screen), "Auto")
+
+        let homeScreen = [
+            "  → Plan, search, build anything",
+            "  Claude Opus 5.5 300K High",
+            "  ~/notes",
+        ]
+        XCTAssertTrue(CursorScreen.idle(homeScreen))
+        XCTAssertEqual(CursorScreen.status(homeScreen), "Claude Opus 5.5 300K High")
+    }
 }
