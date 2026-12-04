@@ -3,7 +3,7 @@
   "tail": [
     " ▐▛███▛█   Claude Code v2.1.291",
     "▝▜██████▀  Sonnet 5.5 with high effort · Claude Max",
-    " ▝▝   ▝▝   ~/orca/workspaces/modelswitch/initial · /rc",
+    " ▝▝   ▝▝   ~/orca/workspaces/example-app/initial · /rc",
     "❯ Run exactly this one bash command, then reply with the single word done: cat",
     "  /tmp/x/probe-file",
     "  Read 1 file",

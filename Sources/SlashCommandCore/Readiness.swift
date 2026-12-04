@@ -38,13 +38,24 @@ public enum Readiness {
     /// Approval dialogs and pickers also mark the selected row with `›`, but with a number, as in `› 1. …`.
     ///
     /// The input box is at the bottom of the screen: the «last» line starting with `›` must be the input box (earlier conversation also keeps `› text I sent`),
-    /// and below it there may be only indented lines (continuation lines of a multi-line draft, status lines).
+    /// and below it there may be only indented lines (continuation lines of a multi-line draft, status lines) and an optional closing rule (`────`, added in 0.174.0).
     static func codexComposerVisible(_ screen: [String]) -> Bool {
         let lines = screen.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard let at = lines.indices.last(where: { lines[$0].hasPrefix("›") || lines[$0].hasPrefix("»") }) else { return false }
         guard !isNumberedChoice(lines[at]) else { return false }
         let below = lines[(at + 1)...]
-        return below.allSatisfy { $0.hasPrefix(" ") } && below.count <= 12
+        guard below.count <= 12 else { return false }
+        if let closing = below.firstIndex(where: { isCodexRule($0) }) {
+            guard at > 0, isCodexRule(lines[at - 1]) else { return false }
+            return lines[(at + 1)..<closing].allSatisfy { $0.hasPrefix(" ") }
+                && lines[(closing + 1)...].allSatisfy { $0.hasPrefix(" ") }
+        }
+        return below.allSatisfy { $0.hasPrefix(" ") }
+    }
+
+    private static func isCodexRule(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.count >= 10 && trimmed.allSatisfy { $0 == "─" }
     }
 
     private static func isNumberedChoice(_ line: String) -> Bool {

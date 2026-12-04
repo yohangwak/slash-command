@@ -185,7 +185,13 @@ public enum Launch {
         switch agent {
         case .antigravity:
             let rows = antigravityRows(listing: output)
-            let named = rows.filter { key($0.name) == key(preset.model) }
+            var named = rows.filter { key($0.name) == key(preset.model) }
+            // Settings stores the interactive `/model` picker row name `"Orchestrator"`, while `agy models` lists parenthesized variants
+            // with `gemini-pro-orchestrator` as the default Orchestrator id.
+            if named.isEmpty, key(preset.model) == "orchestrator",
+               let defaultOrchestrator = rows.first(where: { $0.id == "gemini-pro-orchestrator" }) {
+                named = [defaultOrchestrator]
+            }
             guard !named.isEmpty else { throw SlashCommandError(loc("'%@' is not in the Antigravity model list.", preset.model)) }
             // `XHigh` and `Extra High` both mean the preset's `xhigh`.
             func effortKey(_ text: String) -> String { let k = key(text); return k == "extrahigh" ? "xhigh" : k }

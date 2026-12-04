@@ -26,29 +26,40 @@ public enum ModelLists {
         case failed(String)
     }
 
-    /// Runs each agent's list command. `locate` finds the executable, `run` runs it (both replaceable in tests).
+    /// Runs each agent's list command concurrently. `locate` finds the executable, `run` runs it (both replaceable in tests).
     public static func ask(_ agents: [Agent] = ModelLists.agents,
-                           locate: (String) -> String? = { Proc.locate($0) },
-                           run: (String, [String]) -> ProcResult = { Proc.run($0, $1, timeout: 30) }) -> [Agent: Outcome] {
+                           locate: @escaping (String) -> String? = { Proc.locate($0) },
+                           run: @escaping (String, [String]) -> ProcResult = { Proc.run($0, $1, timeout: 30) }) -> [Agent: Outcome] {
+        let lock = NSLock()
         var outcomes: [Agent: Outcome] = [:]
-        for agent in agents {
-            guard let command = Launch.listing(agent: agent), let exe = locate(command[0]) else {
-                outcomes[agent] = .notInstalled
-                continue
-            }
-            let result = run(exe, Array(command.dropFirst()))
-            if result.timedOut {
-                outcomes[agent] = .failed(loc("timed out"))
-                continue
-            }
-            let found = result.ok ? names(agent: agent, listing: result.out) : []
-            if found.isEmpty {
-                // The reason is the first line the command printed (it may say to sign in), cut short. It is never logged.
-                let first = (result.err + "\n" + result.out).split(separator: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                outcomes[agent] = .failed(String((first.map(String.init) ?? loc("no models listed")).prefix(120)))
+        let headers: Set<String> = ["available models", "fetching available models..."]
+        DispatchQueue.concurrentPerform(iterations: agents.count) { index in
+            let agent = agents[index]
+            let outcome: Outcome
+            if let command = Launch.listing(agent: agent), let exe = locate(command[0]) {
+                let result = run(exe, Array(command.dropFirst()))
+                if result.timedOut {
+                    outcome = .failed(loc("timed out"))
+                } else {
+                    let found = result.ok ? names(agent: agent, listing: result.out) : []
+                    if found.isEmpty {
+                        // The reason is the first useful line the command printed (it may say to sign in), cut short. It is never logged.
+                        let lines = (result.err + "\n" + result.out)
+                            .split(whereSeparator: \.isNewline)
+                            .map { $0.trimmingCharacters(in: .whitespaces) }
+                            .filter { !$0.isEmpty }
+                        let first = lines.first { !headers.contains($0.lowercased()) } ?? lines.first
+                        outcome = .failed(String((first ?? loc("no models listed")).prefix(120)))
+                    } else {
+                        outcome = .names(found)
+                    }
+                }
             } else {
-                outcomes[agent] = .names(found)
+                outcome = .notInstalled
             }
+            lock.lock()
+            outcomes[agent] = outcome
+            lock.unlock()
         }
         return outcomes
     }
@@ -94,12 +105,14 @@ public enum ModelLists {
     public static func save(_ outcomes: [Agent: Outcome], to url: URL = ModelLists.defaultURL) throws -> [Agent: [String]] {
         // A file at that path that is not a model list (or cannot be read) is someone else's; it is left alone. Only a missing file is created.
         var lists: [Agent: [String]] = [:]
-        if FileManager.default.fileExists(atPath: url.path) {
+        let existed = FileManager.default.fileExists(atPath: url.path)
+        if existed {
             let data = try Data(contentsOf: url)
             guard let file = File.read(data) else { throw SlashCommandError(loc("%@ is not a model list file; it was left as it is.", url.path)) }
             lists = file.agentLists
         }
         for (agent, outcome) in outcomes { if case .names(let names) = outcome { lists[agent] = names } }
+        guard existed || !lists.isEmpty else { return lists }
         let file = File(lists: Dictionary(uniqueKeysWithValues: lists.map { ($0.key.rawValue, $0.value) }))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

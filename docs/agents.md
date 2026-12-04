@@ -23,7 +23,7 @@ One case is not protected: if another session changes those same model keys duri
 
 - If the defaults file did not exist before the switch, the keys are removed again afterwards.
 - If the file exists but cannot be read, the app does not know what to restore, so it sends nothing.
-- OpenCode's file location follows the session's own `XDG_STATE_HOME`. If the app cannot narrow that down, it stops.
+- OpenCode's file location follows the session's own `XDG_STATE_HOME`. If the app cannot narrow that down, it stops. On Windows the app cannot read another process's `XDG_STATE_HOME`, so OpenCode switches there only with `keepDefaults` off.
 - Turn `keepDefaults` off to let the switch change the defaults too.
 
 ## When the app sends nothing
@@ -49,12 +49,12 @@ Slash Command reads each agent's screen, so a new agent version can change what 
 
 | Agent | Checked |
 |---|---|
-| Claude Code | 2.1.283, 2.1.288, 2.1.289, 2.1.291, 2.1.292, 2.1.296, 2.1.334, 2.1.335 |
-| Codex | 0.156.0, 0.160.0, 0.160.1, 0.162.0, 0.172.0, 0.173.0 |
+| Claude Code | 2.1.283, 2.1.288, 2.1.289, 2.1.291, 2.1.292, 2.1.296, 2.1.334, 2.1.335, 2.1.337 |
+| Codex | 0.156.0, 0.160.0, 0.160.1, 0.162.0, 0.172.0, 0.173.0, 0.174.0 |
 | Grok | 1.0.46, 1.0.50, 2.0.9 |
-| Cursor Agent | 2026.10.01 (14929f9, e373342) |
-| Antigravity | 1.3.1, 1.3.3, 1.4.5, 1.5.20, 1.5.23 |
-| OpenCode | 1.18.35, 2.0.25, 2.4.3 |
+| Cursor Agent | 2026.10.01-14929f9, 2026.10.01-e373342, 2026.12.02-8b70b6c |
+| Antigravity | 1.3.1, 1.3.3, 1.4.5, 1.5.20, 1.5.23, 1.5.24 |
+| OpenCode | 1.18.35, 2.0.25, 2.4.3, 2.4.4 |
 
 `slashcommand doctor` reports the installed and running versions and flags any that are not on this list. An unchecked version is not known to be broken. If its screen text has changed, switching stops instead of guessing.
 

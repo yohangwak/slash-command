@@ -23,7 +23,8 @@ final class HotKeys {
         if config.effortKeys { ids += [WindowsAppModel.effortUp, WindowsAppModel.effortDown] }
         let layout = GetKeyboardLayout(GetWindowThreadProcessId(foreground.window, nil))
         for id in ids {
-            let vk = MapVirtualKeyExW(WindowsAppModel.scanCode(for: id)!, UINT(MAPVK_VSC_TO_VK_EX), layout)
+            guard let scanCode = WindowsAppModel.scanCode(for: id) else { continue }
+            let vk = MapVirtualKeyExW(scanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
             if vk != 0, RegisterHotKey(window, Int32(id), modifiers.flags, vk) {
                 registered.append(id)
             } else {

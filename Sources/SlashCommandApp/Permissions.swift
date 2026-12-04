@@ -67,9 +67,10 @@ final class PermissionsModel: ObservableObject {
         if trusted != accessibility { accessibility = trusted }
         guard !checking else { return }
         checking = true
+        let terminals = Permissions.installedAutomatedTerminals.map(\.bundleID)
         queue.async { [weak self] in
             var found: [String: Permissions.Automation] = [:]
-            for terminal in Permissions.automatedTerminals { found[terminal.bundleID] = Permissions.automation(bundleID: terminal.bundleID) }
+            for bundleID in terminals { found[bundleID] = Permissions.automation(bundleID: bundleID) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.checking = false

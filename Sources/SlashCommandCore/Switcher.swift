@@ -53,12 +53,22 @@ public struct SwitchResult: Equatable, Sendable {
                 model = name
                 effort = level
                 if level == nil { effortKnown = false }
-            } else if text.hasPrefix("Model set to "), text.contains("("), !text.contains(" for this session"), !text.contains(" and saved") {
-                // antigravity: "Model set to Gemini 3.7 Flash (Medium)"
+            } else if text.hasPrefix("Model set to "), !text.contains(" for this session"), !text.contains(" and saved") {
+                // antigravity: "Model set to Gemini 4 Neon (High)" or "Model set to Orchestrator (Neon)" or a model with no effort
                 let rest = String(text.dropFirst("Model set to ".count)).trimmingCharacters(in: .whitespaces)
+                let efforts: Set<String> = ["minimal", "low", "medium", "high", "xhigh", "extrahigh", "max", "none", "ultra"]
                 if let open = rest.lastIndex(of: "("), rest.hasSuffix(")") {
-                    model = String(rest[..<open]).trimmingCharacters(in: .whitespaces)
-                    effort = String(rest[rest.index(after: open)..<rest.index(before: rest.endIndex)])
+                    let inside = String(rest[rest.index(after: open)..<rest.index(before: rest.endIndex)])
+                    if efforts.contains(Launch.key(inside)) {
+                        model = String(rest[..<open]).trimmingCharacters(in: .whitespaces)
+                        effort = inside
+                    } else {
+                        model = rest
+                        effortKnown = false
+                    }
+                } else {
+                    model = rest
+                    effortKnown = false
                 }
             } else if text.hasPrefix("Model changed to ") {
                 // codex: "Model changed to gpt-6.1-sol high for this session only"
@@ -184,7 +194,7 @@ public struct Switcher {
         let processes = ProcessTable.snapshot().entries.map { (arguments: $0.arguments, environment: $0.environment) }
         return try OpenCodeDefaults.resolve(processes: processes, orcaHandle: handle)
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set \"keepDefaults\": false in presets.json to switch OpenCode on Windows."))
         #endif
     }
 
@@ -1078,7 +1088,14 @@ public struct Runner {
             after = Picker.claudeEffort(lines)
             return after != nil && after != now
         }
-        guard moved, let after else { return .stopped(loc("The effort in the Claude Code picker did not move.")) }
+        guard moved, let after else {
+            // Claude Code 2.1.296+ stops at a model's highest/lowest effort instead of wrapping around.
+            if after == now {
+                let end = SlashCommandError.alreadyAtEnd(up: up, level: now)
+                return .stopped(end.message, atEdge: true, log: end.log)
+            }
+            return .stopped(loc("The effort in the Claude Code picker did not move."))
+        }
         // In a model with few steps it wraps earlier than the end we know. If it crossed to the other side, put it back and report that it is the end.
         if let from = order.firstIndex(of: now), let to = order.firstIndex(of: after), (to > from) != up {
             try io.press(up ? .left : .right)

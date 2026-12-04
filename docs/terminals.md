@@ -75,7 +75,7 @@ The command line tool can address a terminal that is not in front, or one the ho
 ```sh
 slashcommand apply 2 --tmux <pane> [--tmux-socket <name or path>] --agent claude
 slashcommand apply 2 --kitty <window id> --kitty-socket unix:/path --agent codex
-slashcommand apply 2 --wezterm <pane id> --agent codex
+slashcommand apply 2 --wezterm <pane id> [--wezterm-socket <path>] --agent codex
 slashcommand apply 2 --iterm <session unique id> --agent claude
 slashcommand apply 2 --orca <handle> --agent claude
 slashcommand apply 2 --app windowsterminal

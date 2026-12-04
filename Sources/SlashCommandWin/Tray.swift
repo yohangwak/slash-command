@@ -23,7 +23,7 @@ enum LoginItem {
             value.withUnsafeMutableBytes { RegQueryValueExW(handle, name, nil, &kind, $0.baseAddress?.assumingMemoryBound(to: BYTE.self), &bytes) }
         }
         guard status == ERROR_SUCCESS, kind == REG_SZ, bytes >= 2 else { return false }
-        return String(decoding: value.prefix(Int(bytes / 2) - 1), as: UTF16.self) == command
+        return String(decoding: value.prefix(Int(bytes / 2)).prefix(while: { $0 != 0 }), as: UTF16.self) == command
     }
     static func set(_ enabled: Bool) -> Bool {
         var handle: HKEY?
@@ -55,7 +55,8 @@ final class Tray {
         icon.uCallbackMessage = UINT(WM_APP + 2)
         icon.hIcon = loadedIcon ?? LoadIconW(nil, UnsafePointer<WCHAR>(bitPattern: 32512))
         withUnsafeMutableBytes(of: &icon.szTip) { bytes in
-            let text = Array("\(loc("Slash Command")) \(WindowsAppModel.version)".utf16) + [0]
+            let maxUnits = max(0, (bytes.count / MemoryLayout<WCHAR>.stride) - 1)
+            let text = Array("\(loc("Slash Command")) \(WindowsAppModel.version)".utf16.prefix(maxUnits)) + [0]
             bytes.copyBytes(from: text.withUnsafeBytes { Array($0) })
         }
         restore()
@@ -88,7 +89,7 @@ final class Tray {
     }
     func action(_ selected: Int) {
         switch selected {
-        case 201: open(ConfigStore.defaultURL.path)
+        case 201: openPresetsFile(ConfigStore.defaultURL)
         case 202:
             if let folder = Log.folder {
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -105,12 +106,25 @@ final class Tray {
         default: break
         }
     }
+    private func openPresetsFile(_ url: URL) {
+        if shellOpen(url.path) { return }
+        if shellOpen("notepad.exe", parameters: "\"\(url.path)\"") { return }
+        if shellOpen(url.deletingLastPathComponent().path) { return }
+        resident?.notice(loc("Could not open the file or folder."))
+    }
     private func open(_ path: String) {
         if !shellOpen(path) { resident?.notice(loc("Could not open the file or folder.")) }
     }
-    private func shellOpen(_ target: String) -> Bool {
-        let result = "open".withCString(encodedAs: UTF16.self) { verb in
-            target.withCString(encodedAs: UTF16.self) { ShellExecuteW(window, verb, $0, nil, nil, SW_SHOWNORMAL) }
+    private func shellOpen(_ target: String, parameters: String? = nil) -> Bool {
+        let result: HINSTANCE? = "open".withCString(encodedAs: UTF16.self) { verb in
+            target.withCString(encodedAs: UTF16.self) { targetPtr in
+                if let parameters {
+                    return parameters.withCString(encodedAs: UTF16.self) { paramsPtr in
+                        ShellExecuteW(window, verb, targetPtr, paramsPtr, nil, SW_SHOWNORMAL)
+                    }
+                }
+                return ShellExecuteW(window, verb, targetPtr, nil, nil, SW_SHOWNORMAL)
+            }
         }
         return Int(bitPattern: result) > 32
     }
