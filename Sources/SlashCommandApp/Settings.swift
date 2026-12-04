@@ -19,14 +19,14 @@ struct AgentCatalog {
     /// `cursor-agent models` and `agy models` (checked 2026-12-05). A model that is not in the menu can still be typed in.
     static let cursorModels = ["Grok 4.7", "Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Astra", "GPT-6.2 Sol", "Gemini 4 Neon", "Composer 2.5"]
     /// The first entry is what Add Agent puts in.
-    static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator (Neon)", "Orchestrator (Carbon)",
-                                    "Orchestrator (Argon)", "Claude Opus 5.5", "Claude Sonnet 5.5"]
+    static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"]
 
     /// The codex and grok lists are read from what those tools keep on disk (empty if there is none); Cursor Agent and Antigravity from the saved refresh.
     static func load() -> AgentCatalog {
         let codex = (try? CodexModels.load().listed) ?? []
-        let pickableCodex = Array(codex.prefix(9))
-        let codexEfforts = Dictionary(uniqueKeysWithValues: pickableCodex.map { ($0.slug.lowercased(), $0.efforts) })
+        var seenCodex: Set<String> = []
+        let pickableCodex = Array(codex.prefix(9)).filter { seenCodex.insert($0.slug.lowercased()).inserted }
+        let codexEfforts = Dictionary(pickableCodex.map { ($0.slug.lowercased(), $0.efforts) }, uniquingKeysWith: { first, _ in first })
         let grok = GrokModels.load().models
         return AgentCatalog(codexModels: pickableCodex.map(\.slug),
                             codexEffortsBySlug: codexEfforts,
@@ -35,13 +35,26 @@ struct AgentCatalog {
                             refreshed: ModelLists.load())
     }
 
+    /// Antigravity's `agy models` lists `Orchestrator (Neon)` / `(Carbon)` / `(Argon)` for `--model`, while the interactive `/model` picker has one `Orchestrator` row.
+    /// Collapse parenthesized Orchestrator variants to `Orchestrator` in Settings so every menu item is pickable in a terminal session.
+    private static func antigravityMenuModels(_ list: [String]) -> [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for name in list {
+            let collapsed = name.lowercased().hasPrefix("orchestrator (") && name.hasSuffix(")") ? "Orchestrator" : name
+            let key = String(collapsed.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+            if !key.isEmpty, seen.insert(key).inserted { result.append(collapsed) }
+        }
+        return result
+    }
+
     func models(for agent: Agent) -> [String] {
         switch agent {
         case .claude: return AgentCatalog.claudeModels
         case .codex: return codexModels
         case .grok: return grokModels
         case .cursor: return refreshed[.cursor] ?? AgentCatalog.cursorModels
-        case .antigravity: return refreshed[.antigravity] ?? AgentCatalog.antigravityModels
+        case .antigravity: return refreshed[.antigravity].map(AgentCatalog.antigravityMenuModels) ?? AgentCatalog.antigravityModels
         case .opencode: return []
         }
     }
@@ -70,8 +83,13 @@ struct AgentCatalog {
             guard !grokModels.isEmpty else { return nil }
             let lower = trimmed.lowercased()
             return grokModels.contains { $0.lowercased() == lower } || grokDisplayNames.contains { $0.lowercased() == lower }
-        case .cursor, .antigravity:
-            guard let list = refreshed[agent], !list.isEmpty else { return nil }
+        case .cursor:
+            guard let list = refreshed[.cursor], !list.isEmpty else { return nil }
+            let wanted = norm(trimmed)
+            return list.contains { norm($0) == wanted }
+        case .antigravity:
+            guard let raw = refreshed[.antigravity], !raw.isEmpty else { return nil }
+            let list = AgentCatalog.antigravityMenuModels(raw)
             let wanted = norm(trimmed)
             return list.contains { norm($0) == wanted }
         }

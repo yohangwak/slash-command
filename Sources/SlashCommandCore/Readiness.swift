@@ -46,6 +46,7 @@ public enum Readiness {
         let below = lines[(at + 1)...]
         guard below.count <= 12 else { return false }
         if let closing = below.firstIndex(where: { isCodexRule($0) }) {
+            guard at > 0, isCodexRule(lines[at - 1]) else { return false }
             return lines[(at + 1)..<closing].allSatisfy { $0.hasPrefix(" ") }
                 && lines[(closing + 1)...].allSatisfy { $0.hasPrefix(" ") }
         }

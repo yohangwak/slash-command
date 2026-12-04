@@ -119,10 +119,16 @@ public enum AgyScreen {
     /// The model rows are below the divider (`────`) and above the `Effort` line; the slider line and the name line under it are read by column position.
     public static func picker(_ screen: [String]) -> (rows: [Row], slider: Slider?)? {
         let lines = trimmed(screen)
-        // The hint line (`Keyboard: …`) is near the bottom (below it the status block may wrap across several lines in narrow windows).
-        guard let footerIndex = lines.lastIndex(where: { $0.hasPrefix("Keyboard:") && $0.contains("enter Select") }),
-              footerIndex >= lines.count - 7,
-              let header = lines[..<footerIndex].lastIndex(of: "Switch Model"),
+        // The hint line (`Keyboard: …`) is at the bottom, followed only by the 1.4 one-line model footer or the 1.5 status block (which may wrap in narrow windows).
+        guard let footerIndex = lines.lastIndex(where: { $0.hasPrefix("Keyboard:") && $0.contains("enter Select") }) else { return nil }
+        let trailing = lines[(footerIndex + 1)...].filter { !$0.isEmpty }
+        if !trailing.isEmpty {
+            let validStatusBlock = trailing.count <= 6 && (trailing[0].hasPrefix("╭─") || isStatusLine(trailing[0]))
+            let validLegacyFooter = trailing.count == 1
+            guard (validStatusBlock || validLegacyFooter),
+                  !trailing.contains(where: { isRule($0) || $0.hasPrefix(">") }) else { return nil }
+        }
+        guard let header = lines[..<footerIndex].lastIndex(of: "Switch Model"),
               let rule = lines[(header + 1)..<footerIndex].firstIndex(where: { isRule($0) }) else { return nil }
         let effort = lines[(rule + 1)..<footerIndex].firstIndex { $0.hasPrefix("Effort") && $0.contains("◂") }
         // Orchestrator replaces the Effort slider with a `▸ Planner …` / `Executor …` sub-control block; stop reading model rows before it.
@@ -323,6 +329,7 @@ public struct AntigravityDriver {
             return try body(before)
         } catch {
             if let before {
+                _ = defaults.restore(to: before)
                 sleep(250)
                 _ = defaults.restore(to: before)
             }

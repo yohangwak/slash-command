@@ -217,6 +217,51 @@ final class Release101Tests: XCTestCase {
             "  enter select · esc cancel",
         ]
         XCTAssertFalse(Readiness.inputVisible(agent: .codex, screen: approval))
+
+        // An earlier conversation prompt above a horizontal rule (without a matching opening rule) must not count as the input box.
+        let conversationWithRule = [
+            "› Earlier user message",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "  indented tool output",
+        ]
+        XCTAssertFalse(Readiness.inputVisible(agent: .codex, screen: conversationWithRule))
+    }
+
+    func testAntigravityPickerRejectsPickerLookalikeAboveLiveInputBox() {
+        let screen = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "> ",
+            "────────────────────────────────────────────────────────────────────────────────",
+            "╭─ ● READY [auto] ╱ Gemini 4 Neon (High) ╱ project",
+            "╰─ ctx ·········· 0.0%",
+        ]
+        XCTAssertNil(AgyScreen.picker(screen), "Conversation text resembling a picker above a live input box must not be read as open")
+    }
+
+    func testGrokEmptyEffortWithoutCacheDoesNotConfirmStaleModel() throws {
+        /// Fake Grok where `/model grok-4.6` clears the input box but leaves the border label stuck on `Grok 4.7 (high)`.
+        final class StaleGrok: TerminalIO {
+            var draft = ""
+            func type(_ text: String) throws { draft += text }
+            func press(_ key: Key) throws { if key == .enter { draft = "" } }
+            func screen() -> [String]? {
+                [
+                    "╭──────────────────────────────────────────────────────╮",
+                    "│ ❯ \(draft)                                           │",
+                    "╰────────────────────────────────── Grok 4.7 (high) ──╯",
+                ]
+            }
+        }
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-stale-\(UUID().uuidString).toml")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let driver = GrokDriver(io: StaleGrok(), sleep: { _ in }, models: GrokModels(models: []), defaults: GrokDefaults(url: url), keepDefaults: false)
+        XCTAssertThrowsError(try driver.apply(AgentPreset(model: "grok-4.6", effort: "")),
+                             "Stale Grok 4.7 label must not confirm a switch to grok-4.6 when cache is missing and effort is empty")
     }
 
     func testAntigravitySliderExpandsLeadingTabsAndRejectsDuplicates() {

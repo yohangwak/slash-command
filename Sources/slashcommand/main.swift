@@ -382,7 +382,11 @@ do {
         for (index, slot) in config.slots.enumerated() {
             print("\(index + 1)  \(slot.listing)")
         }
+        #if os(Windows)
+        if let warning = WindowsAppModel.modifiers(config.modifiers).warning { print("⚠️ \(warning)") }
+        #else
         if let warning = config.modifierWarning { print("⚠️ \(warning)") }
+        #endif
         if let warning = config.unknownKeyWarning { print("⚠️ \(warning)") }
     case "plan":
         guard args.count >= 3, let slot = Int(args[1]), let agent = Agent(rawValue: args[2]) else {

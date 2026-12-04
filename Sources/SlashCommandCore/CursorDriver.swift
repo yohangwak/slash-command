@@ -64,10 +64,7 @@ public enum CursorScreen {
     }
 
     private static func isPathLine(_ line: String) -> Bool {
-        guard line == "~" || line.hasPrefix("~/") || line.hasPrefix("/") else { return false }
-        if line.contains(" · ") { return true }
-        // Outside a git repository, Cursor prints only the directory path without ` · branch`.
-        return !line.contains("  ")
+        line == "~" || line.hasPrefix("~/") || line.hasPrefix("/")
     }
 
     static let placeholders: Set<String> = ["Plan, search, build anything", "Add a follow-up"]
@@ -287,6 +284,7 @@ public struct CursorDriver {
             return try body(before)
         } catch {
             if let before {
+                _ = defaults.restore(to: before)
                 sleep(250)
                 _ = defaults.restore(to: before)
             }

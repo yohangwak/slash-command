@@ -186,6 +186,11 @@ public enum GrokScreen {
         return (name, effort)
     }
 
+    /// Normalizes a model name or id for comparison (`grok-4.6` and `Grok 4.6` become `grok46`).
+    static func key(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
     /// Lines in the last few lines where grok answers in the «unknown» vein. Lines from earlier attempts may remain on screen, so the caller compares «before and after» and looks only at new lines.
     public static func errorLines(_ screen: [String], bottom: Int = 14) -> [String] {
         let tail = screen.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(bottom)
@@ -460,6 +465,7 @@ public struct GrokDriver {
             return try body(before)
         } catch {
             if let before {
+                _ = defaults.restore(to: before)
                 sleep(250)
                 _ = defaults.restore(to: before)
             }
@@ -497,7 +503,7 @@ public struct GrokDriver {
         }
         let command = "/model \(id)" + (effort.map { " \($0)" } ?? "")
         let expected = known.map { $0.name + (effort.map { " (\($0))" } ?? "") }
-        return try run(command: command, expectedLabel: expected, effort: effort, first: first, before: before)
+        return try run(command: command, requestedModel: id, expectedLabel: expected, effort: effort, first: first, before: before)
     }
 
     /// Leaves the model alone and raises or lowers only the effort by one step. The current value is known from the label on the input box border.
@@ -523,10 +529,10 @@ public struct GrokDriver {
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
         }
-        return try run(command: "/model \(model.id) \(model.efforts[next])", expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first, before: before)
+        return try run(command: "/model \(model.id) \(model.efforts[next])", requestedModel: model.id, expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first, before: before)
     }
 
-    private func run(command: String, expectedLabel: String?, effort: String?, first: [String], before: DefaultsSnapshot?) throws -> Outcome {
+    private func run(command: String, requestedModel: String, expectedLabel: String?, effort: String?, first: [String], before: DefaultsSnapshot?) throws -> Outcome {
         func finish(_ error: SlashCommandError) -> SlashCommandError { error }
 
         try io.type(command)
@@ -540,8 +546,10 @@ public struct GrokDriver {
         func matches(_ label: String?) -> Bool {
             guard let label else { return false }
             if let expectedLabel { return label.lowercased() == expectedLabel.lowercased() }
+            let (shownName, shownEffort) = GrokScreen.parse(label: label)
+            guard GrokScreen.key(shownName) == GrokScreen.key(requestedModel) else { return false }
             guard let effort else { return true }
-            return label.lowercased().hasSuffix("(\(effort.lowercased()))")
+            return shownEffort?.lowercased() == effort.lowercased()
         }
         // Success: the label becomes the target value and the input box is empty. Failure: grok newly answered «unknown» (lines from earlier attempts are not counted).
         let errorsBefore = GrokScreen.errorLines(first)

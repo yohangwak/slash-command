@@ -400,6 +400,7 @@ public struct OpenCodeDriver {
             return try body(before)
         } catch {
             if let before {
+                _ = defaults.restore(to: before, layout24: seen.layout24)
                 sleep(250)
                 _ = defaults.restore(to: before, layout24: seen.layout24)
             }
