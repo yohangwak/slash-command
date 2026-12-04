@@ -23,7 +23,7 @@ One case is not protected: if another session changes those same model keys duri
 
 - If the defaults file did not exist before the switch, the keys are removed again afterwards.
 - If the file exists but cannot be read, the app does not know what to restore, so it sends nothing.
-- OpenCode's file location follows the session's own `XDG_STATE_HOME`. If the app cannot narrow that down, it stops.
+- OpenCode's file location follows the session's own `XDG_STATE_HOME`. If the app cannot narrow that down, it stops. On Windows the app cannot read another process's `XDG_STATE_HOME`, so OpenCode switches there only with `keepDefaults` off.
 - Turn `keepDefaults` off to let the switch change the defaults too.
 
 ## When the app sends nothing

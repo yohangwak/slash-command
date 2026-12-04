@@ -328,6 +328,7 @@ do {
         print("target        \(target.host.appName) · \(target.agent.rawValue) · \(target.label)")
         #if os(macOS)
         if case .ghostty = target.host { print("accessibility \(GhosttyScreen.trusted() ? "allowed" : "not allowed")") }
+        if case .orca = target.host { print("accessibility \(GhosttyScreen.trusted() ? "allowed" : "not allowed")") }
         if case .iterm = target.host {
             print("accessibility \(GhosttyScreen.trusted() ? "allowed" : "not allowed")")
             ITermBroadcast.report().forEach { print($0) }
@@ -381,6 +382,7 @@ do {
         for (index, slot) in config.slots.enumerated() {
             print("\(index + 1)  \(slot.listing)")
         }
+        if let warning = config.modifierWarning { print("⚠️ \(warning)") }
         if let warning = config.unknownKeyWarning { print("⚠️ \(warning)") }
     case "plan":
         guard args.count >= 3, let slot = Int(args[1]), let agent = Agent(rawValue: args[2]) else {
@@ -397,12 +399,31 @@ do {
         print(store.url.path)
     default:
         #if os(Windows)
-        print(usage.replacingOccurrences(of: "  --bundle <bundle id>   as if that app were the frontmost one (the path a hotkey takes)",
-                                         with: "  --app windowsterminal|orca|wezterm   as if that app were the frontmost one\n  --console <pid> --agent <agent>   target a console process directly"))
+        let windowsUsage = """
+        slashcommand — switch the model and effort of the agent in the frontmost terminal to a preset
+
+          slashcommand apply <number> [target] [--trace]   apply a preset (--trace: time per step)
+          slashcommand effort <up|down> [target] [--trace]   keep the model, move the effort one level
+          slashcommand where                   the frontmost terminal and its agent
+          slashcommand doctor [target] [--screen [--lines N]] [--dump file.json]  check the target, screen reading and input box (sends nothing)
+          slashcommand list                    the presets
+          slashcommand plan <number> <claude|codex>   print the keys that would be sent (runs nothing)
+          slashcommand path                    where the presets file is
+
+        target (default: the frontmost terminal of the frontmost app):
+          --app windowsterminal|orca|wezterm   as if that app were the frontmost one
+          --console <pid> --agent <agent>      target a Windows console process directly
+          --orca <handle> [--agent <agent>]
+          --wezterm <pane id> [--wezterm-socket <path>] --agent <agent>
+        agents: claude · codex · grok · cursor · antigravity · opencode
+
+        Output of this tool is in English; the sentences an agent switch reports follow the system language.
+        """
+        print(windowsUsage)
         #else
         print(usage)
         #endif
-        exit(args.isEmpty || args.first == "help" || args.first == "--help" ? 0 : 1)
+        exit(args.isEmpty || args.first == "help" || args.first == "--help" || args.first == "-h" ? 0 : 1)
     }
 } catch {
     // A refused Orca read also says, in counts only, what the reader saw (the same line the app writes to its log).

@@ -446,19 +446,18 @@ public struct GrokDriver {
 
     // MARK: Switching
 
-    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset) } }
+    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
 
     /// Leaves the model alone and raises or lowers only the effort by one step.
-    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up) } }
+    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up, before: $0) } }
 
     /// At whatever step it was thrown — including when the screen could not be read after confirming — restore the new-session default to its pre-switch value, then report the failure.
-    /// (Each step's failure handling also restores, but a screen-read failure is thrown straight away without going through that handling.)
-    private func guarded(_ body: () throws -> Outcome) throws -> Outcome {
+    private func guarded(_ body: (DefaultsSnapshot?) throws -> Outcome) throws -> Outcome {
         let before = keepDefaults ? defaults.snapshot() : nil
         // If the pre-switch values could not be read, it cannot restore — stop before sending anything. (A file that "did not exist" is fine: it is removed again at the end.)
         try DefaultsFile.refuseIfUnreadable(before, name: "grok")
         do {
-            return try body()
+            return try body(before)
         } catch {
             if let before {
                 sleep(250)
@@ -470,7 +469,7 @@ public struct GrokDriver {
     }
 
     /// Starts only in the idle state with an empty input box. On failure it erases only the text we wrote and stops.
-    private func applyUnguarded(_ preset: AgentPreset) throws -> Outcome {
+    private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         guard let first = read() else { throw SlashCommandError(io.lastFailure ?? loc("Not switched: could not read the Grok terminal screen.")) }
         guard GrokScreen.box(first) != nil else {
             throw SlashCommandError(loc("Not switched: the Grok input box is not visible. If a picker or a confirmation is showing, deal with that first."))
@@ -488,20 +487,21 @@ public struct GrokDriver {
             throw SlashCommandError(loc("'%@' is not in the Grok model list.", preset.model))
         }
         let id = known?.id ?? preset.model
-        var effort: String? = preset.effort
+        let trimmedEffort = preset.effort.trimmingCharacters(in: .whitespaces)
+        var effort: String? = trimmedEffort.isEmpty ? nil : trimmedEffort
         if let known {
             if known.efforts.isEmpty { effort = nil }
-            else if !known.efforts.contains(preset.effort) {
-                throw SlashCommandError(loc("Grok %@ does not support effort '%@' (%@).", known.name, preset.effort, known.efforts.joined(separator: ", ")))
+            else if let wanted = effort, !known.efforts.contains(wanted) {
+                throw SlashCommandError(loc("Grok %@ does not support effort '%@' (%@).", known.name, wanted, known.efforts.joined(separator: ", ")))
             }
         }
         let command = "/model \(id)" + (effort.map { " \($0)" } ?? "")
         let expected = known.map { $0.name + (effort.map { " (\($0))" } ?? "") }
-        return try run(command: command, expectedLabel: expected, effort: effort, first: first)
+        return try run(command: command, expectedLabel: expected, effort: effort, first: first, before: before)
     }
 
     /// Leaves the model alone and raises or lowers only the effort by one step. The current value is known from the label on the input box border.
-    private func stepEffortUnguarded(up: Bool) throws -> Outcome {
+    private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         guard let first = read(), let box = GrokScreen.box(first) else {
             throw SlashCommandError(loc("Nothing was changed: the Grok input box is not visible."))
         }
@@ -523,15 +523,11 @@ public struct GrokDriver {
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
         }
-        return try run(command: "/model \(model.id) \(model.efforts[next])", expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first)
+        return try run(command: "/model \(model.id) \(model.efforts[next])", expectedLabel: "\(model.name) (\(model.efforts[next]))", effort: model.efforts[next], first: first, before: before)
     }
 
-    private func run(command: String, expectedLabel: String?, effort: String?, first: [String]) throws -> Outcome {
-        let before = keepDefaults ? defaults.snapshot() : nil
-        func finish(_ error: SlashCommandError) -> SlashCommandError {
-            if let before { sleep(250); _ = defaults.restore(to: before) }
-            return error
-        }
+    private func run(command: String, expectedLabel: String?, effort: String?, first: [String], before: DefaultsSnapshot?) throws -> Outcome {
+        func finish(_ error: SlashCommandError) -> SlashCommandError { error }
 
         try io.type(command)
         // Enter is sent only after confirming the text we wrote is «visible» in the input box.
@@ -561,10 +557,12 @@ public struct GrokDriver {
                 if speedPicked { return false }
                 speedPicked = true
                 do {
-                    if picker.cursor != speed { try io.press(speed == "Fast" ? .down : .up) }
-                    guard let now = read(), GrokScreen.speedPicker(now)?.cursor == speed else {
-                        speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
-                        return true
+                    if picker.cursor != speed {
+                        try io.press(speed == "Fast" ? .down : .up)
+                        guard (try poll(timeoutMs: 1000) { GrokScreen.speedPicker($0)?.cursor == speed }) != nil else {
+                            speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
+                            return true
+                        }
                     }
                     try io.press(.enter)
                 } catch {

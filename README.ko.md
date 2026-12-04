@@ -148,7 +148,7 @@ Windows:
 | Orca | 설정할 것 없음 |
 | WezTerm | 설정할 것 없음. WSL·tmux·SSH 를 돌리는 칸은 지원하지 않습니다. Grok, Cursor Agent, Antigravity, OpenCode 는 `keepDefaults` 를 꺼야 전환합니다 |
 
-Windows 에서는 관리자 권한으로 띄운 창, WSL, tmux, Warp, VS Code 터미널을 지원하지 않습니다.
+Windows 에서는 관리자 권한으로 띄운 창, WSL, tmux, Warp, VS Code 터미널을 지원하지 않습니다. Windows 에서 OpenCode 는 `keepDefaults` 를 꺼야 전환합니다.
 
 Slash Command 는 화면을 읽으며 각 에이전트의 모델 선택창을 조작하므로, 그 선택창에 보이는 글에 기댑니다. 에이전트가 그 글을 바꾸면 전환은 멈추고 더는 아무것도 보내지 않습니다. 쓰는 버전이 확인되지 않은 것이면 `slashcommand doctor` 가 알려 줍니다. 지금까지 확인한 버전은 [에이전트](docs/agents.md#versions) 문서에 있습니다.
 

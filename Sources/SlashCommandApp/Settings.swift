@@ -5,8 +5,10 @@ import SwiftUI
 
 /// The models and efforts selectable for each agent. Only suggestions for the edit window; a model can also be typed in.
 struct AgentCatalog {
-    let codexModels: [String]
-    let grokModels: [String]
+    var codexModels: [String]
+    var codexEffortsBySlug: [String: [String]] = [:]
+    var grokModels: [String]
+    var grokDisplayNames: [String] = []
     /// The Cursor Agent and Antigravity lists saved by Refresh Model Lists (`ModelLists`); the built-in lists below are used for an agent without one.
     var refreshed: [Agent: [String]] = [:]
 
@@ -14,17 +16,23 @@ struct AgentCatalog {
     /// by full name, which stay on that version.
     static let claudeModels = ClaudeModels.aliases.map(\.alias) + ClaudeModels.aliases.map(\.model)
     /// Cursor Agent and Antigravity keep no model list on disk; until Refresh Model Lists is pressed, these are shown: the newest of each family in
-    /// `cursor-agent models` and `agy models` (checked 2026-11-28). A model that is not in the menu can still be typed in.
-    static let cursorModels = ["Grok 4.7", "Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-5.6 Sol", "Gemini 4 Argon", "Composer 2.5"]
-    /// The first entry is what Add Agent puts in, so it stays the one it was.
-    static let antigravityModels = ["Gemini 4 Argon", "Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Gemini 3.8 Flash",
-                                    "Claude Opus 5.5", "Claude Sonnet 5.5"]
+    /// `cursor-agent models` and `agy models` (checked 2026-12-05). A model that is not in the menu can still be typed in.
+    static let cursorModels = ["Grok 4.7", "Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Astra", "GPT-6.2 Sol", "Gemini 4 Neon", "Composer 2.5"]
+    /// The first entry is what Add Agent puts in.
+    static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator (Neon)", "Orchestrator (Carbon)",
+                                    "Orchestrator (Argon)", "Claude Opus 5.5", "Claude Sonnet 5.5"]
 
     /// The codex and grok lists are read from what those tools keep on disk (empty if there is none); Cursor Agent and Antigravity from the saved refresh.
     static func load() -> AgentCatalog {
-        AgentCatalog(codexModels: (try? CodexModels.load().listed.map(\.slug)) ?? [],
-                     grokModels: GrokModels.load().models.map(\.id),
-                     refreshed: ModelLists.load())
+        let codex = (try? CodexModels.load().listed) ?? []
+        let pickableCodex = Array(codex.prefix(9))
+        let codexEfforts = Dictionary(uniqueKeysWithValues: pickableCodex.map { ($0.slug.lowercased(), $0.efforts) })
+        let grok = GrokModels.load().models
+        return AgentCatalog(codexModels: pickableCodex.map(\.slug),
+                            codexEffortsBySlug: codexEfforts,
+                            grokModels: grok.map(\.id),
+                            grokDisplayNames: grok.map(\.name),
+                            refreshed: ModelLists.load())
     }
 
     func models(for agent: Agent) -> [String] {
@@ -35,6 +43,37 @@ struct AgentCatalog {
         case .cursor: return refreshed[.cursor] ?? AgentCatalog.cursorModels
         case .antigravity: return refreshed[.antigravity] ?? AgentCatalog.antigravityModels
         case .opencode: return []
+        }
+    }
+
+    func efforts(for agent: Agent, model: String) -> [String] {
+        if agent == .codex, let known = codexEffortsBySlug[model.trimmingCharacters(in: .whitespaces).lowercased()], !known.isEmpty {
+            return known
+        }
+        return AgentCatalog.efforts(for: agent)
+    }
+
+    /// Whether `model` is present in the agent's current model list. nil when there is no authoritative list to check against (OpenCode, or uninstalled Codex/Grok, or Claude custom ids).
+    func isKnown(agent: Agent, model: String) -> Bool? {
+        let trimmed = model.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        func norm(_ text: String) -> String {
+            String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+        }
+        switch agent {
+        case .claude, .opencode:
+            return nil
+        case .codex:
+            guard !codexModels.isEmpty else { return nil }
+            return codexModels.contains { $0.lowercased() == trimmed.lowercased() }
+        case .grok:
+            guard !grokModels.isEmpty else { return nil }
+            let lower = trimmed.lowercased()
+            return grokModels.contains { $0.lowercased() == lower } || grokDisplayNames.contains { $0.lowercased() == lower }
+        case .cursor, .antigravity:
+            guard let list = refreshed[agent], !list.isEmpty else { return nil }
+            let wanted = norm(trimmed)
+            return list.contains { norm($0) == wanted }
         }
     }
 
@@ -166,6 +205,7 @@ final class SettingsModel: ObservableObject {
     var canSave: Bool { loadError == nil && isDirty }
 
     func reload() {
+        catalog = AgentCatalog.load()
         do {
             let config = try store.load()
             saved = config
@@ -185,6 +225,10 @@ final class SettingsModel: ObservableObject {
         refreshLaunchAtLogin()
     }
 
+    func refreshCatalog() {
+        catalog = AgentCatalog.load()
+    }
+
     private func say(_ text: String, error: Bool = false) {
         message = text
         messageIsError = error
@@ -202,6 +246,13 @@ final class SettingsModel: ObservableObject {
         expanded.remove(id)
     }
 
+    func move(_ id: UUID, by delta: Int) {
+        guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + delta
+        guard slots.indices.contains(target) else { return }
+        slots.swapAt(index, target)
+    }
+
     /// The binding that points at that preset. Updates that arrive late after a delete are dropped (binding by position would go out of range on delete).
     func binding(for id: UUID, fallback: EditableSlot) -> Binding<EditableSlot> {
         Binding(get: { [weak self] in self?.slots.first { $0.id == id } ?? fallback },
@@ -215,9 +266,18 @@ final class SettingsModel: ObservableObject {
         guard loadError == nil else { return }
         for (index, slot) in slots.enumerated() {
             for agent in Agent.allCases {
-                if let preset = slot.presets[agent], preset.model.trimmingCharacters(in: .whitespaces).isEmpty {
+                guard let preset = slot.presets[agent] else { continue }
+                if preset.model.trimmingCharacters(in: .whitespaces).isEmpty {
                     expanded.insert(slot.id)
                     say(loc("Preset %@: enter a model for %@.", index + 1, agent.displayName), error: true)
+                    return
+                }
+                let invalid = [preset.model, preset.effort].contains { value in
+                    value.unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F || (0x80...0x9F).contains($0.value) || $0 == "\\" }
+                }
+                if invalid {
+                    expanded.insert(slot.id)
+                    say(loc("Preset %@: %@ cannot contain control characters or backslashes.", index + 1, agent.displayName), error: true)
                     return
                 }
             }
@@ -260,12 +320,13 @@ extension SettingsModel {
         guard !refreshingModels else { return }
         refreshingModels = true
         modelListStatus = ""
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcomes = ModelLists.ask()
             let saved = Result { try ModelLists.save(outcomes) }
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self else { return }
                 self.refreshingModels = false
+                self.catalog = AgentCatalog.load()
                 if case .success(let lists) = saved { self.catalog.refreshed = lists }
                 var parts: [String] = []
                 for agent in ModelLists.agents {
@@ -381,6 +442,10 @@ struct SettingsView: View {
                               isExpanded: Binding(get: { model.expanded.contains(slot.id) },
                                                   set: { open in if open { model.expanded.insert(slot.id) } else { model.expanded.remove(slot.id) } }),
                               catalog: model.catalog,
+                              canMoveUp: index > 0,
+                              canMoveDown: index + 1 < model.slots.count,
+                              onMoveUp: { model.move(slot.id, by: -1) },
+                              onMoveDown: { model.move(slot.id, by: 1) },
                               onDelete: { model.delete(slot.id) })
                 }
                 HStack {
@@ -545,6 +610,10 @@ private struct PresetRow: View {
     @Binding var slot: EditableSlot
     @Binding var isExpanded: Bool
     let catalog: AgentCatalog
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
     let onDelete: () -> Void
 
     private var agents: [Agent] { Agent.allCases.filter { slot.presets[$0] != nil } }
@@ -570,11 +639,13 @@ private struct PresetRow: View {
                     .textFieldStyle(.roundedBorder).labelsHidden()
                     .accessibilityLabel(Text(loc("Name (optional)")))
                 ForEach(agents, id: \.self) { agent in
+                    let currentModel = slot.presets[agent]?.model ?? ""
                     AgentRow(agent: agent,
                              preset: Binding(get: { slot.presets[agent] ?? catalog.starter(for: agent) },
                                              set: { if slot.presets[agent] != nil { slot.presets[agent] = $0 } }),
                              models: catalog.models(for: agent),
-                             efforts: AgentCatalog.efforts(for: agent),
+                             efforts: catalog.efforts(for: agent, model: currentModel),
+                             unlisted: catalog.isKnown(agent: agent, model: currentModel) == false,
                              onRemove: { slot.presets[agent] = nil })
                 }
                 HStack {
@@ -587,6 +658,16 @@ private struct PresetRow: View {
                     }
                     .fixedSize()
                     .disabled(missing.isEmpty)
+                    if canMoveUp || canMoveDown {
+                        Button(action: onMoveUp) { Image(systemName: "arrow.up") }
+                            .disabled(!canMoveUp)
+                            .help(loc("Move preset up"))
+                            .accessibilityLabel(Text(loc("Move preset up")))
+                        Button(action: onMoveDown) { Image(systemName: "arrow.down") }
+                            .disabled(!canMoveDown)
+                            .help(loc("Move preset down"))
+                            .accessibilityLabel(Text(loc("Move preset down")))
+                    }
                     Spacer()
                     Button(role: .destructive, action: onDelete) { Label(loc("Delete Preset"), systemImage: "trash") }
                 }
@@ -615,31 +696,57 @@ private struct AgentRow: View {
     @Binding var preset: AgentPreset
     let models: [String]
     let efforts: [String]
+    let unlisted: Bool
     let onRemove: () -> Void
 
+    private var claudeAliasNote: String? {
+        guard agent == .claude else { return nil }
+        let alias = preset.model.trimmingCharacters(in: .whitespaces).lowercased()
+        guard ClaudeModels.aliases.contains(where: { $0.alias == alias }),
+              let version = ClaudeModels.versionName(alias) else { return nil }
+        return loc("%@ — always the newest %@ (pick a full name from the menu to stay on one version)",
+                   version, alias.prefix(1).uppercased() + alias.dropFirst())
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text(agent.displayName).frame(width: 96, alignment: .leading)
-            TextField("", text: $preset.model, prompt: Text(loc("Model")))
-                .textFieldStyle(.roundedBorder).labelsHidden()
-                .accessibilityLabel(Text(loc("Model")))
-            Menu {
-                ForEach(models, id: \.self) { name in Button(AgentCatalog.menuLabel(agent: agent, model: name)) { preset.model = name } }
-            } label: {
-                Image(systemName: "chevron.down")
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(agent.displayName).frame(width: 96, alignment: .leading)
+                TextField("", text: $preset.model, prompt: Text(loc("Model")))
+                    .textFieldStyle(.roundedBorder).labelsHidden()
+                    .accessibilityLabel(Text(loc("%@ model", agent.displayName)))
+                if unlisted {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .help(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists.", preset.model, agent.displayName))
+                        .accessibilityLabel(Text(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists.", preset.model, agent.displayName)))
+                }
+                Menu {
+                    ForEach(models, id: \.self) { name in Button(AgentCatalog.menuLabel(agent: agent, model: name)) { preset.model = name } }
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .disabled(models.isEmpty)
+                .help(models.isEmpty ? loc("No model list for this agent. Type the name it shows on screen.") : loc("Choose a model"))
+                .accessibilityLabel(Text(loc("Choose a %@ model", agent.displayName)))
+                Picker(loc("Effort"), selection: $preset.effort) {
+                    ForEach(efforts.contains(preset.effort) ? efforts : efforts + [preset.effort], id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().frame(width: 104)
+                .accessibilityLabel(Text(loc("%@ effort", agent.displayName)))
+                Button(action: onRemove) { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+                    .help(loc("Remove %@ from this preset", agent.displayName))
+                    .accessibilityLabel(Text(loc("Remove %@ from this preset", agent.displayName)))
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .disabled(models.isEmpty)
-            .help(models.isEmpty ? loc("No model list for this agent. Type the name it shows on screen.") : loc("Choose a model"))
-            .accessibilityLabel(Text(loc("Choose a model")))
-            Picker(loc("Effort"), selection: $preset.effort) {
-                ForEach(efforts.contains(preset.effort) ? efforts : efforts + [preset.effort], id: \.self) { Text($0).tag($0) }
+            if let claudeAliasNote {
+                Text(claudeAliasNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 104)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .labelsHidden().frame(width: 104)
-            Button(action: onRemove) { Image(systemName: "minus.circle") }
-                .buttonStyle(.borderless)
-                .help(loc("Remove %@ from this preset", agent.displayName))
-                .accessibilityLabel(Text(loc("Remove %@ from this preset", agent.displayName)))
         }
     }
 }
@@ -678,7 +785,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             self.window = window
         }
         // If there are unsaved edits, leave them: bringing the window up again does not erase them.
-        if model.isDirty { model.refreshLaunchAtLogin() } else { model.reload() }
+        if model.isDirty {
+            model.refreshCatalog()
+            model.refreshLaunchAtLogin()
+        } else {
+            model.reload()
+        }
         permissions.start()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)

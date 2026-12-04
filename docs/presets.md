@@ -6,7 +6,7 @@ Edit presets in **Settings… → Presets**. Presets are collapsed to one line e
 
 ## The presets file
 
-The file is `~/.config/slashcommand/presets.json`. Set `SLASHCOMMAND_CONFIG` to use another file. `slashcommand path` prints the one in use.
+The file is `~/.config/slashcommand/presets.json` (`%USERPROFILE%\.config\slashcommand\presets.json` on Windows). Set `SLASHCOMMAND_CONFIG` to use another file. `slashcommand path` prints the one in use.
 
 ```json
 {

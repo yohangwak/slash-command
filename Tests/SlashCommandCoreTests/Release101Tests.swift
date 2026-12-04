@@ -1,0 +1,197 @@
+import XCTest
+@testable import SlashCommandCore
+
+/// Regression tests for the 1.0.1 fixes.
+final class Release101Tests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        L10n.use(language: "en", directory: nil)
+    }
+
+    // MARK: Cursor prefix confirmation & Thinking parsing
+
+    func testCursorParseStripsThinkingSuffix() {
+        let parsed = CursorScreen.parse(status: "Claude Opus 5 1M High Thinking")
+        XCTAssertEqual(parsed.name, "Claude Opus 5")
+        XCTAssertEqual(parsed.effort, "High")
+        let noThinking = CursorScreen.parse(status: "Claude Opus 5 1M No Thinking")
+        XCTAssertEqual(noThinking.name, "Claude Opus 5")
+        XCTAssertNil(noThinking.effort)
+    }
+
+    func testCursorConfirmationDoesNotAcceptPrefixMatch() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-prefix-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("{}".utf8).write(to: url)
+
+        /// Fake Cursor where Enter never actually switches away from Claude Opus 5.5.
+        final class StuckCursor: TerminalIO {
+            let inner: FakeCursor
+            init(url: URL) {
+                inner = FakeCursor(configURL: url)
+                inner.models = [
+                    FakeCursor.Model(name: "Claude Opus 5.5", contexts: ["1M"], efforts: ["Low", "Medium", "High"], context: "1M", effort: "High"),
+                    FakeCursor.Model(name: "Claude Opus 5", contexts: ["1M"], efforts: ["Low", "Medium", "High"], context: "1M", effort: "High"),
+                ]
+                inner.current = 0
+            }
+            func type(_ text: String) throws { try inner.type(text) }
+            func press(_ key: Key) throws {
+                if key == .enter, inner.mode == .list {
+                    // Close list without changing `current`, leaving status on "Claude Opus 5.5 1M High".
+                    inner.mode = .idle
+                    inner.input = ""
+                    inner.filter = ""
+                    return
+                }
+                try inner.press(key)
+            }
+            func screen() -> [String]? { inner.screen() }
+        }
+
+        let io = StuckCursor(url: url)
+        let driver = CursorDriver(io: io, sleep: { _ in }, defaults: CursorDefaults(url: url), keepDefaults: false)
+        XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Claude Opus 5", effort: "high")),
+                             "Claude Opus 5.5 1M High must not satisfy a switch to Claude Opus 5")
+    }
+
+    // MARK: Grok 2.0 speed picker polling
+
+    func testGrok20SpeedPickerPollsUntilCursorMoves() throws {
+        /// Delays reflecting `.down` in `screen()` by two reads so an immediate single `read()` would see the old cursor.
+        final class LaggySpeedGrok: TerminalIO {
+            let inner = FakeGrok20()
+            private var pendingDown = 0
+            init() { inner.fast = true }
+            func type(_ text: String) throws { try inner.type(text) }
+            func press(_ key: Key) throws {
+                if key == .down, inner.speedFor != nil {
+                    pendingDown = 2
+                    return
+                }
+                try inner.press(key)
+            }
+            func screen() -> [String]? {
+                if pendingDown > 0 {
+                    pendingDown -= 1
+                    if pendingDown == 0 { inner.speedCursor = 1 }
+                }
+                return inner.screen()
+            }
+        }
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-speed-\(UUID().uuidString).toml")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let io = LaggySpeedGrok()
+        let models = GrokModels(models: [.init(id: "grok-4.6", name: "Grok 4.6", efforts: ["low", "medium", "high", "xhigh"])])
+        let driver = GrokDriver(io: io, sleep: { _ in }, models: models, defaults: GrokDefaults(url: url), keepDefaults: false)
+        let outcome = try driver.apply(AgentPreset(model: "grok-4.6", effort: "low"))
+        XCTAssertEqual(outcome.confirmations, ["Using Grok 4.6 (low)"])
+        XCTAssertTrue(io.inner.fast, "Fast mode must be preserved after polling")
+    }
+
+    // MARK: Antigravity wrapped picker, multi-word slider & summary
+
+    func testAntigravityPickerRecognizesWrappedStatusBlock() {
+        let screen = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "  Gemini 4 Carbon",
+            "  Effort  ◂      ●━━━━━━━━━━●━━━━━━━━━━◉──────────○      ▸",
+            "                low      medium      high       Extra High",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "",
+            "╭─ ● READY [auto] ╱ Gemini 4 Neon (High)",
+            "│  ╱ very-long-workspace-folder-name (main)",
+            "╰─ ctx ·········· 2.2% · 5h 5%",
+            "   7d 29% ↻12/08",
+        ]
+        let picker = AgyScreen.picker(screen)
+        XCTAssertNotNil(picker, "Wrapped status block below Keyboard: hint must still be recognized")
+        XCTAssertEqual(picker?.slider?.labels, ["low", "medium", "high", "Extra High"], "Multi-word slider labels stay together")
+        XCTAssertEqual(picker?.slider?.selected, 2)
+    }
+
+    func testSwitchResultSummaryPreservesAntigravityModelParensAndEffortlessModels() {
+        let target = Target(host: .orca(handle: "term_a"), agent: .antigravity, label: "a")
+        let orchestrator = SwitchResult(target: target, slotName: "", preset: AgentPreset(model: "Orchestrator (Neon)", effort: "high"),
+                                        warning: nil, confirmations: ["Model set to Orchestrator (Neon)"], pendingRestore: nil)
+        XCTAssertEqual(orchestrator.summary, "Orchestrator (Neon)")
+
+        let plain = SwitchResult(target: target, slotName: "", preset: AgentPreset(model: "Composer 1", effort: "high"),
+                                 warning: nil, confirmations: ["Model set to Composer 1"], pendingRestore: nil)
+        XCTAssertEqual(plain.summary, "Composer 1")
+
+        let withEffort = SwitchResult(target: target, slotName: "", preset: AgentPreset(model: "Gemini 4 Neon", effort: "xhigh"),
+                                      warning: nil, confirmations: ["Model set to Gemini 4 Neon (XHigh)"], pendingRestore: nil)
+        XCTAssertEqual(withEffort.summary, "Gemini 4 Neon · XHigh")
+    }
+
+    // MARK: Claude Code non-wrapping stepEffort
+
+    func testClaudeNonWrappingPickerReportsAlreadyAtEndForShortEffortModel() {
+        let claude = FakeClaude()
+        claude.efforts = ["low", "medium", "high"]
+        claude.effort = "high"
+        claude.effortWraps = false
+        let target = Target(host: .orca(handle: "term_c"), agent: .claude, label: "c")
+        let switcher = Switcher(config: SlashCommandConfig(keepDefaults: true, acceptSwitchPrompt: false, slots: []),
+                                claudeDefaults: ClaudeDefaults(url: URL(fileURLWithPath: "/nonexistent/settings.json")),
+                                codexModels: { CodexModels(models: []) }, makeIO: { _ in claude }, sleep: { _ in })
+        XCTAssertThrowsError(try switcher.stepEffort(up: true, on: target)) { error in
+            let err = error as? SlashCommandError
+            XCTAssertEqual(err?.nothingToDo, true, "Non-wrapping picker at model edge must report nothingToDo, not failure")
+            XCTAssertTrue(err?.message.contains("Already at the highest level") == true, "\(error)")
+        }
+        XCTAssertEqual(claude.stage, .prompt)
+        XCTAssertNil(claude.confirmedBy)
+    }
+
+    // MARK: OrcaChat xhigh & ambiguous model
+
+    func testOrcaChatEffortMatchesExtraHighAliasAndReportsAmbiguousModel() {
+        let model = OrcaChatOptions.Model(id: "gpt-6.2-astra", label: "GPT-6.2 Astra",
+                                          efforts: [.init(value: "extra-high", label: "Extra High"), .init(value: "high", label: "High")])
+        XCTAssertEqual(OrcaChatOptions.effort("xhigh", in: model), "extra-high")
+        XCTAssertEqual(OrcaChatOptions.effort("Extra High", in: model), "extra-high")
+
+        let duplicate: [String: Any] = [
+            "models": [
+                ["id": "m1", "label": "Same Name", "efforts": [["value": "high", "label": "High"]]],
+                ["id": "m2", "label": "Same Name", "efforts": [["value": "high", "label": "High"]]],
+            ],
+            "current": ["model": "m1", "effort": "high", "acceptedInputSources": ["model": "saved", "effort": "saved"]],
+        ]
+        let driver = OrcaChatDriver(sessionID: "s1", call: { method, _ in
+            method == "agentSession.options" ? .success(duplicate) : .failure(.unavailable("unexpected"))
+        })
+        XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Same Name", effort: "high"))) { error in
+            XCTAssertTrue("\(error)".contains("more than one model matching"), "\(error)")
+        }
+    }
+
+    // MARK: Codex case-insensitive matching
+
+    func testCodexSelectionIsCaseInsensitive() throws {
+        let models = CodexModels(models: [.init(slug: "gpt-6.2-astra", displayName: "GPT-6.2 Astra", efforts: ["low", "high", "xhigh"])])
+        let selection = try models.selection(of: AgentPreset(model: "GPT-6.2-Astra", effort: "XHIGH"))
+        XCTAssertEqual(selection.modelIndex, 1)
+        XCTAssertEqual(selection.effortLabel, "Extra high")
+    }
+
+    // MARK: ModelLists header skip & no empty file
+
+    func testModelListsSkipsListingHeadersAndDoesNotCreateEmptyFile() throws {
+        let agyError = ModelLists.ask([.antigravity], locate: { _ in "/x/agy" }, run: { _, _ in
+            ProcResult(status: 1, out: "Fetching available models...\nNot signed in\n", err: "", timedOut: false)
+        })
+        XCTAssertEqual(agyError[.antigravity], .failed("Not signed in"))
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("empty-lists-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let saved = try ModelLists.save([.cursor: .notInstalled, .antigravity: .failed("offline")], to: url)
+        XCTAssertTrue(saved.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Do not create an empty model-lists.json when nothing succeeded")
+    }
+}

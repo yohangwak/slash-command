@@ -119,9 +119,9 @@ public enum AgyScreen {
     /// The model rows are below the divider (`────`) and above the `Effort` line; the slider line and the name line under it are read by column position.
     public static func picker(_ screen: [String]) -> (rows: [Row], slider: Slider?)? {
         let lines = trimmed(screen)
-        // The hint line (`Keyboard: …`) is near the bottom (below it one or two lines of input-line state remain — measured).
+        // The hint line (`Keyboard: …`) is near the bottom (below it the status block may wrap across several lines in narrow windows).
         guard let footerIndex = lines.lastIndex(where: { $0.hasPrefix("Keyboard:") && $0.contains("enter Select") }),
-              footerIndex >= lines.count - 4,
+              footerIndex >= lines.count - 7,
               let header = lines[..<footerIndex].lastIndex(of: "Switch Model"),
               let rule = lines[(header + 1)..<footerIndex].firstIndex(where: { isRule($0) }) else { return nil }
         let effort = lines[(rule + 1)..<footerIndex].firstIndex { $0.hasPrefix("Effort") && $0.contains("◂") }
@@ -152,13 +152,22 @@ public enum AgyScreen {
         let dots = Array(screen[at]).enumerated().filter { "●◉○".contains($0.element) }
         guard !dots.isEmpty else { return nil }
         let chars = Array(screen[at + 1])
+        // Labels sit under widely spaced dots; split on two or more spaces so a multi-word label like "Extra High" stays together.
         var names: [(text: String, center: Double)] = []
         var start: Int?
-        for (offset, character) in (chars + [" "]).enumerated() {
-            if character != " ", start == nil { start = offset }
-            if character == " ", let from = start {
-                names.append((String(chars[from..<offset]), Double(from + offset - 1) / 2))
-                start = nil
+        var spaces = 0
+        for (offset, character) in (chars + [" ", " "]).enumerated() {
+            if character != " " {
+                if start == nil { start = offset }
+                spaces = 0
+            } else if let from = start {
+                spaces += 1
+                if spaces >= 2 {
+                    let end = offset - spaces + 1
+                    names.append((String(chars[from..<end]), Double(from + end - 1) / 2))
+                    start = nil
+                    spaces = 0
+                }
             }
         }
         guard !names.isEmpty else { return nil }
@@ -264,19 +273,18 @@ public struct AntigravityDriver {
         for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
     }
 
-    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset) } }
+    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
 
     /// Raises or lowers only the effort by one step, leaving the model as is.
-    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up) } }
+    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up, before: $0) } }
 
     /// Whichever step it was thrown from — including when the screen could not be read after confirming — it restores the new-session default to its pre-switch value and then reports the failure.
-    /// (Each step's failure handling also restores, but a screen read failure is thrown directly without going through that handling.)
-    private func guarded(_ body: () throws -> Outcome) throws -> Outcome {
+    private func guarded(_ body: (DefaultsSnapshot?) throws -> Outcome) throws -> Outcome {
         let before = keepDefaults ? defaults.snapshot() : nil
         // If the pre-switch value could not be read, it cannot be restored — stop before sending anything. (A file that "did not exist" is fine: it is removed again at the end.)
         try DefaultsFile.refuseIfUnreadable(before, name: "antigravity")
         do {
-            return try body()
+            return try body(before)
         } catch {
             if let before {
                 sleep(250)
@@ -287,12 +295,10 @@ public struct AntigravityDriver {
         }
     }
 
-    private func applyUnguarded(_ preset: AgentPreset) throws -> Outcome {
+    private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
             return SlashCommandError(message)
         }
         try openPicker(failure: fail)
@@ -306,7 +312,11 @@ public struct AntigravityDriver {
             throw fail(loc("Could not read the Antigravity picker."))
         }
         if let slider = movedPicker.slider {
-            guard let wanted = slider.labels.firstIndex(where: { AgyScreen.key($0) == AgyScreen.key(preset.effort) || (preset.effort == "xhigh" && AgyScreen.key($0) == "extrahigh") }) else {
+            func effortKey(_ text: String) -> String {
+                let k = AgyScreen.key(text)
+                return k == "extrahigh" ? "xhigh" : k
+            }
+            guard let wanted = slider.labels.firstIndex(where: { effortKey($0) == effortKey(preset.effort) }) else {
                 let labels = slider.labels.joined(separator: ", ")
                 throw fail(loc("Antigravity '%@' has no effort '%@' (%@).", target.name, preset.effort, labels)).quoting([target.name, labels])
             }
@@ -318,12 +328,10 @@ public struct AntigravityDriver {
     }
 
     /// Raises or lowers only the effort by one step, leaving the model as is. The picker's initial cursor and slider are the current model and effort.
-    private func stepEffortUnguarded(up: Bool) throws -> Outcome {
+    private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
             return SlashCommandError(message)
         }
         try openPicker(failure: fail)

@@ -148,7 +148,7 @@ Windows:
 | Orca | 設定不要 |
 | WezTerm | 設定不要。WSL・tmux・SSH を実行しているペインには対応していません。Grok、Cursor Agent、Antigravity、OpenCode は `keepDefaults` をオフにした場合のみ切り替えます |
 
-Windows では、管理者として実行したウィンドウ、WSL、tmux、Warp、VS Code のターミナルには対応していません。
+Windows では、管理者として実行したウィンドウ、WSL、tmux、Warp、VS Code のターミナルには対応していません。Windows で OpenCode を切り替えるには `keepDefaults` をオフにしてください。
 
 Slash Command は画面を読み取って各エージェント自身のモデルピッカーを操作するため、ピッカーが表示するテキストに依存しています。エージェントがそのテキストを変更すると、切り替えは停止し、それ以上は何も送信しません。お使いのバージョンが未確認のときは、`slashcommand doctor` が知らせます。これまでに確認したバージョンは [エージェント](docs/agents.md#versions) の文書にあります。
 

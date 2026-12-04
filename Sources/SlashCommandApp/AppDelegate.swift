@@ -377,7 +377,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if case .success(let result) = outcome, let before = result.pendingRestore, let switcher,
                let late = switcher.verifyRestore(before) {
                 Log.write("⚠️ \(late)")
-                DispatchQueue.main.async { self.hud.show(result.summary, detail: "⚠️ \(late)", seconds: 4) }
+                var lines = ["⚠️ \(late)", "\(result.target.agent.displayName) · \(result.target.host.appName) · \(result.target.label)"]
+                if !result.slotName.isEmpty { lines.append(result.slotName) }
+                DispatchQueue.main.async { self.hud.show(result.summary, detail: lines.joined(separator: "\n"), seconds: 4) }
             }
             Log.write("timing \(action.label): \(trace.report)")
             DispatchQueue.main.async { self.awaitingConfirmation = false; self.busy = false }
@@ -501,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 presetItems.append((item, slot, index + 1))
             }
             if config.slots.isEmpty {
-                menu.addItem(NSMenuItem(title: loc("No presets yet — add one in Settings"), action: nil, keyEquivalent: ""))
+                menu.addItem(item(loc("No presets yet — add one in Settings"), #selector(openSettings)))
             }
             if config.effortKeys {
                 menu.addItem(.separator())
@@ -533,7 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 default: return String(id)
                 }
             }.joined(separator: ", ")
-            problems.append(warning(loc("Another app is using these shortcut keys: %@", keys), nil))
+            problems.append(warning(loc("Another app is using these shortcut keys: %@", keys), #selector(openSettings)))
         }
         if !Permissions.accessibility {
             problems.append(warning(loc("Turn On %@…", SettingsNames.accessibility), #selector(openAccessibilitySettings)))
@@ -569,6 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             headerItem?.title = "\(target.agent.displayName) · \(target.host.appName)"
         case .none(let appName):
             headerItem?.title = loc("%@ — no agent found in the front session", appName)
+            usable = false
         }
         for entry in presetItems {
             if let title = entry.slot.menuTitle(for: agent) {

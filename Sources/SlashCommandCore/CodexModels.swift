@@ -83,7 +83,8 @@ public struct CodexModels: Sendable {
 
     /// The model number and effort row name to pick in the picker.
     public func selection(of preset: AgentPreset) throws -> Selection {
-        guard let offset = listed.firstIndex(where: { $0.slug == preset.model }) else {
+        let wantedModel = preset.model.trimmingCharacters(in: .whitespaces).lowercased()
+        guard let offset = listed.firstIndex(where: { $0.slug.lowercased() == wantedModel }) else {
             let known = listed.map(\.slug).joined(separator: ", ")
             throw SlashCommandError(loc("Codex model '%@' is not in the picker list. Available: %@", preset.model, known))
         }
@@ -92,10 +93,11 @@ public struct CodexModels: Sendable {
             throw SlashCommandError(loc("Codex model '%@' is number %@ in the picker, so it cannot be chosen with a number key.", preset.model, modelIndex))
         }
         let efforts = listed[offset].efforts
-        guard efforts.contains(preset.effort) else {
+        let wantedEffort = preset.effort.trimmingCharacters(in: .whitespaces).lowercased()
+        guard let matchedEffort = efforts.first(where: { $0.lowercased() == wantedEffort }) else {
             throw SlashCommandError(loc("Codex model '%@' does not support effort '%@'. Available: %@", preset.model, preset.effort, efforts.joined(separator: ", ")))
         }
-        let label = CodexModels.effortLabels[preset.effort] ?? preset.effort.prefix(1).uppercased() + preset.effort.dropFirst()
+        let label = CodexModels.effortLabels[matchedEffort.lowercased()] ?? matchedEffort.prefix(1).uppercased() + matchedEffort.dropFirst()
         return Selection(modelIndex: modelIndex, displayName: listed[offset].displayName, effortLabel: label)
     }
 }

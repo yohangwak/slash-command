@@ -148,13 +148,13 @@ Windows:
 | Orca | 无需设置 |
 | WezTerm | 无需设置。不支持运行 WSL、tmux 或 SSH 的窗格。Grok、Cursor Agent、Antigravity 和 OpenCode 只有在关闭 `keepDefaults` 时才会在这里切换 |
 
-在 Windows 上,不支持以管理员身份运行的窗口、WSL、tmux、Warp 和 VS Code 终端。
+在 Windows 上,不支持以管理员身份运行的窗口、WSL、tmux、Warp 和 VS Code 终端。在 Windows 上,OpenCode 只有在关闭 `keepDefaults` 时才会切换。
 
 Slash Command 通过读取屏幕来操作每个智能体自带的模型选择器,因此依赖这些选择器显示的文字。当某个智能体修改了这些文字时,切换会停止,并且不再发送任何内容。如果你运行的版本尚未验证,`slashcommand doctor` 会告诉你。目前已验证的版本列在 [智能体](docs/agents.md#versions) 文档中。
 
 ## 隐私
 
-Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的代理)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `cursor-agent models` 和 `agy models`，由这些命令用你已登录的账户询问它们自己的服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
+Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `cursor-agent models` 和 `agy models`，由这些命令用你已登录的账户询问它们自己的服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
 
 ## 文档
 

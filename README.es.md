@@ -148,7 +148,7 @@ En Windows:
 | Orca | Sin configuración |
 | WezTerm | Sin configuración. No son compatibles los paneles que ejecutan WSL, tmux o SSH. Grok, Cursor Agent, Antigravity y OpenCode solo cambian allí con `keepDefaults` desactivado |
 
-En Windows no son compatibles las ventanas ejecutadas como administrador, WSL, tmux, Warp ni la terminal de VS Code.
+En Windows no son compatibles las ventanas ejecutadas como administrador, WSL, tmux, Warp ni la terminal de VS Code. En Windows, OpenCode solo cambia con `keepDefaults` desactivado.
 
 Slash Command maneja el selector de modelos de cada agente leyendo la pantalla, por lo que depende del texto que muestran esos selectores. Cuando un agente cambia ese texto, el cambio se detiene y no se envía nada más. `slashcommand doctor` te avisa cuando la versión que usas no se ha comprobado. Las versiones comprobadas hasta ahora figuran en [Agentes](docs/agents.md#versions).
 

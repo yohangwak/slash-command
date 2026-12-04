@@ -140,6 +140,10 @@ public enum CursorScreen {
         var words = status.split(separator: " ").map(String.init)
         // If the `Fast` switch is on, it is appended at the very end (`Grok 4.7 256K Medium Fast`).
         if words.count > 1, words.last == "Fast" { words.removeLast() }
+        if words.count > 1, words.last == "Thinking" {
+            words.removeLast()
+            if words.count > 1, words.last == "No" { words.removeLast() }
+        }
         var effort: String?
         for label in ["Extra High", "High", "Medium", "Low", "Max"] {
             let parts = label.split(separator: " ").map(String.init)
@@ -262,19 +266,18 @@ public struct CursorDriver {
 
     // MARK: switching
 
-    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset) } }
+    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
 
     /// Leaves the model alone and moves only effort up or down by one step.
-    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up) } }
+    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up, before: $0) } }
 
     /// Whichever step it was thrown from, even when the screen could not be read after confirming, restores the new-session default to its pre-switch value and then reports the failure.
-    /// (Each step's own failure handling also restores it, but a failure to read the screen is thrown directly without going through that.)
-    private func guarded(_ body: () throws -> Outcome) throws -> Outcome {
+    private func guarded(_ body: (DefaultsSnapshot?) throws -> Outcome) throws -> Outcome {
         let before = keepDefaults ? defaults.snapshot() : nil
         // If the pre-switch value could not be read it cannot be restored, so stop before sending anything. (A file that «did not exist» is fine: it is removed again afterwards.)
         try DefaultsFile.refuseIfUnreadable(before, name: "cursor")
         do {
-            return try body()
+            return try body(before)
         } catch {
             if let before {
                 sleep(250)
@@ -285,12 +288,10 @@ public struct CursorDriver {
         }
     }
 
-    private func applyUnguarded(_ preset: AgentPreset) throws -> Outcome {
+    private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(toIdleClearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
             return SlashCommandError(message)
         }
 
@@ -321,14 +322,12 @@ public struct CursorDriver {
     }
 
     /// Leaves the model alone and moves only effort up or down by one step. Opening the list puts the cursor on the current model.
-    private func stepEffortUnguarded(up: Bool) throws -> Outcome {
+    private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
         // Read the current model from the model line «before» opening the list; it is the reference to check the list's cursor against.
         let shown = CursorScreen.status(io.freshSnapshot()?.lines ?? []).map { CursorScreen.parse(status: $0).name } ?? ""
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(toIdleClearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before) }
             return SlashCommandError(message)
         }
         _ = try openList(filters: [], wanted: nil, failure: fail)
@@ -479,10 +478,11 @@ public struct CursorDriver {
         try io.press(.enter)
         func landed(_ lines: [String]) -> Bool {
             guard CursorScreen.idle(lines), let status = CursorScreen.status(lines) else { return false }
-            guard status.lowercased().hasPrefix(name.lowercased()) else { return false }
+            let parsed = CursorScreen.parse(status: status)
+            guard CursorScreen.key(parsed.name) == CursorScreen.key(name) else { return false }
             guard let effortLabel else { return true }
             // The effort on the model line is also compared by the «whole label» (`Extra High` is not `High`).
-            if let shown = CursorScreen.parse(status: status).effort { return CursorScreen.key(shown) == CursorScreen.key(effortLabel) }
+            if let shown = parsed.effort { return CursorScreen.key(shown) == CursorScreen.key(effortLabel) }
             return CursorScreen.key(status).hasSuffix(CursorScreen.key(effortLabel))
         }
         guard let lines = try poll(timeoutMs: 4000, landed), let status = CursorScreen.status(lines) else {

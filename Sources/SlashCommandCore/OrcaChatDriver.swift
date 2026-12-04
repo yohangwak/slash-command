@@ -31,10 +31,14 @@ struct OrcaChatDriver {
         let changeModel = !preset.model.trimmingCharacters(in: .whitespaces).isEmpty
         let model: OrcaChatOptions.Model
         if changeModel {
-            guard case .found(let offered) = initial.model(for: preset.model) else {
+            switch initial.model(for: preset.model) {
+            case .found(let offered):
+                model = offered
+            case .missing:
                 throw SlashCommandError(loc("Not switched: this Orca chat does not offer the model %@.", preset.model))
+            case .ambiguous:
+                throw SlashCommandError(loc("Not switched: this Orca chat has more than one model matching %@.", preset.model))
             }
-            model = offered
         } else {
             model = try currentModel(in: initial)
         }

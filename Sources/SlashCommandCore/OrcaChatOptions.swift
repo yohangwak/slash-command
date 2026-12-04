@@ -91,7 +91,14 @@ public enum OrcaChatOptions {
         let values = model.efforts.filter { OrcaView.normalized($0.value) == name }
         if !values.isEmpty { return values.count == 1 ? values.first?.value : nil }
         let labels = model.efforts.filter { OrcaView.normalized($0.label) == name }
-        return labels.count == 1 ? labels.first?.value : nil
+        if !labels.isEmpty { return labels.count == 1 ? labels.first?.value : nil }
+        func aliasKey(_ text: String) -> String {
+            let compact = OrcaView.normalized(text).replacingOccurrences(of: " ", with: "")
+            return compact == "extrahigh" ? "xhigh" : compact
+        }
+        let alias = aliasKey(wanted)
+        let aliased = model.efforts.filter { aliasKey($0.value) == alias || aliasKey($0.label) == alias }
+        return aliased.count == 1 ? aliased.first?.value : nil
     }
 
     /// Steps through the reported efforts from lower to higher, without wrapping.

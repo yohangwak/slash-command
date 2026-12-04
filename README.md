@@ -148,7 +148,7 @@ On Windows:
 | Orca | No setup |
 | WezTerm | No setup. Panes that run WSL, tmux or SSH are not supported. Grok, Cursor Agent, Antigravity and OpenCode switch there only with `keepDefaults` off |
 
-Windows running as administrator, WSL, tmux, Warp and the VS Code terminal are not supported on Windows.
+Windows running as administrator, WSL, tmux, Warp and the VS Code terminal are not supported on Windows. OpenCode switches on Windows only with `keepDefaults` off.
 
 Slash Command drives each agent's own model picker by reading the screen, so it depends on the text those pickers show. When an agent changes that text, switching stops and sends nothing further. `slashcommand doctor` tells you when the version you run has not been checked. The versions checked so far are listed in [Agents](docs/agents.md#versions).
 
