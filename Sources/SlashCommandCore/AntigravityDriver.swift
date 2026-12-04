@@ -123,8 +123,18 @@ public enum AgyScreen {
         guard let footerIndex = lines.lastIndex(where: { $0.hasPrefix("Keyboard:") && $0.contains("enter Select") }) else { return nil }
         let trailing = lines[(footerIndex + 1)...].filter { !$0.isEmpty }
         if !trailing.isEmpty {
-            let validStatusBlock = trailing.count <= 6 && (isStatusLine(trailing[0]) || (trailing[0].hasPrefix("╭─") && trailing[0].contains(" ╱ ")))
-            let validLegacyFooter = trailing.count == 1 && trailing[0].contains(" · ")
+            let statusHead: Bool = {
+                if isStatusLine(trailing[0]) { return true }
+                guard trailing[0].hasPrefix("╭─"), trailing.contains(where: { $0.hasPrefix("╰─") }) else { return false }
+                return isStatusLine(String(trailing[0].dropFirst(2)).trimmingCharacters(in: .whitespaces))
+            }()
+            let validStatusBlock = trailing.count <= 6 && statusHead
+            let legacyEfforts: Set<String> = ["minimal", "low", "medium", "high", "xhigh", "extrahigh", "max", "none"]
+            let validLegacyFooter: Bool = {
+                guard trailing.count == 1, let sep = trailing[0].range(of: " · ", options: .backwards) else { return false }
+                let effortPart = key(String(trailing[0][sep.upperBound...]))
+                return !trailing[0][..<sep.lowerBound].trimmingCharacters(in: .whitespaces).isEmpty && legacyEfforts.contains(effortPart)
+            }()
             guard (validStatusBlock || validLegacyFooter),
                   !trailing.contains(where: { isRule($0) || $0.hasPrefix(">") }) else { return nil }
         }

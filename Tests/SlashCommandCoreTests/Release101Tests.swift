@@ -259,6 +259,25 @@ final class Release101Tests: XCTestCase {
             "╰─ done",
         ]
         XCTAssertNil(AgyScreen.picker(fakeBox), "A generic box without the ` ╱ ` status separator is not a 1.5 status block")
+
+        let dottedSummary = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "Summary · 2 files changed",
+        ]
+        XCTAssertNil(AgyScreen.picker(dottedSummary), "Conversation text with ` · ` that does not end in an effort is not a 1.4 footer")
+
+        let slashedBox = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "╭─ Sample output ╱ stderr",
+            "╰─ done",
+        ]
+        XCTAssertNil(AgyScreen.picker(slashedBox), "A box header without an uppercase status glyph is not a 1.5 status block")
     }
 
     func testAntigravityLaunchResolvesPlainOrchestratorToDefaultId() throws {
