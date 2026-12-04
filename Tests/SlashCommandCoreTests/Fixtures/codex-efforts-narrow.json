@@ -2,7 +2,7 @@
   "draft": null,
   "tail": [
     "  >_ OpenAI Codex (v0.160.1)",
-    "     ~/orca/workspaces/modelswitch/initial",
+    "     ~/orca/workspaces/example-app/initial",
     "  permissions: YOLO mode",
     "  Anything interesting on the docket?",
     "  Select Reasoning Level for GPT-6.1-Sol",

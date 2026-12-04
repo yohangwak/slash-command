@@ -6,8 +6,8 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
     override func setUp() { super.setUp(); L10n.use(language: "en", directory: nil) }
 
     /// Sidebar row ids as Orca 1.4.273 writes them (2026-11-25): `encodeURIComponent("<section>:<host>|<worktree id>")`.
-    private func rowID(host: String, worktree: String = "b6c8991d-5796-43de-b9c6-f055abb535be::C:/Users/someone/orca/workspaces/office/fbm") -> String {
-        let key = "project:github:someone/office-manager:\(host)|\(worktree)"
+    private func rowID(host: String, worktree: String = "b6c8991d-5796-43de-b9c6-f055abb535be::C:/Users/someone/orca/workspaces/demo/app") -> String {
+        let key = "project:github:someone/demo-app:\(host)|\(worktree)"
         return "worktree-list-option-" + key.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_.!~*'()")))!
     }
 
@@ -19,13 +19,13 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
         XCTAssertEqual(OrcaView.currentWorkspaceHost(domID: rowID(host: "ssh:" + "box:22|x".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)),
                        "ssh:box%3A22%7Cx")
         // The measured row from `testReadsTheCurrentWorkspaceFromTheSidebarRowID`, unchanged.
-        let measured = "worktree-list-option-project%3Agithub%3Ayohangwak%2Fslash-command%3Alocal%7Cc9b0a209-f6ff-4d61-907b-8f16e5fb51a4%3A%3A%2FUsers%2Fyohan%2FRepos%2Fyohangwak%2Fmodelswitch"
+        let measured = "worktree-list-option-project%3Agithub%3Aexample%2Fslash-command%3Alocal%7Cc9b0a209-f6ff-4d61-907b-8f16e5fb51a4%3A%3A%2FUsers%2Fexample%2FRepos%2Fexample%2Fdemo"
         XCTAssertEqual(OrcaView.currentWorkspaceHost(domID: measured), "local")
     }
 
     func testAnUnknownRowShapeNamesNoHost() {
         XCTAssertNil(OrcaView.currentWorkspaceHost(domID: nil))
-        XCTAssertNil(OrcaView.currentWorkspaceHost(domID: "worktree-list-option-project%3Agithub%3Ayohangwak%2Fslash-command"), "A project header")
+        XCTAssertNil(OrcaView.currentWorkspaceHost(domID: "worktree-list-option-project%3Agithub%3Aexample%2Fslash-command"), "A project header")
         XCTAssertNil(OrcaView.currentWorkspaceHost(domID: rowID(host: "wsl:Ubuntu")), "A host kind this reader does not know")
         XCTAssertNil(OrcaView.currentWorkspaceHost(domID: rowID(host: "runtime:")), "No environment id")
         XCTAssertNil(OrcaView.currentWorkspaceHost(domID: "something-else-runtime%3Aabc%7Cw"))

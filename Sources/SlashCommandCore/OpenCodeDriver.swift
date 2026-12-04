@@ -191,7 +191,7 @@ public enum OpenCodeScreen {
     /// (model, variant) from the model line of the input box (`Build · GLM-5.3-Flash OpenCode Go · high`).
     public static func status(_ screen: [String]) -> (model: String, variant: String?)? {
         guard let line = box(screen)?.model else { return nil }
-        // A branch name is attached at the right end of the line (`… · high          yohangwak/agents`); anything after a gap of two or more columns is dropped.
+        // A branch name is attached at the right end of the line (`… · high          example/feature`); anything after a gap of two or more columns is dropped.
         let parts = line.components(separatedBy: " · ").map { ($0.components(separatedBy: "  ").first ?? $0).trimmingCharacters(in: .whitespaces) }
         guard parts.count >= 2 else { return nil }
         return (parts[1], parts.count >= 3 ? parts[2] : nil)
@@ -386,19 +386,18 @@ public struct OpenCodeDriver {
 
     // MARK: switching
 
-    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset) } }
+    public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
 
     /// Leaves the model alone and moves only effort up or down by one step.
-    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up) } }
+    public func stepEffort(up: Bool) throws -> Outcome { try guarded { try stepEffortUnguarded(up: up, before: $0) } }
 
     /// Whichever step it was thrown from, even when the screen could not be read after confirming, restores the new-session default to its pre-switch value and then reports the failure.
-    /// (Each step's own failure handling also restores it, but a failure to read the screen is thrown directly without going through that.)
-    private func guarded(_ body: () throws -> Outcome) throws -> Outcome {
+    private func guarded(_ body: (DefaultsSnapshot?) throws -> Outcome) throws -> Outcome {
         let before = keepDefaults ? defaults.snapshot() : nil
         // If the pre-switch value could not be read it cannot be restored, so stop before sending anything. (A file that «did not exist» is fine: it is removed again afterwards.)
         try DefaultsFile.refuseIfUnreadable(before, name: "opencode")
         do {
-            return try body()
+            return try body(before)
         } catch {
             if let before {
                 sleep(250)
@@ -409,12 +408,10 @@ public struct OpenCodeDriver {
         }
     }
 
-    private func applyUnguarded(_ preset: AgentPreset) throws -> Outcome {
+    private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         let currentModel = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.model
@@ -439,19 +436,16 @@ public struct OpenCodeDriver {
     }
 
     /// Leaves the model alone and moves only variant up or down by one step. The steps are in the order of the `/variants` dialog (Default · low · high · max…).
-    private func stepEffortUnguarded(up: Bool) throws -> Outcome {
+    private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        let before = keepDefaults ? defaults.snapshot() : nil
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             back(clearing: leftover)
-            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             return SlashCommandError(message)
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
         let shown = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.variant
         guard try openVariants(failure: fail) else {
-            if let before { sleep(250); _ = defaults.restore(to: before, layout24: seen.layout24) }
             var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."))
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }

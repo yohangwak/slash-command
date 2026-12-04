@@ -2079,10 +2079,10 @@ final class OrcaViewTests: KoreanMessagesTestCase {
     }
 
     func testReadsTheCurrentWorkspaceFromTheSidebarRowID() {
-        let id = "worktree-list-option-project%3Agithub%3Ayohangwak%2Fslash-command%3Alocal%7Cc9b0a209-f6ff-4d61-907b-8f16e5fb51a4%3A%3A%2FUsers%2Fyohan%2FRepos%2Fyohangwak%2Fmodelswitch"
-        XCTAssertEqual(OrcaView.currentWorkspace(domID: id, ariaCurrent: "page"), "c9b0a209-f6ff-4d61-907b-8f16e5fb51a4::/Users/yohan/Repos/yohangwak/modelswitch")
+        let id = "worktree-list-option-project%3Agithub%3Aexample%2Fslash-command%3Alocal%7Cc9b0a209-f6ff-4d61-907b-8f16e5fb51a4%3A%3A%2FUsers%2Fexample%2FRepos%2Fexample%2Fdemo"
+        XCTAssertEqual(OrcaView.currentWorkspace(domID: id, ariaCurrent: "page"), "c9b0a209-f6ff-4d61-907b-8f16e5fb51a4::/Users/example/Repos/example/demo")
         XCTAssertNil(OrcaView.currentWorkspace(domID: id, ariaCurrent: nil), "A row that is not the current page")
-        XCTAssertNil(OrcaView.currentWorkspace(domID: "worktree-list-option-project%3Agithub%3Ayohangwak%2Fslash-command", ariaCurrent: "page"), "A project header, not a workspace")
+        XCTAssertNil(OrcaView.currentWorkspace(domID: "worktree-list-option-project%3Agithub%3Aexample%2Fslash-command", ariaCurrent: "page"), "A project header, not a workspace")
     }
 
     func testIdenticalStripsInTwoWorkspacesAreAlwaysAmbiguous() {
@@ -2103,7 +2103,7 @@ final class OrcaViewTests: KoreanMessagesTestCase {
     }
 
     func testLongTitleCutWithoutEllipsisStillMatchesButShortOnesNeedToBeExact() {
-        let layouts = [layout("w", ["이 repo 루트의 HANDOFF-2026-10-06-modelswitch.md 를 먼저 끝까지 읽고 이어서 진행해줘", "initial"])]
+        let layouts = [layout("w", ["이 repo 루트의 HANDOFF-2026-10-06-demo.md 를 먼저 끝까지 읽고 이어서 진행해줘", "initial"])]
         let cut = OrcaView.Strip(tabs: [.init(title: "이 repo 루트의 HANDOFF 2026 10 06", truncated: false, active: true), .init(title: "initial", truncated: false, active: false)])
         XCTAssertEqual(OrcaView.resolve(strip: cut, layouts: layouts), .tab(.init(worktreeID: "w", tabID: "w-t0")))
         let shortCut = OrcaView.Strip(tabs: [.init(title: "이 repo 루트의 HANDOFF 2026 10 06", truncated: false, active: true), .init(title: "init", truncated: false, active: false)])
@@ -2497,7 +2497,7 @@ final class CursorScreenTests: KoreanMessagesTestCase {
 
     /// Lines taken from the 2026-10-11 measurement (2026.10.01-e373342, session opened with `--yolo`).
     func testRunEverythingSessionScreens() {
-        let path = "  ~/orca/workspaces/slash-command/initial-2 · yohangwak/real-device-fixes"
+        let path = "  ~/orca/workspaces/slash-command/initial-2 · example/demo"
         let right = String(repeating: " ", count: 60)
         let idle = ["  Cursor Agent", "  v2026.10.01-e373342", "  → Plan, search, build anything", "  Grok 4.7 256K High Fast" + right + "Run Everything", path]
         XCTAssertTrue(CursorScreen.idle(idle))
@@ -3118,7 +3118,7 @@ final class OpenCodeScreenTests: KoreanMessagesTestCase {
     func testPlaceholderExampleVariesByVersion() {
         // The idle screen of 2.0.25 (measured 2026-10-11): the example inside the quotes differs from 1.18.35.
         let two = ["  ┃", "  ┃  Ask anything… \"Fix a TODO in the codebase\"", "  ┃", "  ┃  Build · Exo Free OpenCode Zen",
-                   "  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀", "  …/initial-2:yohangwak/real-device-fixes   shift+tab agents  ctrl+p commands"]
+                   "  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀", "  …/initial-2:example/demo   shift+tab agents  ctrl+p commands"]
         XCTAssertTrue(OpenCodeScreen.idle(two))
         XCTAssertEqual(OpenCodeScreen.draft(two), "")
         XCTAssertEqual(OpenCodeScreen.status(two)?.model, "Exo Free OpenCode Zen")

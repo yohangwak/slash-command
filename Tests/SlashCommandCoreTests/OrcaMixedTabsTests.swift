@@ -3,15 +3,15 @@ import XCTest
 
 /// Workspaces with browser or file tabs open: Orca's `session.tabs.list` says which strip positions are terminals (Orca 1.4.258, 2026-11-14).
 final class OrcaMixedTabsTests: XCTestCase {
-    private let worktree = "465122ea-b2af::/Users/yohan/orca/workspaces/Hyva_K-MYTHIC/preorder"
-    private let terminalTitle = "<pasted_content id=\"a17e\"> K-Mythic · PREORDER ALERTS A new set. A heads-up when preorders op..."
+    private let worktree = "465122ea-b2af::/Users/example/orca/workspaces/demo-shop/feature"
+    private let terminalTitle = "<pasted_content id=\"a17e\"> Demo · Status alerts A new set. A heads-up when updates op..."
 
     /// The shape measured for that workspace: a terminal tab and a browser tab in one tab group.
     private func session(order: [String] = ["term-1", "browser-1"], extraTabs: [[String: Any]] = [],
                          groups: Int = 1, layout: String = "leaf") -> [String: Any] {
         var tabs: [[String: Any]] = [
-            ["type": "terminal", "id": "term-1::leaf-a", "parentTabId": "term-1", "leafId": "leaf-a", "title": "✅ preorder"],
-            ["type": "browser", "id": "browser-1", "title": "Login - Brevo", "url": "https://login.brevo.com/"],
+            ["type": "terminal", "id": "term-1::leaf-a", "parentTabId": "term-1", "leafId": "leaf-a", "title": "✅ feature"],
+            ["type": "browser", "id": "browser-1", "title": "Example Docs", "url": "https://example.com/docs"],
         ]
         tabs += extraTabs
         let group: [String: Any] = ["id": "g1", "activeTabId": order.first ?? "", "tabOrder": order]
@@ -100,7 +100,7 @@ final class OrcaMixedTabsTests: XCTestCase {
         var browserInFront = session()
         browserInFront["tabGroups"] = [["id": "g1", "activeTabId": "browser-1", "tabOrder": ["term-1", "browser-1"]]]
         let kinds = listed(browserInFront)
-        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: false), .other("Login - Brevo", active: true)]), layouts: layouts([("term-1", terminalTitle)]), session: kinds),
+        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: false), .other("Example Docs", active: true)]), layouts: layouts([("term-1", terminalTitle)]), session: kinds),
                        .notATerminal)
     }
 
@@ -111,7 +111,7 @@ final class OrcaMixedTabsTests: XCTestCase {
         XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true)]), layouts: layout, session: kinds), .noMatch)
         XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true), .other("", active: false), .other("x", active: false)]), layouts: layout, session: kinds), .noMatch)
         // The terminal's place shows another title (the list is out of date, or the order differs).
-        XCTAssertEqual(OrcaView.resolve(strip: strip([.other("Login - Brevo", active: true), .terminal(terminalTitle, active: false)]), layouts: layout, session: kinds), .noMatch)
+        XCTAssertEqual(OrcaView.resolve(strip: strip([.other("Example Docs", active: true), .terminal(terminalTitle, active: false)]), layouts: layout, session: kinds), .noMatch)
         // An unreadable tab at a terminal's place never matches.
         XCTAssertEqual(OrcaView.resolve(strip: strip([.other("", active: true), .other("", active: false)]), layouts: layout, session: kinds), .noMatch)
         // The terminal list has a terminal the session list does not (or the other way round).
@@ -147,10 +147,10 @@ final class OrcaMixedTabsTests: XCTestCase {
         let moved = strip([.other(terminalTitle, active: true), .terminal(terminalTitle, active: false)])
         XCTAssertEqual(OrcaView.resolve(strip: moved, layouts: layout, session: kinds), .noMatch)
         // …and a terminal-shaped tab where the list has a browser tab is refused too.
-        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true), .terminal("Login - Brevo", active: false)]),
+        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true), .terminal("Example Docs", active: false)]),
                                         layouts: layout, session: kinds), .noMatch)
         // Positive control: each tab's shape at its place resolves.
-        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true), .other("Login - Brevo", active: false)]),
+        XCTAssertEqual(OrcaView.resolve(strip: strip([.terminal(terminalTitle, active: true), .other("Example Docs", active: false)]),
                                         layouts: layout, session: kinds), .tab(.init(worktreeID: worktree, tabID: "term-1")))
     }
 
