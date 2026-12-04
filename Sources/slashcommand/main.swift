@@ -383,7 +383,7 @@ do {
             print("\(index + 1)  \(slot.listing)")
         }
         #if os(Windows)
-        if let warning = WindowsAppModel.modifiers(config.modifiers).warning { print("⚠️ \(warning)") }
+        if let warning = WindowsAppModel.modifierWarning(for: config) { print("⚠️ \(warning)") }
         #else
         if let warning = config.modifierWarning { print("⚠️ \(warning)") }
         #endif

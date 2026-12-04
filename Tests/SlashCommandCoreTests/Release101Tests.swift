@@ -240,28 +240,69 @@ final class Release101Tests: XCTestCase {
             "╰─ ctx ·········· 0.0%",
         ]
         XCTAssertNil(AgyScreen.picker(screen), "Conversation text resembling a picker above a live input box must not be read as open")
+
+        let arbitraryLine = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "Some conversation line below the quoted picker",
+        ]
+        XCTAssertNil(AgyScreen.picker(arbitraryLine), "An arbitrary conversation line below Keyboard: is not a 1.4 model footer")
+
+        let fakeBox = [
+            "Switch Model",
+            "────────────────────",
+            "> Gemini 4 Neon (current)",
+            "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back",
+            "╭─ Sample output",
+            "╰─ done",
+        ]
+        XCTAssertNil(AgyScreen.picker(fakeBox), "A generic box without the ` ╱ ` status separator is not a 1.5 status block")
+    }
+
+    func testAntigravityLaunchResolvesPlainOrchestratorToDefaultId() throws {
+        let listing = """
+        Fetching available models...
+        gemini-pro-orchestrator-neon\tOrchestrator (Neon)
+        gemini-pro-orchestrator\tOrchestrator (Carbon)
+        gemini-pro-orchestrator-argon\tOrchestrator (Argon)
+        """
+        let resolved = try Launch.resolve(agent: .antigravity, preset: AgentPreset(model: "Orchestrator", effort: "high"), listing: listing)
+        XCTAssertEqual(resolved.model, "gemini-pro-orchestrator")
     }
 
     func testGrokEmptyEffortWithoutCacheDoesNotConfirmStaleModel() throws {
-        /// Fake Grok where `/model grok-4.6` clears the input box but leaves the border label stuck on `Grok 4.7 (high)`.
+        /// Fake Grok where `/model grok-4.6` clears the input box after Enter but leaves the border label stuck on `Grok 4.7 (high)`.
         final class StaleGrok: TerminalIO {
             var draft = ""
+            var sentEnter = false
             func type(_ text: String) throws { draft += text }
-            func press(_ key: Key) throws { if key == .enter { draft = "" } }
+            func press(_ key: Key) throws {
+                if key == .enter {
+                    sentEnter = true
+                    draft = ""
+                }
+            }
             func screen() -> [String]? {
                 [
                     "╭──────────────────────────────────────────────────────╮",
                     "│ ❯ \(draft)                                           │",
                     "╰────────────────────────────────── Grok 4.7 (high) ──╯",
+                    "  Ctrl+x:shortcuts",
                 ]
             }
         }
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-stale-\(UUID().uuidString).toml")
         defer { try? FileManager.default.removeItem(at: url) }
-        let driver = GrokDriver(io: StaleGrok(), sleep: { _ in }, models: GrokModels(models: []), defaults: GrokDefaults(url: url), keepDefaults: false)
+        let io = StaleGrok()
+        let driver = GrokDriver(io: io, sleep: { _ in }, models: GrokModels(models: []), defaults: GrokDefaults(url: url), keepDefaults: false)
         XCTAssertThrowsError(try driver.apply(AgentPreset(model: "grok-4.6", effort: "")),
-                             "Stale Grok 4.7 label must not confirm a switch to grok-4.6 when cache is missing and effort is empty")
+                             "Stale Grok 4.7 label must not confirm a switch to grok-4.6 when cache is missing and effort is empty") { error in
+            XCTAssertFalse("\(error)".contains("working"), "Must reach Enter and fail post-command verification, got: \(error)")
+        }
+        XCTAssertTrue(io.sentEnter, "Command must actually be submitted before confirming mismatch")
     }
 
     func testAntigravitySliderExpandsLeadingTabsAndRejectsDuplicates() {

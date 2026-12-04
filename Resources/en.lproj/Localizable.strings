@@ -87,13 +87,13 @@
 /* Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent. — English comes from the sentence in code. */
 /* Terminal screen and keyboard operations are not supported in Orca chats. — English comes from the sentence in code. */
 /* chat — switched through Orca's runtime, no keys — English comes from the sentence in code. */
-/* Not switched: this Orca chat offers more than one model matching %@. — English comes from the sentence in code. */
-/* Not switched: on Windows the app cannot tell where an OpenCode session keeps its defaults, so OpenCode switches only with "keepDefaults": false in presets.json. — English comes from the sentence in code. */
-/* Not in the current %@ model list. Pick a model from the menu or press Refresh Model Lists. — English comes from the sentence in code. */
-/* %@ — always the newest %@ (pick a full name from the menu to stay on one version). — English comes from the sentence in code. */
-/* Model name and effort cannot contain control characters or backslashes. — English comes from the sentence in code. */
-/* Move preset up — English comes from the sentence in code. */
-/* Move preset down — English comes from the sentence in code. */
-/* Remove %@ from this preset — English comes from the sentence in code. */
-/* Choose %@ model — English comes from the sentence in code. */
 /* %@ effort — English comes from the sentence in code. */
+/* %@ model — English comes from the sentence in code. */
+/* %@ — always the newest %@ (pick a full name from the menu to stay on one version) — English comes from the sentence in code. */
+/* '%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists. — English comes from the sentence in code. */
+/* Choose a %@ model — English comes from the sentence in code. */
+/* Move preset down — English comes from the sentence in code. */
+/* Move preset up — English comes from the sentence in code. */
+/* Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set "keepDefaults": false in presets.json to switch OpenCode on Windows. — English comes from the sentence in code. */
+/* Not switched: this Orca chat has more than one model matching %@. — English comes from the sentence in code. */
+/* Preset %@: %@ cannot contain control characters or backslashes. — English comes from the sentence in code. */

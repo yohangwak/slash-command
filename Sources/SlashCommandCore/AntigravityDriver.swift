@@ -123,8 +123,8 @@ public enum AgyScreen {
         guard let footerIndex = lines.lastIndex(where: { $0.hasPrefix("Keyboard:") && $0.contains("enter Select") }) else { return nil }
         let trailing = lines[(footerIndex + 1)...].filter { !$0.isEmpty }
         if !trailing.isEmpty {
-            let validStatusBlock = trailing.count <= 6 && (trailing[0].hasPrefix("╭─") || isStatusLine(trailing[0]))
-            let validLegacyFooter = trailing.count == 1
+            let validStatusBlock = trailing.count <= 6 && (isStatusLine(trailing[0]) || (trailing[0].hasPrefix("╭─") && trailing[0].contains(" ╱ ")))
+            let validLegacyFooter = trailing.count == 1 && trailing[0].contains(" · ")
             guard (validStatusBlock || validLegacyFooter),
                   !trailing.contains(where: { isRule($0) || $0.hasPrefix(">") }) else { return nil }
         }
