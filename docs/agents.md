@@ -7,7 +7,6 @@ A preset holds one entry per agent. The app uses the entry for the agent in the 
 | Claude Code | `/model` picker: move to the model row, set the effort, confirm with `s` (this session only) | Not touched | 0.1 – 0.35 s in Orca |
 | Codex | `/model` picker, confirm with `s` (this session only) | Not touched | 0.15 – 0.3 s in Orca |
 | Grok | One line: `/model <model> <effort>` | Grok saves two keys under `[models]` in `~/.grok/config.toml`. The app puts them back | about 0.35 s |
-| Cursor Agent | `/model` list: type the name one character at a time to filter, then Tab to set the Effort parameter | Cursor saves four model keys in `cli-config.json`. The app puts them back | 0.7 – 1.3 s |
 | Antigravity | `/model` picker cursor and the Effort slider (←/→) | Antigravity saves `model` in its `settings.json`. The app puts it back | about 0.5 s |
 | OpenCode | `/models` dialog filtered by "name + provider", then `/variants` | OpenCode saves `recent` (the model) and `variant` (one variant per model) in `model.json`. The app puts them back; with OpenCode 2.4 only `recent`, see below | 0.4 – 0.7 s (2.x: 1.1 – 2.4 s) |
 
@@ -17,7 +16,7 @@ Times are measured in Orca or tmux. Other terminals add their own cost. See [Ter
 
 Claude Code and Codex have a way to confirm a choice for the current session only, and the app always uses it.
 
-The other four agents save the choice as the default for new sessions. With `keepDefaults` on, which is the default, the app restores **only the model keys that agent just wrote** to the values they had before the switch. Every other key in the file is left alone, including changes another session made to them in the meantime. The running session keeps its new model.
+The other three agents save the choice as the default for new sessions. With `keepDefaults` on, which is the default, the app restores **only the model keys that agent just wrote** to the values they had before the switch. Every other key in the file is left alone, including changes another session made to them in the meantime. The running session keeps its new model.
 
 One case is not protected: if another session changes those same model keys during the second or two a switch takes, the restore puts the earlier values back over that change.
 
@@ -30,14 +29,13 @@ One case is not protected: if another session changes those same model keys duri
 
 Claude Code and Codex need only a visible input box. They can be switched while they work, and the app sets your draft aside and brings it back; see [How it works](how-it-works.md).
 
-Grok, Cursor Agent, Antigravity and OpenCode are switched only when the input box is empty and the agent is idle. If you have text in the box, or the agent is working, nothing is sent.
+Grok, Antigravity and OpenCode are switched only when the input box is empty and the agent is idle. If you have text in the box, or the agent is working, nothing is sent.
 
-Each of those four marks "working" differently, and the app reads that marker:
+Each of those three marks "working" differently, and the app reads that marker:
 
 | Agent | Working marker |
 |---|---|
 | Grok | `Ctrl+c:cancel` in the hint line, or a status line above the input box (`⠹ … [stop]`) |
-| Cursor Agent | A spinner above the input line, or `ctrl+c to stop` |
 | Antigravity | `esc to cancel` in the hint line |
 | OpenCode | `esc interrupt` under the box |
 
@@ -52,7 +50,6 @@ Slash Command reads each agent's screen, so a new agent version can change what 
 | Claude Code | 2.1.283, 2.1.288, 2.1.289, 2.1.291, 2.1.292, 2.1.296, 2.1.334, 2.1.335, 2.1.337 |
 | Codex | 0.156.0, 0.160.0, 0.160.1, 0.162.0, 0.172.0, 0.173.0, 0.174.0 |
 | Grok | 1.0.46, 1.0.50, 2.0.9 |
-| Cursor Agent | 2026.10.01-14929f9, 2026.10.01-e373342, 2026.12.02-8b70b6c |
 | Antigravity | 1.3.1, 1.3.3, 1.4.5, 1.5.20, 1.5.23, 1.5.24 |
 | OpenCode | 1.18.35, 2.0.25, 2.4.3, 2.4.4 |
 
@@ -64,9 +61,7 @@ Slash Command reads each agent's screen, so a new agent version can change what 
 
 **Codex.** The order of models in the picker is computed from `~/.codex/models_cache.json`. The tenth model onward cannot be chosen with a number key. In a pane as narrow as 38 columns the picker's lines wrap; the app joins neighbouring lines.
 
-**Grok.** In windows of 20 lines or fewer the hint line does not change while Grok works, so the status line above the input box is used instead. Grok Build 2.0 asks for the speed (Standard or Fast) after the model; the app keeps the speed the session had. Its model list comes from `~/.grok/agent-host/models_cache.json`. The Grok 2.0 installer can also create a `cursor-agent` command; the app treats a `cursor-agent` that leads into `~/.grok` as Grok. In Orca, Grok's input row reaches the app without its text, so the app puts Orca's copy of the typed text back before deciding the box is empty.
-
-**Cursor Agent.** Only the Effort parameter is changed. Context and Fast are left as they are. Opened with `--yolo`, the model line gains `Run Everything` on the right; the app reads the model line up to that point. The list shows ten rows at a time, so the app filters by name and picks only an exact match when several names overlap.
+**Grok.** In windows of 20 lines or fewer the hint line does not change while Grok works, so the status line above the input box is used instead. Grok Build 2.0 asks for the speed (Standard or Fast) after the model; the app keeps the speed the session had. Its model list comes from `~/.grok/agent-host/models_cache.json`. The Grok 2.0 installer can also create a `cursor-agent` command (Cursor CLI was merged into Grok Build); the app treats a `cursor-agent` that leads into `~/.grok` as Grok. In Orca, Grok's input row reaches the app without its text, so the app puts Orca's copy of the typed text back before deciding the box is empty.
 
 **Antigravity.** After long output the input box is sometimes not redrawn until Ctrl+L. The app then reports that the input box is not visible and stops. Antigravity 1.5 shows its state (`READY`, or a working state) on the box's top border; the app switches only on `READY`. The Homebrew `antigravity-cli` cask runs the agent as `antigravity`, which is recognised too.
 

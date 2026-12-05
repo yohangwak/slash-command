@@ -33,7 +33,7 @@ final class WindowsPlatformTests: XCTestCase {
             (#""C:\Program Files\Agent\CODEX.EXE" -m x"#, .codex),
             (#"C:\Users\O'Brien\.local\bin\claude.exe --model opus"#, .claude),
             (#"C:\tools\grok.cmd"#, .grok),
-            (#"C:\tools\CURSOR-AGENT.EXE"#, .cursor),
+            (#"C:\Users\me\.grok\bin\CURSOR-AGENT.EXE"#, .grok),
             (#"C:\tools\agy.cmd"#, .antigravity),
             (#"C:/tools/OpenCode.exe"#, .opencode),
             (#""C:\Program Files\nodejs\node.exe" "C:\Users\x\node_modules\opencode\bin\opencode""#, .opencode),

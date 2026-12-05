@@ -172,7 +172,7 @@ final class FrontTerminalsTests: XCTestCase {
         let shellOnly: (entries: [ProcessTable.Entry], parents: [Int32: Int32]) = ([entry(20, device: 7, "-zsh"), suspended], [20: 1, 21: 20])
         XCTAssertThrowsError(try Detector.session(host: .wezterm(socket: nil, pane: "0"), appName: "WezTerm", label: "zsh", table: shellOnly, device: 7)) { error in
             XCTAssertEqual((error as? SlashCommandError)?.message,
-                           loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Cursor · Antigravity · OpenCode).", "WezTerm", "zsh"))
+                           loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "WezTerm", "zsh"))
         }
         // If an agent was started in that shell after suspending, what is visible is that agent — the outer terminal is the target.
         let withAgent: (entries: [ProcessTable.Entry], parents: [Int32: Int32]) = (shellOnly.entries + [entry(22, parent: 20, device: 7, "claude")], [20: 1, 21: 20, 22: 20])

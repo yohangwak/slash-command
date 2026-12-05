@@ -86,7 +86,7 @@ final class UnknownKeysTests: XCTestCase {
         let written = try object(JSONEncoder().encode(config))
         XCTAssertEqual(Set(written.keys), ["version", "keepDefaults", "acceptSwitchPrompt", "successNotice", "effortKeys", "modifiers", "slots"])
         let slots = try XCTUnwrap(written["slots"] as? [[String: Any]])
-        XCTAssertEqual(Set(slots[0].keys), ["claude", "codex"])
+        XCTAssertEqual(Set(slots[0].keys), ["claude", "codex", "grok", "antigravity"])
         XCTAssertEqual(Set((slots[0]["claude"] as? [String: Any] ?? [:]).keys), ["model", "effort"])
     }
 

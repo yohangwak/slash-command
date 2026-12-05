@@ -9,19 +9,17 @@ struct AgentCatalog {
     var codexEffortsBySlug: [String: [String]] = [:]
     var grokModels: [String]
     var grokDisplayNames: [String] = []
-    /// The Cursor Agent and Antigravity lists saved by Refresh Model Lists (`ModelLists`); the built-in lists below are used for an agent without one.
+    /// The Antigravity list saved by Refresh Model Lists (`ModelLists`); the built-in list below is used before the first refresh.
     var refreshed: [Agent: [String]] = [:]
 
     /// Claude Code's aliases first (each always means the newest model of that family, so they never go out of date), then the same models
     /// by full name, which stay on that version.
     static let claudeModels = ClaudeModels.aliases.map(\.alias) + ClaudeModels.aliases.map(\.model)
-    /// Cursor Agent and Antigravity keep no model list on disk; until Refresh Model Lists is pressed, these are shown: the newest of each family in
-    /// `cursor-agent models` and `agy models` (checked 2026-12-05). A model that is not in the menu can still be typed in.
-    static let cursorModels = ["Grok 4.7", "Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "GPT-6.2 Astra", "GPT-6.2 Sol", "Gemini 4 Neon", "Composer 2.5"]
-    /// The first entry is what Add Agent puts in.
+    /// Antigravity keeps no model list on disk; until Refresh Model Lists is pressed, these are shown (`agy models`, checked 2026-12-05).
+    /// A model that is not in the menu can still be typed in. The first entry is what Add Agent puts in.
     static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"]
 
-    /// The codex and grok lists are read from what those tools keep on disk (empty if there is none); Cursor Agent and Antigravity from the saved refresh.
+    /// The codex and grok lists are read from what those tools keep on disk (empty if there is none); Antigravity from the saved refresh.
     static func load() -> AgentCatalog {
         let codex = (try? CodexModels.load().listed) ?? []
         var seenCodex: Set<String> = []
@@ -53,7 +51,6 @@ struct AgentCatalog {
         case .claude: return AgentCatalog.claudeModels
         case .codex: return codexModels
         case .grok: return grokModels
-        case .cursor: return refreshed[.cursor] ?? AgentCatalog.cursorModels
         case .antigravity: return refreshed[.antigravity].map(AgentCatalog.antigravityMenuModels) ?? AgentCatalog.antigravityModels
         case .opencode: return []
         }
@@ -83,10 +80,6 @@ struct AgentCatalog {
             guard !grokModels.isEmpty else { return nil }
             let lower = trimmed.lowercased()
             return grokModels.contains { $0.lowercased() == lower } || grokDisplayNames.contains { $0.lowercased() == lower }
-        case .cursor:
-            guard let list = refreshed[.cursor], !list.isEmpty else { return nil }
-            let wanted = norm(trimmed)
-            return list.contains { norm($0) == wanted }
         case .antigravity:
             guard let raw = refreshed[.antigravity], !raw.isEmpty else { return nil }
             let list = AgentCatalog.antigravityMenuModels(raw)
@@ -97,7 +90,7 @@ struct AgentCatalog {
 
     static func efforts(for agent: Agent) -> [String] {
         switch agent {
-        case .claude, .cursor: return ["low", "medium", "high", "xhigh", "max"]
+        case .claude: return ["low", "medium", "high", "xhigh", "max"]
         case .codex: return ["low", "medium", "high", "xhigh", "max", "ultra"]
         case .grok: return ["low", "medium", "high", "xhigh"]
         case .antigravity: return ["low", "medium", "high", "xhigh"]
@@ -125,12 +118,10 @@ struct AgentCatalog {
         return "\(model) (\(version))"
     }
 
-    /// The first value when an agent is newly added to a preset. Cursor Agent and Antigravity start on the built-in first entry,
-    /// not on the first line of a refreshed list (`Auto` for Cursor Agent).
+    /// The first value when an agent is newly added to a preset. Antigravity starts on the built-in first entry.
     func starter(for agent: Agent) -> AgentPreset {
         switch agent {
         case .claude: return AgentPreset(model: "opus", effort: "high")
-        case .cursor: return AgentPreset(model: AgentCatalog.cursorModels[0], effort: "high")
         case .antigravity: return AgentPreset(model: AgentCatalog.antigravityModels[0], effort: "high")
         default: return AgentPreset(model: models(for: agent).first ?? "", effort: "high")
         }
@@ -332,8 +323,8 @@ final class SettingsModel: ObservableObject {
 }
 
 extension SettingsModel {
-    /// Runs `cursor-agent models` and `agy models` in the background, saves what they printed and puts it in the model menus.
-    /// Only on this button: those commands ask the agents' own services, signed in as the person (no prompt, no model run).
+    /// Runs `agy models` in the background, saves what it printed and puts it in the Antigravity model menu.
+    /// Only on this button: that command asks the agent's own service, signed in as the person (no prompt, no model run).
     func refreshModelLists() {
         guard !refreshingModels else { return }
         refreshingModels = true
@@ -472,7 +463,7 @@ struct SettingsView: View {
                     Spacer()
                     Button(model.refreshingModels ? loc("Refreshing…") : loc("Refresh Model Lists")) { model.refreshModelLists() }
                         .disabled(model.refreshingModels)
-                        .help(loc("Runs cursor-agent models and agy models on this computer and puts their models in the Cursor Agent and Antigravity menus. Those commands ask their own service, signed in as you; no prompt is sent. Slash Command opens no connection itself."))
+                        .help(loc("Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself."))
                 }
                 if !model.modelListStatus.isEmpty {
                     Text(model.modelListStatus).font(.caption).foregroundStyle(.secondary)

@@ -137,7 +137,7 @@ final class WindowsReviewFixTests: XCTestCase {
     }
 
     func testDefaultsWritingSwitchNeedsALocalAgentWhenDefaultsAreKept() {
-        for agent in [Agent.grok, .cursor, .antigravity, .opencode] {
+        for agent in [Agent.grok, .antigravity, .opencode] {
             let io = FailedIO()
             let switcher = Switcher(config: .starter, makeIO: { _ in io })
             var target = Target(host: .wezterm(socket: "test", pane: "7"), agent: agent, label: "test")

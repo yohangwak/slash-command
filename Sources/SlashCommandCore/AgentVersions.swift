@@ -14,7 +14,6 @@ public enum AgentVersions {
         .claude: ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337"],
         .codex: ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.172.0", "0.173.0", "0.174.0"],
         .grok: ["1.0.46", "1.0.50", "2.0.9"],
-        .cursor: ["2026.10.01-14929f9", "2026.10.01-e373342", "2026.12.02-8b70b6c"],
         .antigravity: ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24"],
         .opencode: ["1.18.35", "2.0.25", "2.4.3", "2.4.4"],
     ]
@@ -121,7 +120,7 @@ public enum AgentVersions {
             guard index + 1 < components.count, let found = release(from: components[index + 1]) else { continue }
             return found
         }
-        // Layout installed with Homebrew: `…/Caskroom/cursor-cli/2026.10.01-e373342/…` · `…/Cellar/opencode/2.0.25/…`. The segment after the name is the version.
+        // Layout installed with Homebrew: `…/Caskroom/antigravity-cli/1.5.24/…` · `…/Cellar/opencode/2.4.4/…`. The segment after the name is the version.
         // The version of a runtime that runs the agent (`…/Cellar/node/26.8.2/bin/node`) is not the agent's version.
         for (index, component) in components.enumerated() where component == "Caskroom" || component == "Cellar" {
             guard index + 2 < components.count, let found = release(from: components[index + 2]) else { continue }
@@ -129,13 +128,18 @@ public enum AgentVersions {
             if ["node", "bun", "deno", "python", "ruby"].contains(package) { continue }
             return found
         }
+        // Grok Build 2.0 downloads the host binary as `…/.grok/downloads/agent-host-2.0.9-macos-aarch64`.
+        if let last = components.last, last.hasPrefix("agent-host-"),
+           let found = release(from: String(last.dropFirst("agent-host-".count))) {
+            return found
+        }
         return nil
     }
 
-    /// Extracts the version from a folder name: `0.160.1` · `0.160.1-aarch64-apple-darwin` → `0.160.1`, `0.160.0-alpha.6-aarch64-apple-darwin` → `0.160.0-alpha.6`.
+    /// Extracts the version from a folder or binary name: `0.160.1` · `0.160.1-aarch64-apple-darwin` → `0.160.1`, `2.0.9-macos-aarch64` → `2.0.9`.
     static func release(from folder: String) -> String? {
         var name = folder
-        for platform in ["-aarch64-", "-x86_64-"] {
+        for platform in ["-aarch64-", "-x86_64-", "-macos-", "-linux-", "-windows-"] {
             if let range = name.range(of: platform) { name = String(name[..<range.lowerBound]) }
         }
         let parts = name.split(separator: "-", maxSplits: 1).map(String.init)

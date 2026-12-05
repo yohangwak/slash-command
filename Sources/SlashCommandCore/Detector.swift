@@ -211,7 +211,7 @@ public enum OrcaState {
                        processAgent: (String) -> Agent? = { _ in nil }) throws -> Target {
         let pane = try pane(in: payload, active: active)
         guard let agent = processAgent(pane.handle) ?? pane.listedAgent else {
-            throw SlashCommandError(loc("The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Cursor · Antigravity · OpenCode).", pane.label)).quoting([pane.label])
+            throw SlashCommandError(loc("The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", pane.label)).quoting([pane.label])
         }
         var target = Target(host: .orca(handle: pane.handle), agent: agent, label: pane.label)
         target.defaultsAreLocal = pane.defaultsAreLocal
@@ -372,10 +372,10 @@ enum AgentProcesses {
     /// The agent a running process is. For `cursor-agent` the file actually running decides (Grok 2.0's installer links that name to Grok):
     /// looking the name up in this app's PATH could find a different `cursor-agent` than the one the terminal started.
     static func agent(of entry: ProcessTable.Entry) -> Agent? {
-        let found = agent(forCommandLine: entry.arguments.joined(separator: " "))
-        guard found == .cursor || found == .grok, let first = entry.arguments.first,
-              first.split(separator: "/").last.map(String.init) == "cursor-agent", !entry.executable.isEmpty else { return found }
-        return isGrokHost(entry.executable) ? .grok : .cursor
+        if let first = entry.arguments.first, first.split(separator: "/").last.map(String.init) == "cursor-agent", !entry.executable.isEmpty {
+            return isGrokHost(entry.executable) ? .grok : nil
+        }
+        return agent(forCommandLine: entry.arguments.joined(separator: " "))
     }
 
     /// Whether a resolved path is Grok Build's agent host.
@@ -389,7 +389,7 @@ enum AgentProcesses {
         if name == "claude" || first.contains("/claude/versions/") { return .claude }
         if name == "codex" { return .codex }
         if name == "grok" { return .grok }
-        if name == "cursor-agent" { return cursorAgentIsGrok(String(first)) ? .grok : .cursor }
+        if name == "cursor-agent" { return cursorAgentIsGrok(String(first)) ? .grok : nil }
         if name == "agy" { return .antigravity }
         // Homebrew's `antigravity-cli` cask installs `agy` as a wrapper that execs `…/Caskroom/antigravity-cli/<version>/antigravity`
         // (measured 2026-12-03, 1.5.20). The Antigravity editor's own executable lives inside its .app bundle.

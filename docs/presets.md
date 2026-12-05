@@ -42,7 +42,7 @@ Keys the app does not know are kept when it saves the file, so a file written by
 | Key | Meaning |
 |---|---|
 | `name` | Optional label shown in the menu and the list |
-| `claude`, `codex`, `grok`, `cursor`, `antigravity`, `opencode` | `{ "model": …, "effort": … }` for that agent. Leave an agent out and the preset does nothing in that agent |
+| `claude`, `codex`, `grok`, `antigravity`, `opencode` | `{ "model": …, "effort": … }` for that agent. Leave an agent out and the preset does nothing in that agent |
 
 ### Model and effort values
 
@@ -52,7 +52,7 @@ The model is the name the agent shows on screen. Case and punctuation are ignore
 |---|---|---|
 | Claude Code | An alias (`fable`, `opus`, `sonnet`, `haiku`: the latest of that family; Settings notes the model it meant when that version of Slash Command was made), the name in the picker (`Opus 5`), or a full model id that stays on that version (`claude-opus-5-5`). An Orca chat that offers only the aliases refuses a full id with "this Orca chat does not offer the model" | `low`, `medium`, `high`, `xhigh`, `max` |
 | Codex | The slug of a model shown in the `/model` picker | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, as far as the model supports them |
-| Grok, Cursor Agent, Antigravity | The model name shown in that agent's picker | The effort names that agent shows |
+| Grok, Antigravity | The model name shown in that agent's picker | The effort names that agent shows |
 | OpenCode | The model name followed by its provider, as the `/models` dialog shows the row | The variant name. A model without variants ignores it |
 
 ## Opening a new session with a preset
@@ -64,8 +64,7 @@ slashcommand run 2 codex --dry-run   # print the command instead of running it
 
 `run` works for every supported agent. Some details differ:
 
-- **Cursor Agent, Antigravity, OpenCode** take a model id, not the on-screen name. `run` looks the id up in that CLI's model list (`cursor-agent models`, `agy models`, `opencode models --verbose`). If the list cannot be read or the name is not in it, nothing is opened.
-- **Cursor Agent** saves the model it was opened with as the default for new sessions. With `keepDefaults` on, `run` watches for one minute and puts the previous default back if it changed to the opened model. A change another session made to a different model is left alone.
+- **Antigravity, OpenCode** take a model id, not the on-screen name. `run` looks the id up in that CLI's model list (`agy models`, `opencode models --verbose`). If the list cannot be read or the name is not in it, nothing is opened.
 - **OpenCode 1.x** has no option for the variant, so only the model is set.
 - **OpenCode 2.x** has no `--model` option. `run` opens it, waits for its input box in this terminal (up to 30 seconds), then performs the same switch a hotkey would. The result goes to the log file. This needs a terminal the session can identify from its environment: a tmux pane, Orca, iTerm2, WezTerm, or kitty with remote control on. It is not available in Ghostty.
 

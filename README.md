@@ -11,7 +11,7 @@
 
 Slash Command is a macOS menu bar app and a Windows tray app. Press **⇧⌥1 … ⇧⌥9** (**Shift+Alt+1 … 9** on Windows) in your terminal and the agent in the frontmost session switches to that preset's **model + effort**. **⇧⌥=** and **⇧⌥-** move the effort one level up or down.
 
-It works with **Claude Code, Codex, Grok, Cursor Agent, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, Orca and WezTerm** on Windows.
+It works with **Claude Code, Codex, Grok, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, Orca and WezTerm** on Windows.
 On macOS, it also supports Claude and Codex in Orca's Chat UI.
 
 - **One keystroke** instead of typing `/model`, finding the row, and setting the effort.
@@ -146,7 +146,7 @@ On Windows:
 |---|---|
 | Windows Terminal | No setup. A pane opened from outside Windows Terminal (a shell started from the Start menu that Windows hands to Windows Terminal) is not supported |
 | Orca | No setup |
-| WezTerm | No setup. Panes that run WSL, tmux or SSH are not supported. Grok, Cursor Agent, Antigravity and OpenCode switch there only with `keepDefaults` off |
+| WezTerm | No setup. Panes that run WSL, tmux or SSH are not supported. Grok, Antigravity and OpenCode switch there only with `keepDefaults` off |
 
 Windows running as administrator, WSL, tmux, Warp and the VS Code terminal are not supported on Windows. OpenCode switches on Windows only with `keepDefaults` off.
 
@@ -154,7 +154,7 @@ Slash Command drives each agent's own model picker by reading the screen, so it 
 
 ## Privacy
 
-Slash Command has no network code. It reads the terminal screen only to decide what to send. Its log (`~/Library/Logs/SlashCommand/slashcommand.log` on macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` on Windows) records the keys you pressed, the result and the timings. It never records what was on the screen. Report a Problem… in Settings or the menu opens a GitHub issue form in your browser with version numbers filled in (Slash Command, the system and your agents). GitHub receives those numbers in the page address when it opens; the issue is posted only when you submit it. **Refresh Model Lists** in Settings is the one time it starts something that goes online, and only when you press it: it runs `cursor-agent models` and `agy models` on your Mac, which ask their own service with the sign-in you already have. No prompt is sent, and Slash Command itself still opens no connection.
+Slash Command has no network code. It reads the terminal screen only to decide what to send. Its log (`~/Library/Logs/SlashCommand/slashcommand.log` on macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` on Windows) records the keys you pressed, the result and the timings. It never records what was on the screen. Report a Problem… in Settings or the menu opens a GitHub issue form in your browser with version numbers filled in (Slash Command, the system and your agents). GitHub receives those numbers in the page address when it opens; the issue is posted only when you submit it. **Refresh Model Lists** in Settings is the one time it starts something that goes online, and only when you press it: it runs `agy models` on your Mac, which asks its own service with the sign-in you already have. No prompt is sent, and Slash Command itself still opens no connection.
 
 ## Documentation
 
@@ -177,4 +177,4 @@ Bug reports, fixes for new agent versions and translation corrections are welcom
 
 [MIT](LICENSE)
 
-Slash Command is an independent project. It is not affiliated with Anthropic, OpenAI, xAI, Cursor, Google, OpenCode, or the makers of the terminals it supports. Their product names are used only to describe compatibility.
+Slash Command is an independent project. It is not affiliated with Anthropic, OpenAI, xAI, Google, OpenCode, or the makers of the terminals it supports. Their product names are used only to describe compatibility.

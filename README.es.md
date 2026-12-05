@@ -11,7 +11,7 @@
 
 Slash Command es una app de la barra de menús de macOS y una app de la bandeja de Windows. Pulsa **⇧⌥1 … ⇧⌥9** (**Shift+Alt+1 … 9** en Windows) en tu terminal y el agente de la sesión en primer plano cambia al **modelo + effort** de ese preajuste. **⇧⌥=** y **⇧⌥-** suben o bajan el effort un nivel.
 
-Funciona con **Claude Code, Codex, Grok, Cursor Agent, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, Orca y WezTerm** en Windows.
+Funciona con **Claude Code, Codex, Grok, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, Orca y WezTerm** en Windows.
 En macOS también es compatible con Claude y Codex en la interfaz de chat de Orca.
 
 - **Una sola pulsación** en lugar de escribir `/model`, buscar la fila y fijar el effort.
@@ -146,7 +146,7 @@ En Windows:
 |---|---|
 | Windows Terminal | Sin configuración. No es compatible un panel abierto fuera de Windows Terminal y entregado a él (por ejemplo, un shell abierto desde el menú Inicio que Windows pasa a Windows Terminal) |
 | Orca | Sin configuración |
-| WezTerm | Sin configuración. No son compatibles los paneles que ejecutan WSL, tmux o SSH. Grok, Cursor Agent, Antigravity y OpenCode solo cambian allí con `keepDefaults` desactivado |
+| WezTerm | Sin configuración. No son compatibles los paneles que ejecutan WSL, tmux o SSH. Grok, Antigravity y OpenCode solo cambian allí con `keepDefaults` desactivado |
 
 En Windows no son compatibles las ventanas ejecutadas como administrador, WSL, tmux, Warp ni la terminal de VS Code. En Windows, OpenCode solo cambia con `keepDefaults` desactivado.
 
@@ -154,7 +154,7 @@ Slash Command maneja el selector de modelos de cada agente leyendo la pantalla, 
 
 ## Privacidad
 
-Slash Command no tiene código de red. Lee la pantalla de la terminal solo para decidir qué enviar. Su registro (`~/Library/Logs/SlashCommand/slashcommand.log` en macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` en Windows) anota las teclas que pulsaste, el resultado y los tiempos. Nunca anota lo que había en la pantalla. Informar de un problema… (en Ajustes o en el menú) abre en tu navegador un formulario de incidencia de GitHub con los números de versión ya rellenados (Slash Command, el sistema y tus agentes). GitHub recibe esos números en la dirección de la página al abrirla; la incidencia solo se publica cuando envías el formulario. **Actualizar listas de modelos** en Ajustes es la única vez que inicia algo que se conecta, y solo cuando lo pulsas: ejecuta `cursor-agent models` y `agy models` en tu Mac, que consultan su propio servicio con la sesión que ya tienes. No se envía ningún prompt y Slash Command sigue sin abrir ninguna conexión por sí mismo.
+Slash Command no tiene código de red. Lee la pantalla de la terminal solo para decidir qué enviar. Su registro (`~/Library/Logs/SlashCommand/slashcommand.log` en macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` en Windows) anota las teclas que pulsaste, el resultado y los tiempos. Nunca anota lo que había en la pantalla. Informar de un problema… (en Ajustes o en el menú) abre en tu navegador un formulario de incidencia de GitHub con los números de versión ya rellenados (Slash Command, el sistema y tus agentes). GitHub recibe esos números en la dirección de la página al abrirla; la incidencia solo se publica cuando envías el formulario. **Actualizar listas de modelos** en Ajustes es la única vez que inicia algo que se conecta, y solo cuando lo pulsas: ejecuta `agy models` en tu Mac, que consulta su propio servicio con la sesión que ya tienes. No se envía ningún prompt y Slash Command sigue sin abrir ninguna conexión por sí mismo.
 
 ## Documentación
 
@@ -179,4 +179,4 @@ Se agradecen los informes de errores, las correcciones para nuevas versiones de 
 
 [MIT](LICENSE)
 
-Slash Command es un proyecto independiente. No está afiliado a Anthropic, OpenAI, xAI, Cursor, Google, OpenCode ni a los creadores de las terminales que admite. Sus nombres de producto se usan solo para describir la compatibilidad.
+Slash Command es un proyecto independiente. No está afiliado a Anthropic, OpenAI, xAI, Google, OpenCode ni a los creadores de las terminales que admite. Sus nombres de producto se usan solo para describir la compatibilidad.

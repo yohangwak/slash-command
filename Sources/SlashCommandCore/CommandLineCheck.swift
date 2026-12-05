@@ -3,7 +3,7 @@ public enum CommandLineCheck {
     public static func problem(in args: [String]) -> String? {
         guard let command = args.first else { return nil }
         // These commands are private entry points whose own handlers validate their arguments.
-        if command.hasPrefix("__") || ["follow", "keep-defaults"].contains(command) { return nil }
+        if command.hasPrefix("__") || command == "follow" { return nil }
         if command == "run" {
             guard args.count >= 3 else { return "run needs a preset number and an agent." }
             guard Agent(rawValue: args[2]) != nil else { return "unknown agent: \(args[2])" }

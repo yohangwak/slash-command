@@ -132,7 +132,7 @@ final class ReleaseReview2026DecTests: XCTestCase {
 
     func testCursorAgentIsToldApartByTheFileRunning() {
         XCTAssertEqual(AgentProcesses.agent(of: entry(10, executable: "/Users/me/.grok/downloads/agent-host-2.0.9-macos-aarch64", "cursor-agent")), .grok)
-        XCTAssertEqual(AgentProcesses.agent(of: entry(11, executable: "/Users/me/.local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent", "cursor-agent")), .cursor)
+        XCTAssertNil(AgentProcesses.agent(of: entry(11, executable: "/Users/me/.local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent", "cursor-agent")))
         XCTAssertEqual(AgentProcesses.agent(of: entry(12, executable: "/opt/homebrew/bin/claude", "claude")), .claude)
     }
 

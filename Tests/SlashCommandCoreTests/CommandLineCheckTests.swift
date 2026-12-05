@@ -109,7 +109,7 @@ final class CommandLineCheckTests: XCTestCase {
     }
 
     func testInternalCommandsAreNotChecked() {
-        for command in ["__console-bridge", "follow", "keep-defaults"] {
+        for command in ["__console-bridge", "follow"] {
             XCTAssertNil(CommandLineCheck.problem(in: [command, "--internal-option"]))
         }
     }

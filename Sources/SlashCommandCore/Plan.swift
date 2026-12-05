@@ -85,21 +85,14 @@ public enum Step: Equatable, Sendable {
 
 public enum Launch {
     /// The command an agent whose `--model` takes an id, not a screen name, runs to find out «name → id». Its output is passed to `resolve`.
-    /// (Measured 2026-10-11: `agy models` prints lines of `id<space>name (Effort)`, `opencode models --verbose` prints a `provider/id` line followed by that model's JSON,
-    /// `cursor-agent models` prints lines of `id - name [context] [Effort] [Fast]`.)
+    /// (Measured 2026-10-11: `agy models` prints lines of `id<space>name (Effort)`, `opencode models --verbose` prints a `provider/id` line followed by that model's JSON.)
     public static func listing(agent: Agent) -> [String]? {
         switch agent {
         case .antigravity: return ["agy", "models"]
         case .opencode: return ["opencode", "models", "--verbose"]
-        case .cursor: return ["cursor-agent", "models"]
         case .claude, .codex, .grok: return nil
         }
     }
-
-    /// Agents that also save the model given as a launch option as the «new-session default»; the default must be restored after launching.
-    /// (Measured 2026-10-11, cursor-agent 2026.10.01: launching with `--model grok-4.7-high` makes that model the default model in `cli-config.json`.
-    /// agy left its defaults file unchanged even when launched with `--model`.)
-    public static func savesLaunchModelAsDefault(agent: Agent) -> Bool { agent == .cursor }
 
     /// Whether opencode's help lists the launch option `--model`. 2.0.25 does not have it (only the `run` subcommand does); 1.18.35 did.
     public static func openCodeTakesModel(help: String) -> Bool {
@@ -236,20 +229,6 @@ public enum Launch {
             // This holds even if the preset is Default (if it was last used with high, it opens with high), so the note is always given.
             let note = loc("OpenCode has no option to set the variant when it opens: it opens with this model and whichever variant the model used last. Use the shortcut afterwards to set '%@'.", preset.effort)
             return Resolved(model: row.id, note: note)
-        case .cursor:
-            let rows = cursorRows(listing: output)
-            let named = rows.filter { key($0.name) == key(preset.model) }
-            guard !named.isEmpty else { throw SlashCommandError(loc("'%@' is not in the Cursor model list.", preset.model)) }
-            // There are separate entries with Thinking on and off for the same name and effort; pick the one without a mark (the model's default state) first.
-            func pick(_ candidates: [CursorRow]) -> CursorRow? { candidates.first { !$0.marked } ?? candidates.first }
-            if let row = pick(named.filter { row in row.effort.map { CursorScreen.effortMatches(preset.effort, label: $0) } ?? false }) {
-                return Resolved(model: row.id, note: nil)
-            }
-            // A model with no effort at all (`Auto` · `Composer 2.5`) is matched by model only.
-            if named.allSatisfy({ $0.effort == nil }), let row = pick(named) { return Resolved(model: row.id, note: nil) }
-            var available: [String] = []
-            for effort in named.compactMap(\.effort) where !available.contains(effort) { available.append(effort) }
-            throw SlashCommandError(loc("Cursor '%@' has no effort '%@' (%@).", preset.model, preset.effort, available.joined(separator: ", ")))
         case .claude, .codex, .grok:
             return Resolved(model: preset.model, note: nil)
         }
@@ -278,60 +257,8 @@ public enum Launch {
         return rows
     }
 
-    struct CursorRow: Equatable {
-        let id: String
-        let name: String
-        /// The screen label (`Extra High`), or, for a line without a label, the value read from the end of the id (`xhigh`).
-        let effort: String?
-        /// A line with `Thinking` or `No Thinking` after the name; this is the side that is not the model's default state.
-        let marked: Bool
-    }
-
-    /// Lines of `cursor-agent models`: `grok-4.7-high - Grok 4.7  High` · `claude-opus-5-5-medium - Claude Opus 5.5 1M` · `auto - Auto (default)`.
-    /// After the name come the context (`1M`) · effort · `Thinking`/`No Thinking` · `Fast` · a tag (`(NO ZDR)`).
-    /// A line without an effort label means the model's «default» effort, which differs per model (`claude-opus-5-5-medium` is Medium, `claude-opus-5-high` is High) —
-    /// so without a label it is read from the end of the id. `Fast` lines are dropped: presets have no such switch.
-    static func cursorRows(listing output: String) -> [CursorRow] {
-        let labels: [[String]] = [["Extra", "High"], ["High"], ["Medium"], ["Low"], ["Max"], ["None"], ["Minimal"]]
-        var rows: [CursorRow] = []
-        for line in output.split(whereSeparator: \.isNewline) {
-            guard let cut = line.range(of: " - ") else { continue }
-            let id = line[..<cut.lowerBound].trimmingCharacters(in: .whitespaces)
-            guard !id.isEmpty, !id.contains(" ") else { continue }
-            // Zero-width characters may be attached at the end of a line (after `Fast`) and words may be separated by two spaces.
-            var text = String(String.UnicodeScalarView(line[cut.upperBound...].unicodeScalars.filter { !(0x200B...0x200D).contains($0.value) && $0.value != 0xFEFF }))
-            while let tag = text.range(of: #"\s*\([^)]*\)\s*$"#, options: .regularExpression) { text.removeSubrange(tag) }
-            var words = text.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
-            if words.last == "Fast" { continue }
-            var marked = false
-            if words.last == "Thinking" {
-                marked = true
-                words.removeLast()
-                if words.last == "No" { words.removeLast() }
-            }
-            var effort: String?
-            for label in labels where words.count > label.count && Array(words.suffix(label.count)) == label {
-                effort = label.joined(separator: " ")
-                words.removeLast(label.count)
-                break
-            }
-            if let last = words.last, words.count > 1, last.range(of: #"^\d+[KkMm]$"#, options: .regularExpression) != nil { words.removeLast() }
-            guard !words.isEmpty else { continue }
-            rows.append(CursorRow(id: id, name: words.joined(separator: " "), effort: effort ?? cursorEffort(inID: id), marked: marked))
-        }
-        return rows
-    }
-
-    /// The effort at the end of the id: `claude-opus-5-thinking-high` → `high`, `gpt-5.5-extra-high` → `xhigh`, `gpt-5.3-codex` → none.
-    static func cursorEffort(inID id: String) -> String? {
-        let parts = id.lowercased().split(separator: "-").map(String.init).filter { $0 != "fast" && $0 != "thinking" }
-        guard let last = parts.last, parts.count > 1 else { return nil }
-        if last == "high", parts.count > 2, parts[parts.count - 2] == "extra" { return "xhigh" }
-        return ["low", "medium", "high", "xhigh", "max", "none", "minimal"].contains(last) ? last : nil
-    }
-
     /// The command line that opens a «new session» with that preset. Both options apply only to this session, so the defaults do not change.
-    /// `model` is the id that `resolve` produced (antigravity · opencode · cursor). cursor also saves a model opened with `--model` as the default — `savesLaunchModelAsDefault`.
+    /// `model` is the id that `resolve` produced (antigravity · opencode).
     public static func command(agent: Agent, preset: AgentPreset, model: String? = nil, extra: [String] = []) -> [String] {
         switch agent {
         case .claude:
@@ -340,7 +267,7 @@ public enum Launch {
             return ["codex", "-m", preset.model, "-c", "model_reasoning_effort=\"\(preset.effort)\""] + extra
         case .grok:
             return ["grok", "-m", preset.model, "--reasoning-effort", preset.effort] + extra
-        case .antigravity, .opencode, .cursor:
+        case .antigravity, .opencode:
             // `--model` takes an id, not a screen name; pass it only when there is an id resolved by `resolve` (passing the screen name as is would be a wrong value).
             return [agent.executable] + (model.map { ["--model", $0] } ?? []) + extra
         }

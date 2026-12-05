@@ -97,3 +97,7 @@
 /* Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set "keepDefaults": false in presets.json to switch OpenCode on Windows. — English comes from the sentence in code. */
 /* Not switched: this Orca chat has more than one model matching %@. — English comes from the sentence in code. */
 /* Preset %@: %@ cannot contain control characters or backslashes. — English comes from the sentence in code. */
+/* Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself. — English comes from the sentence in code. */
+/* The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
+/* The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
+/* The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */

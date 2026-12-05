@@ -71,7 +71,9 @@ extension AgentProcesses {
         case "claude": return .claude
         case "codex": return .codex
         case "grok": return .grok
-        case "cursor-agent": return .cursor
+        case "cursor-agent":
+            let normalized = WindowsPaths.normalized(first)
+            return normalized.contains("/.grok/") ? .grok : nil
         case "agy": return .antigravity
         case "opencode": return .opencode
         default: break

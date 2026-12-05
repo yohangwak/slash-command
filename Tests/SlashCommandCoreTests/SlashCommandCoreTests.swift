@@ -759,7 +759,7 @@ final class ConfigTests: KoreanMessagesTestCase {
                         grok: AgentPreset(model: "grok-4.7", effort: "low"))
         XCTAssertEqual(slot.menuTitle(for: .claude), "opus · high")
         XCTAssertEqual(slot.menuTitle(for: .codex), "gpt-6-astra · xhigh")
-        XCTAssertNil(slot.menuTitle(for: .cursor), "Without that agent's settings, that number does nothing")
+        XCTAssertNil(slot.menuTitle(for: .opencode), "Without that agent's settings, that number does nothing")
         XCTAssertEqual(slot.menuTitle(for: nil), "Claude Code opus · high, Codex gpt-6-astra · xhigh +1")
         XCTAssertEqual(slot.agents, [.claude, .codex, .grok])
         slot.name = "밤샘"
@@ -2465,399 +2465,6 @@ final class GrokDriverTests: KoreanMessagesTestCase {
     }
 }
 
-// MARK: - cursor-agent
-
-final class CursorScreenTests: KoreanMessagesTestCase {
-    struct Fixture: Decodable { let tail: [String] }
-
-    func screen(_ name: String) throws -> [String] {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
-        return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url)).tail
-    }
-
-    func testIdleAndDraft() throws {
-        let idle = try screen("cursor-idle")
-        XCTAssertTrue(CursorScreen.idle(idle))
-        XCTAssertEqual(CursorScreen.draft(idle), "")
-        XCTAssertEqual(CursorScreen.status(idle), "Grok 4.7 256K Medium")
-        let draft = try screen("cursor-draft")
-        XCTAssertEqual(CursorScreen.draft(draft), "abc")
-        XCTAssertFalse(CursorScreen.idle(draft))
-    }
-
-    func testWorkingAndAfterWorkScreens() throws {
-        // Real screen: while working a spinner (`⠰⠳ Working`) runs above the input line; after finishing the placeholder is "Add a follow-up" and usage is attached to the model line.
-        let working = try screen("cursor-working")
-        XCTAssertEqual(CursorScreen.draft(working), "")
-        XCTAssertFalse(CursorScreen.idle(working), "Does not send /model while working")
-        let after = try screen("cursor-after-work")
-        XCTAssertTrue(CursorScreen.idle(after), "Idle after finishing — 'Add a follow-up' is not draft text")
-        XCTAssertEqual(CursorScreen.status(after), "Grok 4.7 256K High", "Usage (· 7.1%) is not part of the model line")
-    }
-
-    /// Lines taken from the 2026-10-11 measurement (2026.10.01-e373342, session opened with `--yolo`).
-    func testRunEverythingSessionScreens() {
-        let path = "  ~/orca/workspaces/slash-command/initial-2 · example/demo"
-        let right = String(repeating: " ", count: 60)
-        let idle = ["  Cursor Agent", "  v2026.10.01-e373342", "  → Plan, search, build anything", "  Grok 4.7 256K High Fast" + right + "Run Everything", path]
-        XCTAssertTrue(CursorScreen.idle(idle))
-        XCTAssertEqual(CursorScreen.status(idle), "Grok 4.7 256K High Fast", "The run-mode marker on the right is not part of the model line")
-        let after = ["  ok", "  → Add a follow-up", "  Grok 4.7 256K Medium Fast · 6.9%" + right + "Run Everything", path]
-        XCTAssertTrue(CursorScreen.idle(after))
-        XCTAssertEqual(CursorScreen.status(after), "Grok 4.7 256K Medium Fast")
-        // While working: a help line sits between the spinner and the input line — looking only at the line right above would look idle.
-        let working = ["  Reply with exactly: ok. Do not use any tools.", " ⠀⠞ Working", "    Tip: Use subagents to parallelize work and preserve context.",
-                       "  → Add a follow-up" + right + "ctrl+c to stop", "  Grok 4.7 256K Medium Fast" + right + "Run Everything", path]
-        XCTAssertFalse(CursorScreen.idle(working), "Does not send /model while working")
-        XCTAssertEqual(CursorScreen.draft(working), "", "The hint on the right is not draft text")
-        // Even if the window is narrow and the right-hand hint is cut off, the spinner tells.
-        var narrow = working
-        narrow[3] = "  → Add a follow-up"
-        XCTAssertFalse(CursorScreen.idle(narrow))
-    }
-
-    func testListRowsCursorAndFilter() throws {
-        let list = try XCTUnwrap(CursorScreen.list(try screen("cursor-list")))
-        XCTAssertEqual(list.filter, "")
-        XCTAssertEqual(list.rows.first(where: \.cursor)?.name, "Grok 4.7")
-        XCTAssertEqual(list.rows.first(where: \.cursor)?.params, "256K Medium")
-        XCTAssertEqual(list.rows.map(\.name).prefix(3), ["Auto", "Grok 4.7", "Grok 4.6"])
-        XCTAssertFalse(list.rows.contains { $0.name.contains("1-10") }, "The page marker is not a row")
-        let filtered = try XCTUnwrap(CursorScreen.list(try screen("cursor-filtered")))
-        XCTAssertEqual(filtered.filter, "opus")
-        XCTAssertEqual(filtered.rows.first?.name, "Claude Opus 5.5")
-        XCTAssertEqual(filtered.rows.last?.name, "Claude Opus 4.5")
-        XCTAssertEqual(filtered.rows.last?.params, "", "A row without parameters")
-    }
-
-    func testEditorOptionsKeepFastOutOfTheEffortGroup() throws {
-        let editor = try XCTUnwrap(CursorScreen.editor(try screen("cursor-editor")))
-        XCTAssertEqual(editor.title, "Grok 4.7")
-        let efforts = editor.options.filter { $0.section == "Effort" }.map(\.label)
-        XCTAssertEqual(efforts, ["Low", "Medium", "High", "Extra High"], "Fast is not Effort (real incident: Fast got turned on)")
-        XCTAssertEqual(editor.options.first(where: { $0.section == "Toggle" })?.label, "Fast")
-        XCTAssertEqual(editor.options.first(where: { $0.chosen && $0.section == "Effort" })?.label, "Medium")
-        let opus = try XCTUnwrap(CursorScreen.editor(try screen("cursor-editor-opus")))
-        XCTAssertEqual(opus.title, "Claude Opus 5.5", "The Max mode text on the right is not put into the name")
-    }
-
-    func testNothingIsOpenOnOtherAgentsScreens() throws {
-        for name in ["claude-idle", "codex-idle", "grok-idle", "grok-picker"] {
-            XCTAssertFalse(CursorScreen.idle(try screen(name)), name)
-            XCTAssertNil(CursorScreen.list(try screen(name)), name)
-            XCTAssertNil(CursorScreen.editor(try screen(name)), name)
-        }
-        XCTAssertFalse(GrokScreen.idle(try screen("cursor-idle")))
-    }
-
-    func testStatusParsingAndEffortAliases() {
-        XCTAssertEqual(CursorScreen.parse(status: "Grok 4.7 256K Extra High").name, "Grok 4.7")
-        XCTAssertEqual(CursorScreen.parse(status: "Grok 4.7 256K Extra High").effort, "Extra High")
-        XCTAssertEqual(CursorScreen.parse(status: "Grok 4.6 High").name, "Grok 4.6")
-        XCTAssertNil(CursorScreen.parse(status: "Composer 2.5").effort)
-        XCTAssertTrue(CursorScreen.effortMatches("xhigh", label: "Extra High"))
-        XCTAssertTrue(CursorScreen.effortMatches("high", label: "High"))
-        XCTAssertFalse(CursorScreen.effortMatches("high", label: "Extra High"))
-        XCTAssertEqual(CursorScreen.key("claude-opus-5-5"), CursorScreen.key("Claude Opus 5.5"))
-    }
-}
-
-final class CursorDefaultsTests: KoreanMessagesTestCase {
-    private func write(_ object: [String: Any], to url: URL) throws {
-        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).write(to: url)
-    }
-
-    func testRestoresOriginalBytesWhenOnlyTheModelKeysChanged() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try write(["version": 1, "model": ["modelId": "a"], "selectedModel": ["modelId": "a"], "modelSelectionHistory": ["a"], "modelParameters": ["a": []]], to: url)
-        let before = try Data(contentsOf: url)
-        try write(["version": 1, "model": ["modelId": "b"], "selectedModel": ["modelId": "b"], "modelSelectionHistory": ["b", "a"], "modelParameters": ["b": [1]]], to: url)
-        XCTAssertEqual(CursorDefaults(url: url).restore(to: before), .restored)
-        XCTAssertEqual(try Data(contentsOf: url), before, "Must match down to the bytes")
-        XCTAssertEqual(CursorDefaults(url: url).restore(to: before), .unchanged)
-    }
-
-    func testKeepsOtherChangesMadeByAnotherSession() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try write(["version": 1, "model": ["modelId": "a"], "selectedModel": ["modelId": "a"], "modelSelectionHistory": ["a"], "modelParameters": [:], "hints": true], to: url)
-        let before = try Data(contentsOf: url)
-        try write(["version": 1, "model": ["modelId": "b"], "selectedModel": ["modelId": "b"], "modelSelectionHistory": ["b"], "modelParameters": ["b": []], "hints": false], to: url)
-        XCTAssertEqual(CursorDefaults(url: url).restore(to: before), .restored)
-        let now = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        XCTAssertEqual((now["model"] as? [String: String])?["modelId"], "a")
-        XCTAssertEqual(now["hints"] as? Bool, false, "A value changed by another session is left as is")
-    }
-}
-
-/// Fakes cursor-agent's `/model` list and parameter editing. The filter works only when typed one character at a time (a chunk is ignored), and Enter/Esc/Tab behave as measured.
-final class FakeCursor: TerminalIO {
-    struct Model {
-        let name: String
-        let contexts: [String]
-        let efforts: [String]
-        var context: String
-        var effort: String?
-        var fast = false
-    }
-
-    enum Mode: Equatable { case idle, list, editor }
-
-    var models: [Model]
-    var current: Int
-    var mode = Mode.idle
-    var input = ""
-    var filter = ""
-    var cursor = 0
-    var editorCursor = 0
-    var typed: [String] = []
-    var presses: [Key] = []
-    var busyFooter = false
-    /// Session opened with `--yolo`: `Run Everything` is attached at the right end of the model line.
-    var runEverything = false
-    /// After the list opens, the cursor stays on the top line until this many reads, then moves to the current model (measured).
-    var lateCursor = 0
-    private var late = 0
-    let configURL: URL
-
-    init(configURL: URL) {
-        self.configURL = configURL
-        models = [Model(name: "Auto", contexts: [], efforts: [], context: "", effort: nil),
-                  Model(name: "Grok 4.7", contexts: ["256K", "500K"], efforts: ["Low", "Medium", "High", "Extra High"], context: "256K", effort: "High"),
-                  Model(name: "Claude Opus 5.5", contexts: ["300K", "1M"], efforts: ["Low", "Medium", "High", "Extra High", "Max"], context: "300K", effort: "Medium")]
-        current = 1
-    }
-
-    private var visible: [Int] {
-        models.indices.filter { filter.isEmpty || models[$0].name.lowercased().contains(filter.lowercased()) }
-    }
-
-    /// Line list of the edit screen: (kind, label).
-    private func editorRows(_ m: Model) -> [(String, String)] {
-        m.contexts.map { ("Context", $0) } + m.efforts.map { ("Effort", $0) } + [("Toggle", "Fast")]
-    }
-
-    func type(_ text: String) throws {
-        typed.append(text)
-        switch mode {
-        case .idle: input += text
-        case .list:
-            guard text.count == 1 else { return }   // A chunk is treated as a paste and ignored
-            filter += text
-            cursor = 0
-        case .editor: break
-        }
-    }
-
-    func press(_ key: Key) throws {
-        presses.append(key)
-        switch (mode, key) {
-        case (.idle, .enter):
-            if input == "/model" {
-                mode = .list
-                filter = ""
-                late = lateCursor
-                cursor = late > 0 ? 0 : visible.firstIndex(of: current) ?? 0
-            }
-            input = ""
-        case (.idle, .backspace): if !input.isEmpty { input.removeLast() }
-        case (.list, .up): cursor = max(0, cursor - 1)
-        case (.list, .down): cursor = min(visible.count - 1, cursor + 1)
-        case (.list, .escape): mode = .idle; filter = ""
-        case (.list, .backspace): if !filter.isEmpty { filter.removeLast(); cursor = 0 }
-        case (.list, .tab):
-            let index = visible[cursor]
-            if !models[index].contexts.isEmpty { mode = .editor; editorCursor = 0 }
-        case (.list, .enter):
-            current = visible[cursor]
-            mode = .idle
-            filter = ""
-            write()
-        case (.editor, .up): editorCursor = max(0, editorCursor - 1)
-        case (.editor, .down): editorCursor = min(editorRows(models[visible[cursor]]).count - 1, editorCursor + 1)
-        case (.editor, .escape): mode = .list
-        case (.editor, .enter):
-            let index = visible[cursor]
-            let row = editorRows(models[index])[editorCursor]
-            switch row.0 {
-            case "Context": models[index].context = row.1
-            case "Effort": models[index].effort = row.1
-            default: models[index].fast.toggle()
-            }
-        default: break
-        }
-    }
-
-    private func write() {
-        let m = models[current]
-        let object: [String: Any] = ["version": 1, "model": ["modelId": m.name], "selectedModel": ["modelId": m.name],
-                                     "modelSelectionHistory": [m.name], "modelParameters": [m.name: [m.effort ?? ""]], "hints": true]
-        try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).write(to: configURL)
-    }
-
-    private var statusLine: String {
-        let m = models[current]
-        return "  " + [m.name, m.context, m.effort, m.fast ? "Fast" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-            + (runEverything ? String(repeating: " ", count: 40) + "Run Everything" : "")
-    }
-
-    func screen() -> [String]? {
-        if mode == .list, late > 0 {
-            late -= 1
-            if late == 0, filter.isEmpty { cursor = visible.firstIndex(of: current) ?? 0 }
-        }
-        switch mode {
-        case .idle:
-            return ["", "  Cursor Agent", "", busyFooter ? "  ⬡ Generating…" : "  → " + (input.isEmpty ? "Plan, search, build anything" : input), "", "", statusLine,
-                    "  ~/work/repo · main"].filter { !busyFooter || !$0.hasPrefix("  →") }
-        case .list:
-            var lines = ["  → Plan, search, build anything", " Available models", " Filter: \(filter)", ""]
-            for (offset, index) in visible.enumerated() {
-                let m = models[index]
-                let params = [m.context, m.effort].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-                lines.append((offset == cursor ? " →  " : "    ") + m.name + (params.isEmpty ? "" : "          " + params) + (offset == cursor && !m.contexts.isEmpty ? " (Tab to modify)" : ""))
-            }
-            return lines + ["", " Type to filter • Enter to select • Tab to edit"]
-        case .editor:
-            let m = models[visible[cursor]]
-            var lines = [" \(m.name) — Edit Parameters       Max mode: OFF", ""]
-            var section = ""
-            for (offset, row) in editorRows(m).enumerated() {
-                if row.0 != section {
-                    if row.0 == "Toggle" { lines.append("") } else { lines.append("  \(row.0)") }
-                    section = row.0
-                }
-                let on = row.0 == "Context" ? m.context == row.1 : row.0 == "Effort" ? m.effort == row.1 : m.fast
-                let glyph = row.0 == "Toggle" ? (on ? "◉" : "◯") : (on ? "●" : "○")
-                lines.append((offset == editorCursor ? "  → " : "    ") + glyph + " " + row.1 + (on && row.0 != "Toggle" ? " ✓" : ""))
-            }
-            return lines + ["", " ↑/↓ to navigate • Enter to select • Esc to go back"]
-        }
-    }
-}
-
-final class CursorDriverTests: KoreanMessagesTestCase {
-    private var url: URL!
-    private var original = Data()
-
-    override func setUpWithError() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-driver-\(UUID().uuidString).json")
-        let object: [String: Any] = ["version": 1, "model": ["modelId": "Grok 4.7"], "selectedModel": ["modelId": "Grok 4.7"],
-                                     "modelSelectionHistory": ["Grok 4.7"], "modelParameters": ["Grok 4.7": ["High"]], "hints": true]
-        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).write(to: url)
-        original = try Data(contentsOf: url)
-    }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
-
-    private func driver(_ io: FakeCursor, keepDefaults: Bool = true) -> CursorDriver {
-        CursorDriver(io: io, sleep: { _ in }, defaults: CursorDefaults(url: url), keepDefaults: keepDefaults)
-    }
-
-    func testSwitchesModelAndEffortThenRestoresTheDefault() throws {
-        let io = FakeCursor(configURL: url)
-        let outcome = try driver(io).apply(AgentPreset(model: "claude-opus-5-5", effort: "xhigh"))
-        XCTAssertEqual(outcome.confirmations, ["Using Claude Opus 5.5 300K Extra High"])
-        XCTAssertEqual(io.models[io.current].name, "Claude Opus 5.5")
-        XCTAssertFalse(io.models[io.current].fast, "Fast is not touched")
-        XCTAssertEqual(try Data(contentsOf: url), original, "The new-session default must stay as is")
-        XCTAssertNil(outcome.warning)
-    }
-
-    func testFilterIsTypedOneCharacterAtATime() throws {
-        let io = FakeCursor(configURL: url)
-        _ = try driver(io).apply(AgentPreset(model: "Claude Opus 5.5", effort: "high"))
-        let filterTyped = io.typed.filter { $0 != "/model" }
-        XCTAssertTrue(filterTyped.allSatisfy { $0.count == 1 }, "Sent as one chunk, cursor treats it as a paste and ignores it: \(filterTyped)")
-        XCTAssertFalse(filterTyped.isEmpty)
-    }
-
-    func testSkipsTheEditorWhenTheRowAlreadyShowsTheEffort() throws {
-        let io = FakeCursor(configURL: url)
-        _ = try driver(io).apply(AgentPreset(model: "Grok 4.7", effort: "high"))
-        XCTAssertFalse(io.presses.contains(.tab), "Already High, so parameter editing is not opened")
-    }
-
-    func testUnknownModelClosesTheListAndTypesNothingElse() {
-        let io = FakeCursor(configURL: url)
-        XCTAssertThrowsError(try driver(io).apply(AgentPreset(model: "No Such Model", effort: "high")))
-        XCTAssertEqual(io.mode, .idle, "Closes the list with Esc and returns")
-        XCTAssertEqual(io.input, "")
-        XCTAssertEqual(io.current, 1)
-        XCTAssertEqual(try? Data(contentsOf: url), original)
-    }
-
-    func testUnsupportedEffortIsRefusedAndNothingIsSelected() {
-        let io = FakeCursor(configURL: url)
-        XCTAssertThrowsError(try driver(io).apply(AgentPreset(model: "Grok 4.7", effort: "max")))
-        XCTAssertEqual(io.mode, .idle)
-        XCTAssertEqual(io.current, 1)
-        XCTAssertEqual(io.models[1].effort, "High")
-    }
-
-    func testRefusesWithADraftOrWhileBusy() {
-        let draft = FakeCursor(configURL: url)
-        draft.input = "쓰던 글"
-        XCTAssertThrowsError(try driver(draft).apply(AgentPreset(model: "Grok 4.7", effort: "low")))
-        XCTAssertEqual(draft.typed, [])
-        let busy = FakeCursor(configURL: url)
-        busy.busyFooter = true
-        XCTAssertThrowsError(try driver(busy).apply(AgentPreset(model: "Grok 4.7", effort: "low")))
-        XCTAssertEqual(busy.typed, [])
-    }
-
-    func testRunEverythingLabelIsNotPartOfTheModelLine() throws {
-        // Measured 2026-10-11 (`cursor-agent --yolo`): the switch happened, but it also read `Run Everything` at the right of the model line and stopped, saying it had not changed.
-        let io = FakeCursor(configURL: url)
-        io.runEverything = true
-        XCTAssertEqual(try driver(io).apply(AgentPreset(model: "Claude Opus 5.5", effort: "high")).confirmations, ["Using Claude Opus 5.5 300K High"])
-        XCTAssertEqual(try driver(io).stepEffort(up: true).confirmations, ["Using Claude Opus 5.5 300K Extra High"])
-        XCTAssertEqual(try Data(contentsOf: url), original, "The new-session default stays as is")
-    }
-
-    func testEffortStepWaitsUntilTheListCursorIsOnTheCurrentModel() throws {
-        // Measured 2026-10-11: the instant the list opened the cursor was on the top line (Auto), and Tab pressed there stopped it with "Auto has no effort" (2 of 8 times).
-        let io = FakeCursor(configURL: url)
-        io.lateCursor = 5
-        XCTAssertEqual(try driver(io).stepEffort(up: true).confirmations, ["Using Grok 4.7 256K Extra High"])
-        XCTAssertEqual(io.current, 1)
-        // If it never arrives at that model, Tab is not pressed on any row.
-        let never = FakeCursor(configURL: url)
-        never.lateCursor = 100_000
-        XCTAssertThrowsError(try driver(never).stepEffort(up: true))
-        XCTAssertFalse(never.presses.contains(.tab))
-        XCTAssertEqual(never.mode, .idle)
-        XCTAssertEqual(never.current, 1)
-        XCTAssertEqual(never.models[1].effort, "High")
-    }
-
-    func testStepsEffortAndStopsAtTheEnds() throws {
-        let io = FakeCursor(configURL: url)
-        XCTAssertEqual(try driver(io).stepEffort(up: true).confirmations, ["Using Grok 4.7 256K Extra High"])
-        XCTAssertThrowsError(try driver(io).stepEffort(up: true)) { XCTAssertTrue(($0 as? SlashCommandError)?.nothingToDo == true) }
-        XCTAssertEqual(io.mode, .idle)
-        XCTAssertFalse(io.models[1].fast, "At the last step Enter must not go to Fast")
-        for _ in 0..<3 { _ = try driver(io).stepEffort(up: false) }
-        XCTAssertEqual(io.models[1].effort, "Low")
-        XCTAssertThrowsError(try driver(io).stepEffort(up: false)) { XCTAssertTrue(($0 as? SlashCommandError)?.nothingToDo == true) }
-        XCTAssertFalse(io.models[1].fast)
-    }
-
-    func testKeepDefaultsOffLeavesTheSavedModel() throws {
-        let io = FakeCursor(configURL: url)
-        _ = try driver(io, keepDefaults: false).apply(AgentPreset(model: "Claude Opus 5.5", effort: "low"))
-        XCTAssertNotEqual(try Data(contentsOf: url), original)
-    }
-
-    func testSummaryForCursorStatusLine() {
-        let target = Target(host: .orca(handle: "h"), agent: .cursor, label: "t")
-        let result = SwitchResult(target: target, slotName: "", preset: AgentPreset(model: "x", effort: "high"),
-                                  warning: nil, confirmations: ["Using Grok 4.7 256K Extra High"], pendingRestore: nil)
-        XCTAssertEqual(result.summary, "Grok 4.7 · Extra High")
-    }
-}
-
 // MARK: - antigravity (agy)
 
 final class AgyScreenTests: KoreanMessagesTestCase {
@@ -2907,12 +2514,11 @@ final class AgyScreenTests: KoreanMessagesTestCase {
     }
 
     func testOtherAgentsAreNotAntigravity() throws {
-        for name in ["claude-idle", "codex-idle", "grok-idle", "cursor-idle"] {
+        for name in ["claude-idle", "codex-idle", "grok-idle"] {
             XCTAssertFalse(AgyScreen.idle(try screen(name)), name)
             XCTAssertNil(AgyScreen.picker(try screen(name)), name)
         }
         XCTAssertFalse(GrokScreen.idle(try screen("agy-idle")))
-        XCTAssertFalse(CursorScreen.idle(try screen("agy-idle")))
     }
 }
 
@@ -3105,7 +2711,7 @@ final class AntigravityDriverTests: KoreanMessagesTestCase {
                                   warning: nil, confirmations: ["Model set to Gemini 3.7 Flash (Medium)"], pendingRestore: nil)
         XCTAssertEqual(result.summary, "Gemini 3.7 Flash · Medium")
         XCTAssertEqual(AgentProcesses.agent(forCommandLine: "agy"), .antigravity)
-        XCTAssertEqual(AgentProcesses.agent(forCommandLine: "/Users/x/.local/bin/cursor-agent --use-system-ca /x/index.js"), .cursor)
+        XCTAssertNil(AgentProcesses.agent(forCommandLine: "/Users/x/.local/bin/cursor-agent --use-system-ca /x/index.js"))
         XCTAssertEqual(AgentProcesses.agent(forCommandLine: "grok"), .grok)
         let slot = Slot(antigravity: AgentPreset(model: "Gemini 3.8 Flash", effort: "high"))
         XCTAssertEqual(try JSONDecoder().decode(Slot.self, from: JSONEncoder().encode(slot)), slot)
@@ -3198,7 +2804,7 @@ final class OpenCodeScreenTests: KoreanMessagesTestCase {
     }
 
     func testOtherAgentsAreNotOpenCode() throws {
-        for name in ["claude-idle", "codex-idle", "grok-idle", "cursor-idle", "agy-idle"] {
+        for name in ["claude-idle", "codex-idle", "grok-idle", "agy-idle"] {
             XCTAssertFalse(OpenCodeScreen.idle(try screen(name)), name)
             XCTAssertNil(OpenCodeScreen.dialog(try screen(name)), name)
         }
@@ -3606,20 +3212,6 @@ final class DefaultsRestoredWhenTheScreenGoesBlindTests: KoreanMessagesTestCase 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "[ui]\nyolo = false\n")
     }
 
-    func testCursor() throws {
-        let url = temp("cursor.json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try JSONSerialization.data(withJSONObject: ["version": 1, "model": ["modelId": "Grok 4.7"], "selectedModel": ["modelId": "Grok 4.7"],
-                                                    "modelSelectionHistory": ["Grok 4.7"], "modelParameters": ["Grok 4.7": ["High"]], "hints": true],
-                                   options: [.prettyPrinted, .sortedKeys]).write(to: url)
-        let original = try Data(contentsOf: url)
-        let fake = FakeCursor(configURL: url)
-        let driver = CursorDriver(io: GoesBlind(fake, afterEnters: 2), sleep: { _ in }, defaults: CursorDefaults(url: url), keepDefaults: true)
-        XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Claude Opus 5.5", effort: "medium")))
-        XCTAssertEqual(fake.models[fake.current].name, "Claude Opus 5.5", "Positive control")
-        XCTAssertEqual(try Data(contentsOf: url), original)
-    }
-
     func testAntigravity() throws {
         let url = temp("agy.json")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -3646,50 +3238,9 @@ final class DefaultsRestoredWhenTheScreenGoesBlindTests: KoreanMessagesTestCase 
     }
 }
 
-final class CursorEffortLabelTests: KoreanMessagesTestCase {
-    private var url: URL!
-
-    override func setUpWithError() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-label-\(UUID().uuidString).json")
-        try JSONSerialization.data(withJSONObject: ["version": 1, "model": ["modelId": "Grok 4.7"]], options: [.sortedKeys]).write(to: url)
-    }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
-
-    private func driver(_ io: FakeCursor) -> CursorDriver {
-        CursorDriver(io: io, sleep: { _ in }, defaults: CursorDefaults(url: url), keepDefaults: true)
-    }
-
-    func testHighIsNotExtraHigh() throws {
-        // Pressing preset high on a model that is currently Extra High must go down — it must not be left alone just because the word High is in it.
-        let io = FakeCursor(configURL: url)
-        io.models[1].effort = "Extra High"
-        let outcome = try driver(io).apply(AgentPreset(model: "Grok 4.7", effort: "high"))
-        XCTAssertEqual(io.models[1].effort, "High")
-        XCTAssertEqual(outcome.confirmations, ["Using Grok 4.7 256K High"])
-        XCTAssertTrue(io.presses.contains(.tab), "Opened parameter editing and matched")
-        // The reverse direction too.
-        _ = try driver(io).apply(AgentPreset(model: "Grok 4.7", effort: "xhigh"))
-        XCTAssertEqual(io.models[1].effort, "Extra High")
-    }
-
-    func testStatusWithFastSuffixStillParses() {
-        XCTAssertEqual(CursorScreen.parse(status: "Grok 4.7 256K Medium Fast").effort, "Medium")
-        XCTAssertEqual(CursorScreen.parse(status: "Grok 4.7 256K Medium Fast").name, "Grok 4.7")
-    }
-
-    func testModelWithoutParametersIsSelectedWithoutAnEffort() throws {
-        let io = FakeCursor(configURL: url)
-        let outcome = try driver(io).apply(AgentPreset(model: "Auto", effort: "high"))
-        XCTAssertEqual(io.models[io.current].name, "Auto")
-        XCTAssertEqual(outcome.confirmations, ["Using Auto"])
-        XCTAssertFalse(io.presses.contains(.tab), "Does not open editing on a row without parameters")
-    }
-}
-
 final class LaunchSupportTests: KoreanMessagesTestCase {
     func testAgentsThatTakeAnIdNeverGetTheOnScreenName() {
-        for agent in [Agent.cursor, .antigravity, .opencode] {
+        for agent in [Agent.antigravity, .opencode] {
             XCTAssertNotNil(Launch.listing(agent: agent), agent.rawValue)
             let command = Launch.command(agent: agent, preset: AgentPreset(model: "GLM-5.3-Flash OpenCode Go", effort: "high"))
             XCTAssertFalse(command.contains("GLM-5.3-Flash OpenCode Go"), "The on-screen name is not passed to --model")
@@ -3700,74 +3251,6 @@ final class LaunchSupportTests: KoreanMessagesTestCase {
                        ["opencode", "--model", "opencode-go/glm-5.3-flash"])
     }
 
-    /// Lines taken from the 2026-10-11 output of `cursor-agent models` (2026.10.01-e373342). The `Fast` lines end with zero-width characters.
-    static let cursorListing = """
-    Available models
-
-    auto - Auto (default)
-    gpt-5.3-codex-low - Codex 5.3 Low
-    gpt-5.3-codex - Codex 5.3
-    gpt-5.3-codex-high - Codex 5.3 High
-    composer-2.5 - Composer 2.5
-    composer-2.5-fast - Composer 2.5 Fast
-    claude-opus-5-thinking-high - Claude Opus 5 1M Thinking
-    claude-opus-5-low - Claude Opus 5 1M Low
-    claude-opus-5-high - Claude Opus 5 1M
-    claude-opus-5-thinking-xhigh - Claude Opus 5 1M Extra High Thinking
-    claude-fable-5-thinking-high - Claude Fable 5 1M Thinking (NO ZDR)
-    grok-4.7-medium - Grok 4.7  Medium
-    grok-4.7-medium-fast - Grok 4.7  Medium Fast\u{200B}\u{200B}
-    grok-4.7-high - Grok 4.7  High
-    grok-4.7-high-fast - Grok 4.7  High Fast\u{200B}\u{200B}
-    grok-4.7-xhigh - Grok 4.7  Extra High
-    claude-opus-5-5-low - Claude Opus 5.5 1M Low
-    claude-opus-5-5-medium - Claude Opus 5.5 1M
-    claude-opus-5-5-medium-fast - Claude Opus 5.5 1M Fast
-    claude-opus-5-5-high - Claude Opus 5.5 1M High
-    claude-opus-5-5-xhigh - Claude Opus 5.5 1M Extra High
-    gpt-5.5-none - GPT-5.5 1M None
-    gpt-5.5-extra-high - GPT-5.5 1M Extra High
-    claude-haiku-5-5-low - Claude Haiku 5.5 Low No Thinking
-    claude-haiku-5-5-thinking-low - Claude Haiku 5.5 Low
-    gemini-3.1-pro - Gemini 3.1 Pro
-
-    Tip: use --model <id> (or /model <id> in interactive mode) to switch. Parameterized models also accept quoted overrides, e.g. --model 'claude-opus-4-8[context=1m,effort=high,fast=false]'.
-    """
-
-    func testCursorIdComesFromItsModelList() throws {
-        func id(_ model: String, _ effort: String) throws -> String {
-            try Launch.resolve(agent: .cursor, preset: AgentPreset(model: model, effort: effort), listing: Self.cursorListing).model
-        }
-        XCTAssertEqual(try id("Grok 4.7", "high"), "grok-4.7-high", "Fast lines are not chosen")
-        XCTAssertEqual(try id("Grok 4.7", "xhigh"), "grok-4.7-xhigh", "Extra High is not High")
-        XCTAssertEqual(try id("grok 4.7", "medium"), "grok-4.7-medium")
-        // A line without a label is that model's default effort — it differs per model, so read it from the end of the id.
-        XCTAssertEqual(try id("Claude Opus 5.5", "medium"), "claude-opus-5-5-medium")
-        XCTAssertEqual(try id("Claude Opus 5.5", "high"), "claude-opus-5-5-high")
-        XCTAssertEqual(try id("Claude Opus 5", "high"), "claude-opus-5-high", "The one without the Thinking marker comes first")
-        XCTAssertEqual(try id("Claude Opus 5", "xhigh"), "claude-opus-5-thinking-xhigh", "If that effort exists only on the Thinking side, use that")
-        XCTAssertEqual(try id("Claude Haiku 5.5", "low"), "claude-haiku-5-5-thinking-low", "'No Thinking' is also the non-default side")
-        XCTAssertEqual(try id("Claude Fable 5", "high"), "claude-fable-5-thinking-high", "The tag (NO ZDR) is not part of the name")
-        XCTAssertEqual(try id("GPT-5.5", "xhigh"), "gpt-5.5-extra-high")
-        XCTAssertEqual(try id("GPT-5.5", "none"), "gpt-5.5-none")
-        XCTAssertEqual(try id("Codex 5.3", "high"), "gpt-5.3-codex-high")
-        // A model without effort only matches the model.
-        XCTAssertEqual(try id("Auto", "high"), "auto")
-        XCTAssertEqual(try id("Composer 2.5", "high"), "composer-2.5")
-        XCTAssertEqual(try id("Gemini 3.1 Pro", "low"), "gemini-3.1-pro")
-        XCTAssertThrowsError(try id("Grok 4.7", "max")) {
-            XCTAssertEqual(($0 as? SlashCommandError)?.message, loc("Cursor '%@' has no effort '%@' (%@).", "Grok 4.7", "max", "Medium, High, Extra High"))
-        }
-        XCTAssertThrowsError(try id("Codex 5.3", "medium"), "A line with neither a label nor an id ending is not guessed to be medium")
-        XCTAssertThrowsError(try id("Grok 9", "high")) {
-            XCTAssertEqual(($0 as? SlashCommandError)?.message, loc("'%@' is not in the Cursor model list.", "Grok 9"))
-        }
-        XCTAssertEqual(Launch.command(agent: .cursor, preset: AgentPreset(model: "Grok 4.7", effort: "high"), model: "grok-4.7-high", extra: ["--yolo"]),
-                       ["cursor-agent", "--model", "grok-4.7-high", "--yolo"])
-        XCTAssertTrue(Launch.savesLaunchModelAsDefault(agent: .cursor))
-        for agent in [Agent.claude, .codex, .grok, .antigravity, .opencode] { XCTAssertFalse(Launch.savesLaunchModelAsDefault(agent: agent), agent.rawValue) }
-    }
-
     func testOpenCodeHelpTellsWhetherItTakesAModel() {
         // Help of 1.18.35.
         XCTAssertTrue(Launch.openCodeTakesModel(help: "Options:\n  -m, --model         model to use in the format of provider/model   [string]\n      --prompt        prompt to use"))
@@ -3776,173 +3259,6 @@ final class LaunchSupportTests: KoreanMessagesTestCase {
         XCTAssertFalse(Launch.openCodeTakesModel(help: two))
         XCTAssertFalse(Launch.openCodeTakesModel(help: "FLAGS\n  --models-dir string"), "Not fooled by another option having the same prefix")
     }
-
-    // MARK: Restoring the default after launch (cursor)
-
-    private func launchFiles() -> (defaults: URL, record: URL) {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("launch-cursor-\(UUID().uuidString)")
-        let files = (base.appendingPathExtension("json"), base.appendingPathExtension("record.json"))
-        addTeardownBlock {
-            for url in [files.0, files.1, URL(fileURLWithPath: files.1.path + ".lock")] { try? FileManager.default.removeItem(at: url) }
-        }
-        return files
-    }
-
-    /// The form cursor writes after opening with that id (measured 2026-10-11: `grok-4.7-high` → modelId `grok-4.7`).
-    private func cursorWrites(_ modelID: String, to url: URL, aliases: [String] = []) throws {
-        var object = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]) ?? ["version": 1]
-        object["model"] = ["modelId": modelID, "displayModelId": aliases.first ?? modelID, "aliases": aliases]
-        object["selectedModel"] = ["modelId": modelID]
-        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).write(to: url)
-    }
-
-    private func savedModel(_ url: URL) -> String? {
-        (((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any])?["model"] as? [String: Any])?["modelId"] as? String
-    }
-
-    #if os(macOS)
-    func testLaunchPutsBackOnlyWhatItsOwnLaunchWrote() throws {
-        let (url, record) = launchFiles()
-        try JSONSerialization.data(withJSONObject: ["version": 1, "hints": true], options: [.prettyPrinted, .sortedKeys]).write(to: url)
-        let ticket = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        var round = 0
-        let restored = LaunchDefaults.keep(agent: .cursor, ticket: ticket, defaults: url, record: record, rounds: 30, sleep: { _ in
-            round += 1
-            // The agent writes twice right after opening (measured).
-            if round == 2 || round == 4 { try? self.cursorWrites("claude-opus-5-5", to: url) }
-        })
-        XCTAssertEqual(restored, 2)
-        XCTAssertNil(savedModel(url), "There was no model key before the launch")
-        let left = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        XCTAssertEqual(left["hints"] as? Bool, true, "Other keys unchanged")
-        XCTAssertLessThanOrEqual(round, 4 + 20, "After the first restore, watch for only 3 more seconds")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: record.path), "Deletes the record when finished")
-    }
-    #endif
-
-    #if os(macOS)
-    func testLaunchLeavesAnotherSessionsChangeAlone() throws {
-        // Review (2026-10-11): during the one minute of watching, it must not revert a default that another session changed on purpose.
-        let (url, record) = launchFiles()
-        try JSONSerialization.data(withJSONObject: ["version": 1], options: [.sortedKeys]).write(to: url)
-        try cursorWrites("grok-4.7", to: url)
-        let ticket = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        var round = 0
-        let restored = LaunchDefaults.keep(agent: .cursor, ticket: ticket, defaults: url, record: record, rounds: 12, sleep: { _ in
-            round += 1
-            if round == 2 { try? self.cursorWrites("gemini-3.7-flash", to: url) }   // a model chosen by another session
-            if round == 5 { try? self.cursorWrites("claude-opus-5-5", to: url) }    // after that, the session we opened writes
-        })
-        XCTAssertEqual(restored, 1)
-        XCTAssertEqual(savedModel(url), "gemini-3.7-flash", "The value another session changed is the new baseline — only the opened model is restored")
-    }
-    #endif
-
-    #if os(macOS)
-    func testOverlappingLaunchesShareTheStateFromBeforeTheFirst() throws {
-        // Review (2026-10-11): if opened again before the value written by the previous launch is restored, that momentary value is taken as the pre-launch one and the watchers fight each other.
-        let (url, record) = launchFiles()
-        try JSONSerialization.data(withJSONObject: ["version": 1], options: [.sortedKeys]).write(to: url)
-        try cursorWrites("grok-4.7", to: url)
-        let first = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        try cursorWrites("claude-opus-5-5", to: url)   // The first launch wrote and it has not been restored yet
-        let second = try LaunchDefaults.begin(agent: .cursor, model: "gemini-3.7-flash-high", defaults: url, record: record)
-        // Second watcher: the value the first launch wrote is also a live launch's model, so it is restored.
-        var round = 0
-        XCTAssertEqual(LaunchDefaults.keep(agent: .cursor, ticket: second, defaults: url, record: record, rounds: 6, sleep: { _ in
-            round += 1
-            if round == 3 { try? self.cursorWrites("gemini-3.7-flash", to: url) }
-        }), 2)
-        XCTAssertEqual(savedModel(url), "grok-4.7")
-        // Even if the first watcher runs late, it sees the same baseline.
-        try cursorWrites("gemini-3.7-flash", to: url)
-        XCTAssertEqual(LaunchDefaults.keep(agent: .cursor, ticket: first, defaults: url, record: record, rounds: 3, sleep: { _ in }), 0,
-                       "The second launch is finished — that model now belongs not to a live launch but is a value someone else changed")
-        XCTAssertEqual(savedModel(url), "gemini-3.7-flash")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: record.path))
-    }
-    #endif
-
-    #if os(macOS)
-    func testLaunchWithNoSettingsFileBefore() throws {
-        let (url, record) = launchFiles()
-        let ticket = try LaunchDefaults.begin(agent: .cursor, model: "auto", defaults: url, record: record)
-        var round = 0
-        XCTAssertEqual(LaunchDefaults.keep(agent: .cursor, ticket: ticket, defaults: url, record: record, rounds: 4, sleep: { _ in
-            round += 1
-            if round == 1 { try? self.cursorWrites("default", to: url, aliases: ["auto"]) }
-        }), 1)
-        XCTAssertNil(savedModel(url), "Only the model key is removed from the file the agent created")
-        // If the file cannot be read, stop before opening.
-        try Data("not json".utf8).write(to: url)
-        XCTAssertThrowsError(try LaunchDefaults.begin(agent: .cursor, model: "auto", defaults: url, record: record))
-        // A record with only finished launches is not used as a baseline (when the watcher died and the record remained).
-        try JSONSerialization.data(withJSONObject: ["version": 1], options: [.sortedKeys]).write(to: url)
-        try cursorWrites("grok-4.7", to: url)
-        let old = Date(timeIntervalSinceNow: -600)
-        _ = try LaunchDefaults.begin(agent: .cursor, model: "auto", defaults: url, record: record, now: old)
-        try cursorWrites("gemini-3.7-flash", to: url)
-        let fresh = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        try cursorWrites("claude-opus-5-5", to: url)
-        XCTAssertEqual(LaunchDefaults.keep(agent: .cursor, ticket: fresh, defaults: url, record: record, rounds: 2, sleep: { _ in }), 1)
-        XCTAssertEqual(savedModel(url), "gemini-3.7-flash", "Not the baseline (grok-4.7) of the launch 10 minutes ago")
-    }
-    #endif
-
-    func testWhichSavedModelALaunchIdWrites() {
-        // The eight pairs measured on 2026-10-11.
-        let pairs = [("grok-4.7-high", "grok-4.7"), ("claude-opus-5-5-medium", "claude-opus-5-5"), ("composer-2.5", "composer-2.5"),
-                     ("gpt-5.5-extra-high", "gpt-5.5"), ("claude-opus-5-thinking-high", "claude-opus-5"), ("cursor-grok-4.6-high", "grok-4.6"),
-                     ("gemini-3.7-flash-high", "gemini-3.7-flash")]
-        for (launch, saved) in pairs {
-            XCTAssertTrue(LaunchDefaults.wrote(launch: launch, model: ["modelId": saved, "displayModelId": saved, "aliases": [String]()]), launch)
-        }
-        XCTAssertTrue(LaunchDefaults.wrote(launch: "auto", model: ["modelId": "default", "displayModelId": "auto", "aliases": ["auto"]]))
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "grok-4.7-high", model: ["modelId": "grok-4.6"]))
-        // Another model with only the same prefix — both ways (review 2026-10-11: opened with 5.5 and took the 5 saved by someone else as what I wrote).
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "claude-opus-5-high", model: ["modelId": "claude-opus-5-5"]))
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "claude-opus-5-5-high", model: ["modelId": "claude-opus-5"]))
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "claude-opus-5-5-thinking-max-fast", model: ["modelId": "claude-opus-5"]))
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "gpt-5.4-mini-high", model: ["modelId": "gpt-5.4"]))
-        XCTAssertTrue(LaunchDefaults.wrote(launch: "claude-4.6-sonnet-medium-thinking", model: ["modelId": "claude-4.6-sonnet"]))
-        XCTAssertTrue(LaunchDefaults.wrote(launch: "claude-opus-5-5-thinking-max-fast", model: ["modelId": "claude-opus-5-5"]))
-        XCTAssertFalse(LaunchDefaults.wrote(launch: "grok-4.7-high", model: [:]))
-    }
-
-    #if os(macOS)
-    func testLaunchLeavesASimilarlyNamedModelSavedByAnotherSession() throws {
-        let (url, record) = launchFiles()
-        try JSONSerialization.data(withJSONObject: ["version": 1], options: [.sortedKeys]).write(to: url)
-        try cursorWrites("grok-4.7", to: url)
-        let ticket = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        var round = 0
-        XCTAssertEqual(LaunchDefaults.keep(agent: .cursor, ticket: ticket, defaults: url, record: record, rounds: 6, sleep: { _ in
-            round += 1
-            if round == 2 { try? self.cursorWrites("claude-opus-5", to: url) }   // another session chose Opus 5
-        }), 0)
-        XCTAssertEqual(savedModel(url), "claude-opus-5", "The Opus 5 chosen by someone else stays — what we opened is Opus 5.5")
-    }
-    #endif
-
-    #if os(macOS)
-    func testRestoringAnotherLaunchDoesNotCutThisLaunchsWatchShort() throws {
-        // Review (2026-10-11): B's watcher restored A's write and then shortened to 3 seconds because it had restored, and after 5 seconds nobody restored what B wrote.
-        let (url, record) = launchFiles()
-        try JSONSerialization.data(withJSONObject: ["version": 1], options: [.sortedKeys]).write(to: url)
-        try cursorWrites("grok-4.7", to: url)
-        _ = try LaunchDefaults.begin(agent: .cursor, model: "claude-opus-5-5-high", defaults: url, record: record)
-        let second = try LaunchDefaults.begin(agent: .cursor, model: "gemini-3.7-flash-high", defaults: url, record: record)
-        var round = 0
-        let restored = LaunchDefaults.keep(agent: .cursor, ticket: second, defaults: url, record: record, rounds: 60, sleep: { _ in
-            round += 1
-            if round == 1 { try? self.cursorWrites("claude-opus-5-5", to: url) }      // A writes — B's watcher restores it
-            if round == 35 { try? self.cursorWrites("gemini-3.7-flash", to: url) }    // 5 seconds later (past 3 seconds) B writes
-        })
-        XCTAssertEqual(restored, 2)
-        XCTAssertEqual(savedModel(url), "grok-4.7", "What B wrote late was also restored")
-        XCTAssertEqual(round, 35 + 20, "Shortens to 3 seconds only after restoring its own")
-    }
-    #endif
 
     /// Lines taken from the 2026-10-11 output of `agy models` (agy 1.3.3).
     static let agyModels = """
@@ -4172,12 +3488,6 @@ final class AbsentOrUnreadableDefaultsTests: KoreanMessagesTestCase {
         try "\n[models]\ndefault = \"grok-4.7\"\ndefault_reasoning_effort = \"high\"\n".write(to: grok, atomically: true, encoding: .utf8)
         XCTAssertEqual(GrokDefaults(url: grok).restore(to: .absent), .restored)
         XCTAssertFalse(FileManager.default.fileExists(atPath: grok.path))
-
-        let cursor = temp("cursor.json")
-        defer { try? FileManager.default.removeItem(at: cursor) }
-        try JSONSerialization.data(withJSONObject: ["model": ["modelId": "a"], "selectedModel": ["modelId": "a"], "modelSelectionHistory": ["a"], "modelParameters": [:]]).write(to: cursor)
-        XCTAssertEqual(CursorDefaults(url: cursor).restore(to: .absent), .restored)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: cursor.path))
 
         let agy = temp("agy.json")
         defer { try? FileManager.default.removeItem(at: agy) }
