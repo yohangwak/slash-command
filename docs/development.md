@@ -42,10 +42,9 @@ These exist because each of them has gone wrong once.
 
 - **Use a separate test session.** Never send test input to a session doing real work.
 - **Read the screen before sending anything** to the test session.
-- **Copy each agent's defaults file before the test and compare it afterwards.** A hash alone cannot tell you what changed. The files: `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.grok/config.toml`, `~/.cursor/cli-config.json` (it holds credentials, so never print it), `~/.gemini/antigravity-cli/settings.json`, `~/.local/state/opencode/model.json`.
+- **Copy each agent's defaults file before the test and compare it afterwards.** A hash alone cannot tell you what changed. The files: `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.grok/config.toml`, `~/.gemini/antigravity-cli/settings.json`, `~/.local/state/opencode/model.json`.
 - **If a file differs, restore only the key your test changed.** Other sessions write these files too, and so does the user.
 - **Write the target on the command line literally.** In zsh, `$T` holding `--orca <handle> --agent claude` is passed as one argument. The target is then dropped and the command addresses the frontmost session.
-- **Cursor writes its defaults file as soon as the model list opens.** Opening `/model` by hand in a test session leaves that model as the default.
 - A target named on the command line skips detection. Check detection separately with `where` and `doctor`.
 - A low window for testing: `tmux -L sctest new-session -d -s sctest -x 90 -y 14 claude`, then `--tmux sctest:0.0 --tmux-socket sctest`. It touches neither the screen nor the focus. Finish with `tmux -L sctest kill-server`.
 

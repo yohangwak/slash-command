@@ -11,7 +11,7 @@
 
 Slash Command は macOS のメニューバーアプリ、そして Windows のトレイアプリです。ターミナルで **⇧⌥1 … ⇧⌥9**(Windows では **Shift+Alt+1 … 9**)を押すと、最前面のセッションのエージェントがそのプリセットの **モデル + effort** に切り替わります。**⇧⌥=** と **⇧⌥-** は effort を一段階上げ下げします。
 
-**Claude Code、Codex、Grok、Cursor Agent、Antigravity、OpenCode** に対応し、macOS では **Ghostty、Orca、iTerm2、WezTerm、kitty**、Windows では **Windows Terminal、Orca、WezTerm** で動作します。
+**Claude Code、Codex、Grok、Antigravity、OpenCode** に対応し、macOS では **Ghostty、Orca、iTerm2、WezTerm、kitty**、Windows では **Windows Terminal、Orca、WezTerm** で動作します。
 macOS では、Orca のチャット UI でも Claude と Codex に対応します。
 
 - `/model` を入力して、該当の行を探し、effort を設定する代わりに、**キー一つ**で済みます。
@@ -146,7 +146,7 @@ Windows:
 |---|---|
 | Windows Terminal | 設定不要。Windows Terminal の外から引き渡されたペイン(スタートメニューから開いたシェルを Windows が Windows Terminal に渡した場合)には対応していません |
 | Orca | 設定不要 |
-| WezTerm | 設定不要。WSL・tmux・SSH を実行しているペインには対応していません。Grok、Cursor Agent、Antigravity、OpenCode は `keepDefaults` をオフにした場合のみ切り替えます |
+| WezTerm | 設定不要。WSL・tmux・SSH を実行しているペインには対応していません。Grok、Antigravity、OpenCode は `keepDefaults` をオフにした場合のみ切り替えます |
 
 Windows では、管理者として実行したウィンドウ、WSL、tmux、Warp、VS Code のターミナルには対応していません。Windows で OpenCode を切り替えるには `keepDefaults` をオフにしてください。
 
@@ -154,7 +154,7 @@ Slash Command は画面を読み取って各エージェント自身のモデル
 
 ## プライバシー
 
-Slash Command にはネットワーク通信のコードがありません。ターミナルの画面は、何を送るかを判断するためだけに読み取ります。ログ(macOS は `~/Library/Logs/SlashCommand/slashcommand.log`、Windows は `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)には、押したキー、結果、所要時間が記録されます。画面に表示されていた内容は一切記録されません。設定またはメニューの「問題を報告…」は、バージョン番号(Slash Command・OS・エージェント)を入力済みにした GitHub の Issue フォームをブラウザで開きます。これらの番号はページを開いた時点でアドレスに含まれて GitHub に届き、Issue は送信したときにだけ投稿されます。 設定の **モデル一覧を更新** だけは、押したときに限りオンラインに問い合わせるものを実行します。この Mac で `cursor-agent models` と `agy models` を実行し、それらのコマンドがサインイン済みのアカウントで各自のサービスに問い合わせます。プロンプトは送られず、Slash Command 自身は引き続き接続を開きません。
+Slash Command にはネットワーク通信のコードがありません。ターミナルの画面は、何を送るかを判断するためだけに読み取ります。ログ(macOS は `~/Library/Logs/SlashCommand/slashcommand.log`、Windows は `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)には、押したキー、結果、所要時間が記録されます。画面に表示されていた内容は一切記録されません。設定またはメニューの「問題を報告…」は、バージョン番号(Slash Command・OS・エージェント)を入力済みにした GitHub の Issue フォームをブラウザで開きます。これらの番号はページを開いた時点でアドレスに含まれて GitHub に届き、Issue は送信したときにだけ投稿されます。 設定の **モデル一覧を更新** だけは、押したときに限りオンラインに問い合わせるものを実行します。この Mac で `agy models` を実行し、そのコマンドがサインイン済みのアカウントで自身のサービスに問い合わせます。プロンプトは送られず、Slash Command 自身は引き続き接続を開きません。
 
 ## ドキュメント
 
@@ -179,4 +179,4 @@ Slash Command にはネットワーク通信のコードがありません。タ
 
 [MIT](LICENSE)
 
-Slash Command は独立したプロジェクトです。Anthropic、OpenAI、xAI、Cursor、Google、OpenCode、および対応する各ターミナルの開発元とは提携していません。各社の製品名は、互換性を説明する目的でのみ使用しています。
+Slash Command は独立したプロジェクトです。Anthropic、OpenAI、xAI、Google、OpenCode、および対応する各ターミナルの開発元とは提携していません。各社の製品名は、互換性を説明する目的でのみ使用しています。

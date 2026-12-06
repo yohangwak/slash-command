@@ -14,7 +14,6 @@ public enum AgentVersions {
         .claude: ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337"],
         .codex: ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.172.0", "0.173.0", "0.174.0"],
         .grok: ["1.0.46", "1.0.50", "2.0.9"],
-        .cursor: ["2026.10.01-14929f9", "2026.10.01-e373342", "2026.12.02-8b70b6c"],
         .antigravity: ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24"],
         .opencode: ["1.18.35", "2.0.25", "2.4.3", "2.4.4"],
     ]
@@ -90,20 +89,18 @@ public enum AgentVersions {
     public static func running(_ agent: Agent) -> [String] {
         #if os(macOS)
         let table = ProcessTable.snapshot()
-        let found: [(commandLine: String, executable: String)]
         if !table.entries.isEmpty {
-            found = table.entries.map { ($0.arguments.joined(separator: " "), $0.executable) }
-        } else {
-            let ps = Proc.run("/bin/ps", ["-axo", "tty=,args="], timeout: 5)
-            found = ps.ok ? ps.out.split(separator: "\n").compactMap { line in
-                let fields = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-                return fields.count == 2 && fields[0] != "??" ? (String(fields[1]), "") : nil
-            } : []
+            return running(agent, entries: table.entries)
         }
+        let ps = Proc.run("/bin/ps", ["-axo", "tty=,args="], timeout: 5)
+        let lines = ps.ok ? ps.out.split(separator: "\n").compactMap { line -> String? in
+            let fields = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            return fields.count == 2 && fields[0] != "??" ? String(fields[1]) : nil
+        } : []
         // A process that is an agent but whose version could not be read counts as "unknown"; it must not look like "none".
-        let versions = found.compactMap { entry -> String? in
-            guard AgentProcesses.agent(forCommandLine: entry.commandLine) == agent else { return nil }
-            return version(inCommandLine: entry.commandLine) ?? version(inCommandLine: entry.executable) ?? unknown
+        let versions = lines.compactMap { commandLine -> String? in
+            guard AgentProcesses.agent(forCommandLine: commandLine) == agent else { return nil }
+            return version(inCommandLine: commandLine) ?? unknown
         }
         return Array(Set(versions)).sorted()
         #else
@@ -111,17 +108,33 @@ public enum AgentVersions {
         #endif
     }
 
+    #if os(macOS)
+    static func running(_ agent: Agent, entries: [ProcessTable.Entry]) -> [String] {
+        // A process that is an agent but whose version could not be read counts as "unknown"; it must not look like "none".
+        let versions = entries.compactMap { entry -> String? in
+            guard AgentProcesses.agent(of: entry) == agent else { return nil }
+            return version(inExecutable: entry.arguments.first ?? "") ?? version(inExecutable: entry.executable) ?? unknown
+        }
+        return Array(Set(versions)).sorted()
+    }
+    #endif
+
     /// Install layouts whose executable path contains the version: claude `…/claude/versions/2.1.289` · codex `…/releases/0.160.0/bin/codex`.
     static func version(inCommandLine commandLine: String) -> String? {
         guard let first = commandLine.split(separator: " ").first else { return nil }
-        let components = first.split(separator: "/").map(String.init)
+        return version(inExecutable: String(first))
+    }
+
+    static func version(inExecutable path: String) -> String? {
+        guard !path.isEmpty else { return nil }
+        let components = path.split(separator: "/").map(String.init)
         for (index, component) in components.enumerated() where component == "versions" || component == "releases" {
             // codex's install folder can also carry a platform, like `0.160.1-aarch64-apple-darwin`.
             // Strip only the platform and keep the prerelease marker (`0.160.0-alpha.6`): it must not be mistaken for a checked stable version.
             guard index + 1 < components.count, let found = release(from: components[index + 1]) else { continue }
             return found
         }
-        // Layout installed with Homebrew: `…/Caskroom/cursor-cli/2026.10.01-e373342/…` · `…/Cellar/opencode/2.0.25/…`. The segment after the name is the version.
+        // Layout installed with Homebrew: `…/Caskroom/antigravity-cli/1.5.24/…` · `…/Cellar/opencode/2.4.4/…`. The segment after the name is the version.
         // The version of a runtime that runs the agent (`…/Cellar/node/26.8.2/bin/node`) is not the agent's version.
         for (index, component) in components.enumerated() where component == "Caskroom" || component == "Cellar" {
             guard index + 2 < components.count, let found = release(from: components[index + 2]) else { continue }
@@ -129,10 +142,22 @@ public enum AgentVersions {
             if ["node", "bun", "deno", "python", "ruby"].contains(package) { continue }
             return found
         }
+        // Grok Build 2.0 downloads the host binary as `…/.grok/downloads/agent-host-2.0.9-macos-aarch64`.
+        if let last = components.last, last.hasPrefix("agent-host-") {
+            var suffix = String(last.dropFirst("agent-host-".count))
+            if suffix.hasSuffix(".exe") { suffix.removeLast(4) }
+            for platform in ["-macos-aarch64", "-macos-x86_64", "-macos-arm64",
+                             "-linux-aarch64", "-linux-x86_64", "-linux-arm64",
+                             "-windows-x86_64", "-windows-aarch64", "-windows-arm64"] where suffix.hasSuffix(platform) {
+                suffix.removeLast(platform.count)
+                break
+            }
+            if let found = release(from: suffix) { return found }
+        }
         return nil
     }
 
-    /// Extracts the version from a folder name: `0.160.1` · `0.160.1-aarch64-apple-darwin` → `0.160.1`, `0.160.0-alpha.6-aarch64-apple-darwin` → `0.160.0-alpha.6`.
+    /// Extracts the version from a folder name: `0.160.1` · `0.160.1-aarch64-apple-darwin` → `0.160.1`.
     static func release(from folder: String) -> String? {
         var name = folder
         for platform in ["-aarch64-", "-x86_64-"] {

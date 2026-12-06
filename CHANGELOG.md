@@ -2,6 +2,12 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.2
+
+- Cursor CLI removed as a separate agent now that Cursor CLI has merged into Grok Build. `cursor-agent` and `agent` commands installed by Grok Build (`~/.grok/…`) continue to be recognised and switched as Grok; any existing `"cursor"` entries in `presets.json` are preserved untouched as unknown keys so existing configs keep loading cleanly. **Refresh Model Lists** now runs only `agy models` for Antigravity.
+- Starter presets on a fresh install now include Antigravity (`Gemini 4 Neon` high, `Gemini 4 Carbon` high, `Gemini 4 Neon` xhigh) and Grok (`grok-4.7` high, medium, xhigh) alongside Claude Code and Codex, so newly installed Antigravity and Grok sessions work immediately without opening Settings or refreshing model lists.
+- On macOS, `slashcommand doctor` now reads the running version of Grok Build 2.0 from its `agent-host-<version>-…` binary path instead of reporting `running unknown`.
+
 ## 1.0.1
 
 Checked end to end on 2026-12-05 in isolated sessions across all six agents: Claude Code, Codex, Grok, Cursor Agent, Antigravity and OpenCode.

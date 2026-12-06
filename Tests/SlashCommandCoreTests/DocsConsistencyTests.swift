@@ -70,7 +70,6 @@ final class DocsConsistencyTests: XCTestCase {
         "Claude Code": .claude,
         "Codex": .codex,
         "Grok": .grok,
-        "Cursor Agent": .cursor,
         "Antigravity": .antigravity,
         "OpenCode": .opencode,
     ]

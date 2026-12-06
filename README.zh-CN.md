@@ -11,7 +11,7 @@
 
 Slash Command 是一款 macOS 菜单栏应用,也是一款 Windows 托盘应用。在终端里按下 **⇧⌥1 … ⇧⌥9**(Windows 上为 **Shift+Alt+1 … 9**),最前面会话中的智能体就会切换到对应预设的 **模型 + effort**。**⇧⌥=** 和 **⇧⌥-** 可以把 effort 调高或调低一级。
 
-它支持 **Claude Code、Codex、Grok、Cursor Agent、Antigravity 和 OpenCode**,在 macOS 上可用于 **Ghostty、Orca、iTerm2、WezTerm 和 kitty**,在 Windows 上可用于 **Windows Terminal、Orca 和 WezTerm**。
+它支持 **Claude Code、Codex、Grok、Antigravity 和 OpenCode**,在 macOS 上可用于 **Ghostty、Orca、iTerm2、WezTerm 和 kitty**,在 Windows 上可用于 **Windows Terminal、Orca 和 WezTerm**。
 在 macOS 上，它也支持 Orca 聊天界面中的 Claude 和 Codex。
 
 - **一次按键**,不必再输入 `/model`、找到对应的选项、再设置 effort。
@@ -146,7 +146,7 @@ Windows:
 |---|---|
 | Windows Terminal | 无需设置。不支持从 Windows Terminal 外部移交过来的窗格(例如从开始菜单打开、由 Windows 交给 Windows Terminal 的 shell) |
 | Orca | 无需设置 |
-| WezTerm | 无需设置。不支持运行 WSL、tmux 或 SSH 的窗格。Grok、Cursor Agent、Antigravity 和 OpenCode 只有在关闭 `keepDefaults` 时才会在这里切换 |
+| WezTerm | 无需设置。不支持运行 WSL、tmux 或 SSH 的窗格。Grok、Antigravity 和 OpenCode 只有在关闭 `keepDefaults` 时才会在这里切换 |
 
 在 Windows 上,不支持以管理员身份运行的窗口、WSL、tmux、Warp 和 VS Code 终端。在 Windows 上,OpenCode 只有在关闭 `keepDefaults` 时才会切换。
 
@@ -154,7 +154,7 @@ Slash Command 通过读取屏幕来操作每个智能体自带的模型选择器
 
 ## 隐私
 
-Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `cursor-agent models` 和 `agy models`，由这些命令用你已登录的账户询问它们自己的服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
+Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `agy models`，由该命令用你已登录的账户询问其自身服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
 
 ## 文档
 
@@ -179,4 +179,4 @@ Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决
 
 [MIT](LICENSE)
 
-Slash Command 是一个独立项目,与 Anthropic、OpenAI、xAI、Cursor、Google、OpenCode 以及所支持终端的开发者均无关联。文中使用这些产品名称仅为说明兼容性。
+Slash Command 是一个独立项目,与 Anthropic、OpenAI、xAI、Google、OpenCode 以及所支持终端的开发者均无关联。文中使用这些产品名称仅为说明兼容性。

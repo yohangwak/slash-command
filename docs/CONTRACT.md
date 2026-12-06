@@ -26,14 +26,13 @@ What a terminal connection has to guarantee, and what the product promises. Use 
 8. **Never log screen text.** Log the hotkey, the preset, the result sentence the agent gave, and the time per step. The screen holds prompts, code and secrets.
 9. **Orca chat tabs on macOS use the runtime.** Claude and Codex chat tabs must match the visible workspace's tab order and focus and have a unique title. The app writes the chosen model and effort for that chat and checks that Orca reports the values as saved for the next message. A terminal tab viewed as a chat follows the terminal rules above.
 
-## 2′. Extra rules for the Grok, Cursor, Antigravity and OpenCode drivers
+## 2′. Extra rules for the Grok, Antigravity and OpenCode drivers
 
-- **Enter only after the text is visible.** After typing a command, confirm it shows in the input box before sending Enter, so that Enter cannot land elsewhere when the box is not taking input (OpenCode after a long answer, Cursor treating a burst as a paste).
-- **One character at a time.** Cursor treats text sent in one burst as a paste and ignores it. Type filters character by character.
+- **Enter only after the text is visible.** After typing a command, confirm it shows in the input box before sending Enter, so that Enter cannot land elsewhere when the box is not taking input (OpenCode after a long answer, for example).
 - **When the cursor is not shown as a character, count rows.** OpenCode marks the list cursor by colour only. Count down from the top filtered row to the row equal to the preset, then verify the model line afterwards.
-- **Each agent marks "working" its own way.** An empty-looking input box can belong to a working agent (Grok `Ctrl+c:cancel`, Cursor's spinner, Antigravity `esc to cancel`, OpenCode `esc interrupt`). An unknown hint line is not "idle".
+- **Each agent marks "working" its own way.** An empty-looking input box can belong to a working agent (Grok `Ctrl+c:cancel`, Antigravity `esc to cancel`, OpenCode `esc interrupt`). An unknown hint line is not "idle".
 - **Restore only those keys.** With `keepDefaults` on, restore only the model keys to their values from before the switch, and look once more 250 ms later. Leave every other key alone, whoever wrote it. The restore does not check who last wrote the model keys, so a change another session makes to those same keys during the switch is overwritten.
-- **Do not press past the end.** Compute the neighbour from the list of levels and go only there, so that a slider or radio group does not wrap or move to another row (Cursor's Fast switch, for example).
+- **Do not press past the end.** Compute the neighbour from the list of levels and go only there, so that a slider or list does not wrap or move to another row.
 
 ## 3. Known limits (outside the contract)
 

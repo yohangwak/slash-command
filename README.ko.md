@@ -11,7 +11,7 @@
 
 Slash Command 는 macOS 메뉴 막대 앱이자 Windows 트레이 앱입니다. 터미널에서 **⇧⌥1 … ⇧⌥9**(Windows 에서는 **Shift+Alt+1 … 9**) 를 누르면 맨 앞 세션의 에이전트가 그 번호 프리셋의 **모델 + effort** 로 바뀝니다. **⇧⌥=** 와 **⇧⌥-** 는 effort 만 한 단계 올리고 내립니다.
 
-**Claude Code, Codex, Grok, Cursor Agent, Antigravity, OpenCode** 를 macOS 에서는 **Ghostty, Orca, iTerm2, WezTerm, kitty**, Windows 에서는 **Windows Terminal, Orca, WezTerm** 에서 지원합니다.
+**Claude Code, Codex, Grok, Antigravity, OpenCode** 를 macOS 에서는 **Ghostty, Orca, iTerm2, WezTerm, kitty**, Windows 에서는 **Windows Terminal, Orca, WezTerm** 에서 지원합니다.
 macOS 에서는 Orca 의 채팅 UI 에서도 Claude 와 Codex 를 지원합니다.
 
 - **키 한 번.** `/model` 을 치고, 행을 찾고, effort 를 맞추는 일을 대신합니다.
@@ -146,7 +146,7 @@ Windows:
 |---|---|
 | Windows Terminal | 설정할 것 없음. Windows Terminal 밖에서 열어 넘겨받은 칸(시작 메뉴에서 연 셸을 Windows 가 Windows Terminal 에 넘긴 경우)은 지원하지 않습니다 |
 | Orca | 설정할 것 없음 |
-| WezTerm | 설정할 것 없음. WSL·tmux·SSH 를 돌리는 칸은 지원하지 않습니다. Grok, Cursor Agent, Antigravity, OpenCode 는 `keepDefaults` 를 꺼야 전환합니다 |
+| WezTerm | 설정할 것 없음. WSL·tmux·SSH 를 돌리는 칸은 지원하지 않습니다. Grok, Antigravity, OpenCode 는 `keepDefaults` 를 꺼야 전환합니다 |
 
 Windows 에서는 관리자 권한으로 띄운 창, WSL, tmux, Warp, VS Code 터미널을 지원하지 않습니다. Windows 에서 OpenCode 는 `keepDefaults` 를 꺼야 전환합니다.
 
@@ -154,7 +154,7 @@ Slash Command 는 화면을 읽으며 각 에이전트의 모델 선택창을 �
 
 ## 개인정보
 
-Slash Command 에는 네트워크 코드가 없습니다. 터미널 화면은 무엇을 보낼지 정할 때만 읽습니다. 기록 파일(macOS `~/Library/Logs/SlashCommand/slashcommand.log`, Windows `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)에는 누른 키, 결과, 걸린 시간이 남습니다. 화면에 있던 글은 남기지 않습니다. 설정이나 메뉴의 「문제 보고…」는 버전 번호(Slash Command·시스템·에이전트)를 채운 GitHub 이슈 양식을 브라우저에서 엽니다. 이 번호는 페이지가 열릴 때 주소에 담겨 GitHub에 전달되고, 이슈는 제출해야 올라갑니다. 설정의 **모델 목록 새로 고침**만은 누를 때에 한해 온라인에 묻는 것을 실행합니다. 이 맥에서 `cursor-agent models` 와 `agy models` 를 실행하고, 그 명령들이 이미 로그인된 계정으로 자기 서비스에 묻습니다. 프롬프트는 보내지 않으며 Slash Command 자신은 여전히 연결을 열지 않습니다.
+Slash Command 에는 네트워크 코드가 없습니다. 터미널 화면은 무엇을 보낼지 정할 때만 읽습니다. 기록 파일(macOS `~/Library/Logs/SlashCommand/slashcommand.log`, Windows `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)에는 누른 키, 결과, 걸린 시간이 남습니다. 화면에 있던 글은 남기지 않습니다. 설정이나 메뉴의 「문제 보고…」는 버전 번호(Slash Command·시스템·에이전트)를 채운 GitHub 이슈 양식을 브라우저에서 엽니다. 이 번호는 페이지가 열릴 때 주소에 담겨 GitHub에 전달되고, 이슈는 제출해야 올라갑니다. 설정의 **모델 목록 새로 고침**만은 누를 때에 한해 온라인에 묻는 것을 실행합니다. 이 맥에서 `agy models` 를 실행하고, 이 명령이 이미 로그인된 계정으로 자기 서비스에 묻습니다. 프롬프트는 보내지 않으며 Slash Command 자신은 여전히 연결을 열지 않습니다.
 
 ## 문서
 
@@ -179,4 +179,4 @@ Slash Command 에는 네트워크 코드가 없습니다. 터미널 화면은 �
 
 [MIT](LICENSE)
 
-Slash Command 는 독립 프로젝트입니다. Anthropic, OpenAI, xAI, Cursor, Google, OpenCode, 그리고 지원하는 터미널의 제작사와 관계가 없습니다. 제품 이름은 호환성을 설명하는 데에만 썼습니다.
+Slash Command 는 독립 프로젝트입니다. Anthropic, OpenAI, xAI, Google, OpenCode, 그리고 지원하는 터미널의 제작사와 관계가 없습니다. 제품 이름은 호환성을 설명하는 데에만 썼습니다.

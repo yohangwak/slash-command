@@ -112,7 +112,7 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
 
     func testAnAgentThatSavesDefaultsIsNotSwitchedOnAnSSHTerminalWhileDefaultsAreKept() throws {
         let active = OrcaState.Active(worktreeID: "w", tabID: "tab")
-        for agent in [Agent.grok, .cursor, .antigravity, .opencode] {
+        for agent in [Agent.grok, .antigravity, .opencode] {
             let io = NoIO()
             let switcher = Switcher(config: .starter, makeIO: { _ in io })
             var target = try OrcaState.target(in: payload(host: "ssh:box"), active: active, processAgent: { _ in agent })

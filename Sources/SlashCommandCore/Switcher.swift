@@ -43,13 +43,10 @@ public struct SwitchResult: Equatable, Sendable {
                 effort = head(text.dropFirst("Set effort level to ".count), cuts: [" (", ":"])
                 effortKnown = true
             } else if text.hasPrefix("Using ") {
-                // grok: "Using Grok 4.7 (xhigh)" · cursor: "Using Grok 4.7 256K Medium"
+                // grok: "Using Grok 4.7 (xhigh)" · opencode: "Using GLM-5.3-Flash OpenCode Go · high"
                 let label = String(text.dropFirst("Using ".count)).trimmingCharacters(in: .whitespaces)
-                // opencode: "Using GLM-5.3-Flash OpenCode Go · high"
                 let dotted = label.components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) }
-                let (name, level) = dotted.count == 2 ? (dotted[0], Optional(dotted[1]))
-                    : dotted.count == 1 && !label.contains(" · ") && label.hasSuffix(")") ? GrokScreen.parse(label: label)
-                    : CursorScreen.parse(status: label)
+                let (name, level) = dotted.count == 2 ? (dotted[0], Optional(dotted[1])) : GrokScreen.parse(label: label)
                 model = name
                 effort = level
                 if level == nil { effortKnown = false }
@@ -155,7 +152,6 @@ public struct Switcher {
     public var codexModels: () throws -> CodexModels
     public var grokModels: () -> GrokModels
     public var grokDefaults: GrokDefaults
-    public var cursorDefaults: CursorDefaults
     public var antigravityDefaults: AntigravityDefaults
     /// If nil (the default), finds the state folder «that session uses» each time it switches (`OpenCodeDefaults.resolve`).
     public var opencodeDefaults: OpenCodeDefaults?
@@ -167,7 +163,6 @@ public struct Switcher {
                 codexModels: @escaping () throws -> CodexModels = { try CodexModels.load() },
                 grokModels: @escaping () -> GrokModels = { GrokModels.load() },
                 grokDefaults: GrokDefaults = GrokDefaults(),
-                cursorDefaults: CursorDefaults = CursorDefaults(),
                 antigravityDefaults: AntigravityDefaults = AntigravityDefaults(),
                 opencodeDefaults: OpenCodeDefaults? = nil,
                 makeIO: @escaping (Target) throws -> TerminalIO = Switcher.terminalIO,
@@ -177,7 +172,6 @@ public struct Switcher {
         self.codexModels = codexModels
         self.grokModels = grokModels
         self.grokDefaults = grokDefaults
-        self.cursorDefaults = cursorDefaults
         self.antigravityDefaults = antigravityDefaults
         self.opencodeDefaults = opencodeDefaults
         self.makeIO = makeIO
@@ -316,8 +310,8 @@ public struct Switcher {
             let steps = Plans.codex(modelIndex: selection.modelIndex, displayName: selection.displayName,
                                     effortLabel: selection.effortLabel)
             return Planned(slot: chosen, preset: preset, steps: steps, fallback: nil)
-        case .grok, .cursor, .antigravity, .opencode:
-            // These agents are driven by their own drivers (`GrokDriver`, `CursorDriver`, `AntigravityDriver`) that watch the screen, not by a step list.
+        case .grok, .antigravity, .opencode:
+            // These agents are driven by their own drivers (`GrokDriver`, `AntigravityDriver`, `OpenCodeDriver`) that watch the screen, not by a step list.
             return Planned(slot: chosen, preset: preset, steps: [], fallback: nil)
         }
     }
@@ -366,9 +360,6 @@ public struct Switcher {
             let confirmations: [String]
             if target.agent == .grok {
                 let outcome = try GrokDriver(io: io, sleep: timed, models: grokModels(), defaults: grokDefaults, keepDefaults: config.keepDefaults).apply(planned.preset)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else if target.agent == .cursor {
-                let outcome = try CursorDriver(io: io, sleep: timed, defaults: cursorDefaults, keepDefaults: config.keepDefaults).apply(planned.preset)
                 (warning, confirmations) = (outcome.warning, outcome.confirmations)
             } else if target.agent == .antigravity {
                 let outcome = try AntigravityDriver(io: io, sleep: timed, defaults: antigravityDefaults, keepDefaults: config.keepDefaults).apply(planned.preset)
@@ -432,9 +423,6 @@ public struct Switcher {
             if target.agent == .grok {
                 let outcome = try GrokDriver(io: io, sleep: timedSleep, models: grokModels(), defaults: grokDefaults, keepDefaults: config.keepDefaults).stepEffort(up: up)
                 (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else if target.agent == .cursor {
-                let outcome = try CursorDriver(io: io, sleep: timedSleep, defaults: cursorDefaults, keepDefaults: config.keepDefaults).stepEffort(up: up)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
             } else if target.agent == .antigravity {
                 let outcome = try AntigravityDriver(io: io, sleep: timedSleep, defaults: antigravityDefaults, keepDefaults: config.keepDefaults).stepEffort(up: up)
                 (warning, confirmations) = (outcome.warning, outcome.confirmations)
@@ -460,7 +448,7 @@ public struct Switcher {
             }
             steps = Plans.codexEffortStep(up: up)
             preset = AgentPreset(model: "codex", effort: up ? loc("one level up") : loc("one level down"))
-        case .grok, .cursor, .antigravity, .opencode:
+        case .grok, .antigravity, .opencode:
             preconditionFailure("driver agents are handled above")
         }
         var runner = Runner(io: io, sleep: timedSleep, initial: first)

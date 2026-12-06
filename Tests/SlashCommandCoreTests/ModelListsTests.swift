@@ -2,20 +2,6 @@ import XCTest
 @testable import SlashCommandCore
 
 final class ModelListsTests: XCTestCase {
-    /// Lines shaped like `cursor-agent models` (2026.11.22, measured 2026-11-28): effort and Fast variants of one model, two spaces, a zero-width tail, a tag.
-    static let cursor = """
-    Available models
-
-    auto - Auto (default)
-    grok-4.7-high - Grok 4.7  High
-    grok-4.7-high-fast - Grok 4.7  High Fast\u{200B}\u{200B}
-    claude-opus-5-5-medium - Claude Opus 5.5 1M
-    claude-opus-5-5-high - Claude Opus 5.5 1M High
-    claude-fable-5-2-high - Claude Fable 5.2 1M (NO ZDR)
-    claude-opus-5-thinking-high - Claude Opus 5 1M Thinking
-    composer-2.5 - Composer 2.5
-    """
-
     /// Lines shaped like `agy models` (1.5.18, measured 2026-11-28).
     static let agy = """
     Fetching available models...
@@ -28,18 +14,14 @@ final class ModelListsTests: XCTestCase {
     """
 
     func testNamesAreEachModelOnceInListedOrder() {
-        XCTAssertEqual(ModelLists.names(agent: .cursor, listing: Self.cursor),
-                       ["Auto", "Grok 4.7", "Claude Opus 5.5", "Claude Fable 5.2", "Claude Opus 5", "Composer 2.5"])
         XCTAssertEqual(ModelLists.names(agent: .antigravity, listing: Self.agy),
                        ["Gemini 4 Neon", "Gemini 3.8 Flash", "Orchestrator (Neon)", "Orchestrator (Carbon)", "Claude Opus 5.5"])
-        XCTAssertEqual(ModelLists.names(agent: .codex, listing: Self.cursor), [], "Only Cursor Agent and Antigravity")
+        XCTAssertEqual(ModelLists.names(agent: .codex, listing: Self.agy), [], "Only Antigravity")
     }
 
     func testEveryNameResolvesToAnIdWithTheSameListing() throws {
-        for (agent, listing) in [(Agent.cursor, Self.cursor), (.antigravity, Self.agy)] {
-            for name in ModelLists.names(agent: agent, listing: listing) where !["Auto", "Composer 2.5"].contains(name) {
-                XCTAssertNoThrow(try Launch.resolve(agent: agent, preset: AgentPreset(model: name, effort: "high"), listing: listing), "\(agent) \(name)")
-            }
+        for name in ModelLists.names(agent: .antigravity, listing: Self.agy) {
+            XCTAssertNoThrow(try Launch.resolve(agent: .antigravity, preset: AgentPreset(model: name, effort: "high"), listing: Self.agy), name)
         }
     }
 
@@ -62,8 +44,6 @@ final class ModelListsTests: XCTestCase {
     }
 
     func testCRLFListingsAreReadLineByLine() {
-        XCTAssertEqual(ModelLists.names(agent: .cursor, listing: Self.cursor.replacingOccurrences(of: "\n", with: "\r\n")),
-                       ModelLists.names(agent: .cursor, listing: Self.cursor))
         XCTAssertEqual(ModelLists.names(agent: .antigravity, listing: Self.agy.replacingOccurrences(of: "\n", with: "\r\n")),
                        ModelLists.names(agent: .antigravity, listing: Self.agy))
     }
@@ -78,24 +58,25 @@ final class ModelListsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let other = Data(#"{"version":1,"slots":[]}"#.utf8)
         try other.write(to: url)
-        XCTAssertThrowsError(try ModelLists.save([.cursor: .names(["Grok 4.7"])], to: url))
+        XCTAssertThrowsError(try ModelLists.save([.antigravity: .names(["Gemini 4 Neon"])], to: url))
         XCTAssertEqual(try Data(contentsOf: url), other, "Another file at that path is left alone")
         let lookalike = Data(#"{"version":1,"slots":[],"lists":{}}"#.utf8)
         try lookalike.write(to: url)
         XCTAssertEqual(ModelLists.load(from: url), [:])
-        XCTAssertThrowsError(try ModelLists.save([.cursor: .names(["Grok 4.7"])], to: url), "A presets file with a 'lists' key is still not ours")
+        XCTAssertThrowsError(try ModelLists.save([.antigravity: .names(["Gemini 4 Neon"])], to: url), "A presets file with a 'lists' key is still not ours")
         XCTAssertEqual(try Data(contentsOf: url), lookalike)
     }
 
     func testAskRunsOnlyTheListCommandAndReportsEachAgent() {
         var ran: [[String]] = []
-        let outcomes = ModelLists.ask(locate: { $0 == "cursor-agent" ? "/x/cursor-agent" : nil }, run: { exe, args in
+        let outcomes = ModelLists.ask(locate: { $0 == "agy" ? "/x/agy" : nil }, run: { exe, args in
             ran.append([exe] + args)
-            return ProcResult(status: 0, out: Self.cursor, err: "", timedOut: false)
+            return ProcResult(status: 0, out: Self.agy, err: "", timedOut: false)
         })
-        XCTAssertEqual(ran, [["/x/cursor-agent", "models"]])
-        XCTAssertEqual(outcomes[.cursor], .names(ModelLists.names(agent: .cursor, listing: Self.cursor)))
-        XCTAssertEqual(outcomes[.antigravity], .notInstalled)
+        XCTAssertEqual(ran, [["/x/agy", "models"]])
+        XCTAssertEqual(outcomes[.antigravity], .names(ModelLists.names(agent: .antigravity, listing: Self.agy)))
+        let missing = ModelLists.ask(locate: { _ in nil }, run: { _, _ in ProcResult(status: 0, out: "", err: "", timedOut: false) })
+        XCTAssertEqual(missing[.antigravity], .notInstalled)
     }
 
     func testAFailedCommandSaysWhyAndNamesNothing() {
@@ -103,19 +84,21 @@ final class ModelListsTests: XCTestCase {
             ProcResult(status: 1, out: "", err: "\nPlease sign in first.\n", timedOut: false)
         })
         XCTAssertEqual(signedOut[.antigravity], .failed("Please sign in first."))
-        let slow = ModelLists.ask([.cursor], locate: { _ in "/x/c" }, run: { _, _ in ProcResult(status: -1, out: "", err: "", timedOut: true) })
-        XCTAssertEqual(slow[.cursor], .failed(loc("timed out")))
-        let empty = ModelLists.ask([.cursor], locate: { _ in "/x/c" }, run: { _, _ in ProcResult(status: 0, out: "Available models\n", err: "", timedOut: false) })
-        XCTAssertEqual(empty[.cursor], .failed("Available models"), "A list without one model row is not saved as an empty menu")
+        let slow = ModelLists.ask([.antigravity], locate: { _ in "/x/agy" }, run: { _, _ in ProcResult(status: -1, out: "", err: "", timedOut: true) })
+        XCTAssertEqual(slow[.antigravity], .failed(loc("timed out")))
+        let empty = ModelLists.ask([.antigravity], locate: { _ in "/x/agy" }, run: { _, _ in ProcResult(status: 0, out: "Fetching available models...\n", err: "", timedOut: false) })
+        XCTAssertEqual(empty[.antigravity], .failed("Fetching available models..."), "A list without one model row is not saved as an empty menu")
     }
 
     func testSaveKeepsTheOldListOfAnAgentThatFailed() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("model-lists-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertEqual(ModelLists.load(from: url), [:], "No file: the built-in lists are used")
-        try ModelLists.save([.cursor: .names(["Grok 4.7"]), .antigravity: .names(["Gemini 4 Neon"])], to: url)
-        try ModelLists.save([.cursor: .failed("timed out"), .antigravity: .names(["Gemini 4 Argon", "Gemini 4 Neon"])], to: url)
-        XCTAssertEqual(ModelLists.load(from: url), [.cursor: ["Grok 4.7"], .antigravity: ["Gemini 4 Argon", "Gemini 4 Neon"]])
+        try ModelLists.save([.antigravity: .names(["Gemini 4 Neon"])], to: url)
+        try ModelLists.save([.antigravity: .failed("timed out")], to: url)
+        XCTAssertEqual(ModelLists.load(from: url), [.antigravity: ["Gemini 4 Neon"]])
+        try ModelLists.save([.antigravity: .names(["Gemini 4 Carbon", "Gemini 4 Neon"])], to: url)
+        XCTAssertEqual(ModelLists.load(from: url), [.antigravity: ["Gemini 4 Carbon", "Gemini 4 Neon"]])
         try Data("not json".utf8).write(to: url)
         XCTAssertEqual(ModelLists.load(from: url), [:], "An unreadable file falls back to the built-in lists")
     }

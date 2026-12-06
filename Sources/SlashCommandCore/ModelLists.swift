@@ -1,18 +1,17 @@
 import Foundation
 
-/// The model menu of Settings for agents that keep no model list on disk (Cursor Agent, Antigravity).
-/// Only when the person presses Refresh Model Lists, the app runs that agent's own command (`cursor-agent models`, `agy models`) — the same one
+/// The model menu of Settings for agents that keep no model list on disk (Antigravity).
+/// Only when the person presses Refresh Model Lists, the app runs that agent's own command (`agy models`) — the same one
 /// `slashcommand run` uses — and keeps the names it printed. That command asks the agent's service, signed in as the person; the app opens no connection
 /// and sends nothing of its own. No prompt is sent and no model is run.
 public enum ModelLists {
     /// The agents whose list can be refreshed, in menu order.
-    public static let agents: [Agent] = [.cursor, .antigravity]
+    public static let agents: [Agent] = [.antigravity]
 
-    /// The names in the order the command printed them, each once (effort and Fast variants of one model are one name).
+    /// The names in the order the command printed them, each once (effort variants of one model are one name).
     public static func names(agent: Agent, listing: String) -> [String] {
         let all: [String]
         switch agent {
-        case .cursor: all = Launch.cursorRows(listing: listing).map(\.name)
         case .antigravity: all = Launch.antigravityRows(listing: listing).map(\.name)
         default: return []
         }

@@ -34,7 +34,7 @@ final class AgentDefaultsFileTests: KoreanMessagesTestCase {
                     XCTAssertEqual(GrokDefaults(url: link).restore(to: snapshot), .restored)
                 } else {
                     try Data(#"{"model":"new"}"#.utf8).write(to: target)
-                    XCTAssertEqual(CursorDefaults(url: link).restore(to: snapshot), .restored)
+                    XCTAssertEqual(AntigravityDefaults(url: link).restore(to: snapshot), .restored)
                 }
                 XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: link.path))
                 XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
@@ -51,7 +51,7 @@ final class AgentDefaultsFileTests: KoreanMessagesTestCase {
                 if claude {
                     XCTAssertEqual(ClaudeDefaults(url: link).restore(to: snapshot), .restored)
                 } else {
-                    XCTAssertEqual(CursorDefaults(url: link).restore(to: snapshot), .restored)
+                    XCTAssertEqual(AntigravityDefaults(url: link).restore(to: snapshot), .restored)
                 }
                 let object = try JSONSerialization.jsonObject(with: Data(contentsOf: target))
                 let canonical = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
@@ -60,19 +60,19 @@ final class AgentDefaultsFileTests: KoreanMessagesTestCase {
         }
     }
 
-    func testCursorOriginalBytesRestorePreservesLinkAndPermissions() throws {
+    func testJSONOriginalBytesRestorePreservesLinkAndPermissions() throws {
         let original = Data("{\"model\":\"old\",\"theme\":\"dark\"}".utf8)
         try withLinkedFile(Data("{\"model\":\"new\",\"theme\":\"dark\"}".utf8)) { link, target in
-            XCTAssertEqual(CursorDefaults(url: link).restore(to: original), .restored)
+            XCTAssertEqual(AntigravityDefaults(url: link).restore(to: original), .restored)
             try assertLinkAndPermissions(link, target)
             XCTAssertEqual(try Data(contentsOf: target), original)
         }
     }
 
-    func testCursorPartialRestorePreservesLinkPermissionsAndOtherChanges() throws {
+    func testJSONPartialRestorePreservesLinkPermissionsAndOtherChanges() throws {
         let original = Data("{\"model\":\"old\",\"theme\":\"dark\"}".utf8)
         try withLinkedFile(Data("{\"model\":\"new\",\"theme\":\"light\"}".utf8)) { link, target in
-            XCTAssertEqual(CursorDefaults(url: link).restore(to: original), .restored)
+            XCTAssertEqual(AntigravityDefaults(url: link).restore(to: original), .restored)
             try assertLinkAndPermissions(link, target)
             let restored = try JSONSerialization.jsonObject(with: Data(contentsOf: target)) as? [String: String]
             XCTAssertEqual(restored, ["model": "old", "theme": "light"])
@@ -102,11 +102,11 @@ final class AgentDefaultsFileTests: KoreanMessagesTestCase {
         }
     }
 
-    func testInvalidCursorJSONRefusesBeforeSendingAnything() throws {
+    func testInvalidAntigravityJSONRefusesBeforeSendingAnything() throws {
         try withLinkedFile(Data("not json".utf8)) { link, target in
-            let io = FakeCursor(configURL: link)
-            let driver = CursorDriver(io: io, sleep: { _ in }, defaults: CursorDefaults(url: link), keepDefaults: true)
-            XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Claude Opus 5.5", effort: "high")))
+            let io = FakeAgy(configURL: link)
+            let driver = AntigravityDriver(io: io, sleep: { _ in }, defaults: AntigravityDefaults(url: link), keepDefaults: true)
+            XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Gemini 4 Neon", effort: "high")))
             XCTAssertTrue(io.typed.isEmpty, "No text may be sent when the defaults cannot be parsed")
             XCTAssertTrue(io.presses.isEmpty, "No keys may be sent when the defaults cannot be parsed")
             XCTAssertEqual(try Data(contentsOf: target), Data("not json".utf8))
@@ -115,6 +115,6 @@ final class AgentDefaultsFileTests: KoreanMessagesTestCase {
 
     func testJSONValidationDoesNotRejectGrokTOML() throws {
         XCTAssertNoThrow(try DefaultsFile.refuseIfUnreadable(.content(Data("[models]\ndefault = \"old\"\n".utf8)), name: "grok"))
-        XCTAssertNoThrow(try DefaultsFile.refuseIfUnreadable(.absent, name: "cursor"))
+        XCTAssertNoThrow(try DefaultsFile.refuseIfUnreadable(.absent, name: "antigravity"))
     }
 }

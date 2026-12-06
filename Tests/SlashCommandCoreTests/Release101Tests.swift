@@ -8,53 +8,6 @@ final class Release101Tests: XCTestCase {
         L10n.use(language: "en", directory: nil)
     }
 
-    // MARK: Cursor prefix confirmation & Thinking parsing
-
-    func testCursorParseStripsThinkingSuffix() {
-        let parsed = CursorScreen.parse(status: "Claude Opus 5 1M High Thinking")
-        XCTAssertEqual(parsed.name, "Claude Opus 5")
-        XCTAssertEqual(parsed.effort, "High")
-        let noThinking = CursorScreen.parse(status: "Claude Opus 5 1M No Thinking")
-        XCTAssertEqual(noThinking.name, "Claude Opus 5")
-        XCTAssertNil(noThinking.effort)
-    }
-
-    func testCursorConfirmationDoesNotAcceptPrefixMatch() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-prefix-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try Data("{}".utf8).write(to: url)
-
-        /// Fake Cursor where Enter never actually switches away from Claude Opus 5.5.
-        final class StuckCursor: TerminalIO {
-            let inner: FakeCursor
-            init(url: URL) {
-                inner = FakeCursor(configURL: url)
-                inner.models = [
-                    FakeCursor.Model(name: "Claude Opus 5.5", contexts: ["1M"], efforts: ["Low", "Medium", "High"], context: "1M", effort: "High"),
-                    FakeCursor.Model(name: "Claude Opus 5", contexts: ["1M"], efforts: ["Low", "Medium", "High"], context: "1M", effort: "High"),
-                ]
-                inner.current = 0
-            }
-            func type(_ text: String) throws { try inner.type(text) }
-            func press(_ key: Key) throws {
-                if key == .enter, inner.mode == .list {
-                    // Close list without changing `current`, leaving status on "Claude Opus 5.5 1M High".
-                    inner.mode = .idle
-                    inner.input = ""
-                    inner.filter = ""
-                    return
-                }
-                try inner.press(key)
-            }
-            func screen() -> [String]? { inner.screen() }
-        }
-
-        let io = StuckCursor(url: url)
-        let driver = CursorDriver(io: io, sleep: { _ in }, defaults: CursorDefaults(url: url), keepDefaults: false)
-        XCTAssertThrowsError(try driver.apply(AgentPreset(model: "Claude Opus 5", effort: "high")),
-                             "Claude Opus 5.5 1M High must not satisfy a switch to Claude Opus 5")
-    }
-
     // MARK: Grok 2.0 speed picker polling
 
     func testGrok20SpeedPickerPollsUntilCursorMoves() throws {
@@ -190,7 +143,7 @@ final class Release101Tests: XCTestCase {
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("empty-lists-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
-        let saved = try ModelLists.save([.cursor: .notInstalled, .antigravity: .failed("offline")], to: url)
+        let saved = try ModelLists.save([.antigravity: .failed("offline")], to: url)
         XCTAssertTrue(saved.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Do not create an empty model-lists.json when nothing succeeded")
     }
@@ -371,23 +324,72 @@ final class Release101Tests: XCTestCase {
         XCTAssertNil(picker?.slider)
     }
 
-    func testCursorIdleRecognizesNonGitDirectoryPath() {
-        let screen = [
-            "  Cursor Agent",
-            "  v2026.12.02-8b70b6c",
-            "  → Plan, search, build anything",
-            "  Auto",
-            "  /tmp/my-folder",
-        ]
-        XCTAssertTrue(CursorScreen.idle(screen))
-        XCTAssertEqual(CursorScreen.status(screen), "Auto")
+    // MARK: 1.0.2 fixes (Grok running version, starter presets, legacy cursor key preservation)
 
-        let homeScreen = [
-            "  → Plan, search, build anything",
-            "  Claude Opus 5.5 300K High",
-            "  ~/notes",
-        ]
-        XCTAssertTrue(CursorScreen.idle(homeScreen))
-        XCTAssertEqual(CursorScreen.status(homeScreen), "Claude Opus 5.5 300K High")
+    func testGrokAgentHostBinaryPathExtractsRunningVersion() {
+        XCTAssertEqual(AgentVersions.version(inCommandLine: "/Users/me/.grok/downloads/agent-host-2.0.9-macos-aarch64"), "2.0.9")
+        XCTAssertEqual(AgentVersions.version(inCommandLine: "/home/me/.grok/downloads/agent-host-2.1.0-linux-x86_64"), "2.1.0")
+        XCTAssertEqual(AgentVersions.version(inExecutable: "/Users/John Doe/.grok/downloads/agent-host-2.0.9-macos-aarch64"), "2.0.9")
+        XCTAssertEqual(AgentVersions.version(inExecutable: "/Users/me/.grok/downloads/agent-host-2.0.9-rc.1-macos-aarch64"), "2.0.9-rc.1")
+        // Generic version parsing must not strip prerelease suffixes that happen to contain an OS name.
+        XCTAssertEqual(AgentVersions.parse(versionOutput: "codex-cli 0.174.0-linux-preview"), "0.174.0-linux-preview")
+        XCTAssertEqual(AgentVersions.release(from: "0.174.0-macos-beta.1"), "0.174.0-macos-beta.1")
+    }
+
+    #if os(macOS)
+    func testRunningVersionsUseResolvedExecutableForCursorAgentAlias() {
+        let grokAlias = ProcessTable.Entry(
+            pid: 100, parent: 1, hasTerminal: true, terminalDevice: 1,
+            arguments: ["/nonexistent/bin/cursor-agent"],
+            environment: [],
+            executable: "/Users/me/.grok/downloads/agent-host-2.0.9-macos-aarch64"
+        )
+        let legacyCursor = ProcessTable.Entry(
+            pid: 101, parent: 1, hasTerminal: true, terminalDevice: 2,
+            arguments: ["/nonexistent/bin/cursor-agent"],
+            environment: [],
+            executable: "/Users/me/.local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
+        )
+        let grokAgentAlias = ProcessTable.Entry(
+            pid: 102, parent: 1, hasTerminal: true, terminalDevice: 3,
+            arguments: ["/nonexistent/bin/agent"],
+            environment: [],
+            executable: "/Users/me/.grok/downloads/agent-host-2.0.13-macos-aarch64"
+        )
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [grokAlias, legacyCursor]), ["2.0.9"])
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [grokAgentAlias, legacyCursor]), ["2.0.13"])
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [legacyCursor]), [])
+    }
+    #endif
+
+    func testStarterConfigIncludesAntigravityAndGrok() {
+        let slots = SlashCommandConfig.starter.slots
+        XCTAssertEqual(slots.count, 3)
+        XCTAssertEqual(slots[0].antigravity, AgentPreset(model: "Gemini 4 Neon", effort: "high"))
+        XCTAssertEqual(slots[1].antigravity, AgentPreset(model: "Gemini 4 Carbon", effort: "high"))
+        XCTAssertEqual(slots[2].antigravity, AgentPreset(model: "Gemini 4 Neon", effort: "xhigh"))
+        XCTAssertEqual(slots[0].grok, AgentPreset(model: "grok-4.7", effort: "high"))
+        XCTAssertEqual(slots[1].grok, AgentPreset(model: "grok-4.7", effort: "medium"))
+        XCTAssertEqual(slots[2].grok, AgentPreset(model: "grok-4.7", effort: "xhigh"))
+    }
+
+    func testLegacyCursorPresetKeySurvivesLoadAndSaveAsExtra() throws {
+        let json = """
+        {
+          "version": 1,
+          "slots": [
+            {
+              "claude": { "model": "opus", "effort": "high" },
+              "cursor": { "model": "Grok 4.7", "effort": "high" }
+            }
+          ]
+        }
+        """
+        let decoded = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.slots[0].claude, AgentPreset(model: "opus", effort: "high"))
+        XCTAssertNotNil(decoded.slots[0].extra["cursor"], "Removed cursor entries stay preserved in extra instead of breaking existing presets.json")
+        let encoded = try JSONEncoder().encode(decoded)
+        let roundTripped = try JSONDecoder().decode(SlashCommandConfig.self, from: encoded)
+        XCTAssertEqual(roundTripped.slots[0].extra["cursor"], decoded.slots[0].extra["cursor"])
     }
 }

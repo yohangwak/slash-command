@@ -4,14 +4,12 @@ public enum Agent: String, Codable, CaseIterable, Sendable {
     case claude
     case codex
     case grok
-    case cursor
     case antigravity
     case opencode
 
     /// Name of the installed executable (used when calling `--version`).
     public var executable: String {
         switch self {
-        case .cursor: return "cursor-agent"
         case .antigravity: return "agy"
         default: return rawValue
         }
@@ -23,7 +21,6 @@ public enum Agent: String, Codable, CaseIterable, Sendable {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
         case .grok: return "Grok"
-        case .cursor: return "Cursor"
         case .antigravity: return "Antigravity"
         case .opencode: return "OpenCode"
         }
@@ -145,10 +142,6 @@ public struct Slot: Codable, Equatable, Sendable {
         get { presets[.grok] }
         set { presets[.grok] = newValue }
     }
-    public var cursor: AgentPreset? {
-        get { presets[.cursor] }
-        set { presets[.cursor] = newValue }
-    }
     public var antigravity: AgentPreset? {
         get { presets[.antigravity] }
         set { presets[.antigravity] = newValue }
@@ -158,13 +151,12 @@ public struct Slot: Codable, Equatable, Sendable {
         set { presets[.opencode] = newValue }
     }
 
-    public init(name: String = "", claude: AgentPreset? = nil, codex: AgentPreset? = nil, grok: AgentPreset? = nil, cursor: AgentPreset? = nil, antigravity: AgentPreset? = nil, opencode: AgentPreset? = nil) {
+    public init(name: String = "", claude: AgentPreset? = nil, codex: AgentPreset? = nil, grok: AgentPreset? = nil, antigravity: AgentPreset? = nil, opencode: AgentPreset? = nil) {
         self.name = name
         self.presets = [:]
         self.claude = claude
         self.codex = codex
         self.grok = grok
-        self.cursor = cursor
         self.antigravity = antigravity
         self.opencode = opencode
     }
@@ -366,11 +358,17 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
 
     public static let starter = SlashCommandConfig(slots: [
         Slot(claude: AgentPreset(model: "opus", effort: "high"),
-             codex: AgentPreset(model: "gpt-6.2-astra", effort: "high")),
+             codex: AgentPreset(model: "gpt-6.2-astra", effort: "high"),
+             grok: AgentPreset(model: "grok-4.7", effort: "high"),
+             antigravity: AgentPreset(model: "Gemini 4 Neon", effort: "high")),
         Slot(claude: AgentPreset(model: "sonnet", effort: "high"),
-             codex: AgentPreset(model: "gpt-6.2-sol", effort: "high")),
+             codex: AgentPreset(model: "gpt-6.2-sol", effort: "high"),
+             grok: AgentPreset(model: "grok-4.7", effort: "medium"),
+             antigravity: AgentPreset(model: "Gemini 4 Carbon", effort: "high")),
         Slot(claude: AgentPreset(model: "fable", effort: "high"),
-             codex: nil),
+             codex: nil,
+             grok: AgentPreset(model: "grok-4.7", effort: "xhigh"),
+             antigravity: AgentPreset(model: "Gemini 4 Neon", effort: "xhigh")),
     ])
 }
 

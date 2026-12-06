@@ -6,7 +6,7 @@ slashcommand — switch the model and effort of the agent in the frontmost termi
 
   slashcommand apply <number> [target] [--trace]   apply a preset (--trace: time per step)
   slashcommand effort <up|down> [target] [--trace]   keep the model, move the effort one level
-  slashcommand run <number> <claude|codex|grok|cursor|antigravity|opencode> [--dry-run] [args…]   open a new session in this terminal with that preset
+  slashcommand run <number> <claude|codex|grok|antigravity|opencode> [--dry-run] [args…]   open a new session in this terminal with that preset
                                        (OpenCode 2 cannot be told the model when it opens: it is opened, then switched in this terminal)
   slashcommand where                   the frontmost terminal and its agent
   slashcommand probe-orca [--seconds N]  record when Orca's "visible terminal" signals change, on one clock (for testing; sends nothing)
@@ -24,7 +24,7 @@ also found as the frontmost terminal: iTerm2, WezTerm, kitty (remote control on)
   --kitty <window id> --kitty-socket unix:/path --agent <agent>
   --wezterm <pane id> [--wezterm-socket <path>] --agent <agent>
   --iterm <session unique id> --agent <agent>
-agents: claude · codex · grok · cursor · antigravity · opencode
+agents: claude · codex · grok · antigravity · opencode
 
 Output of this tool is in English; the sentences an agent switch reports follow the system language.
 """
@@ -107,20 +107,6 @@ func explicitTarget(_ args: [String]) throws -> Target? {
         throw SlashCommandError("Cannot tell which agent the target runs. Add --agent <agent>.")
     }
     return Target(host: .ghostty(terminalID: ghostty), agent: agent, label: ghostty)
-}
-
-/// Starts `keep-defaults` separately, watching that launch with the table `LaunchDefaults.begin` returned.
-/// With `detach`, that process starts the real worker again and waits for it to finish, so the worker does not remain a child of us (that is, of the agent).
-func spawnDefaultsKeeper(agent: Agent, ticket: String, detach: Bool) throws {
-    guard let executable = Bundle.main.executableURL else { throw SlashCommandError("could not find this program's own path") }
-    let process = Process()
-    process.executableURL = executable
-    process.arguments = ["keep-defaults", agent.rawValue, ticket] + (detach ? ["--detach"] : [])
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    try process.run()
-    if detach { process.waitUntilExit() }
 }
 
 /// Starts this program separately with those arguments. With `wait`, it is started with `--detach` and waited on: that process starts the real worker again and
@@ -208,7 +194,7 @@ do {
         for warning in [result.warning, result.effortNote].compactMap({ $0 }) { print("⚠️ \(warning)") }
     case "run":
         guard args.count >= 3, let slot = Int(args[1]), let agent = Agent(rawValue: args[2]) else {
-            fail("slashcommand run <number> <claude|codex|grok|cursor|antigravity|opencode> [args…]")
+            fail("slashcommand run <number> <claude|codex|grok|antigravity|opencode> [args…]")
         }
         #if os(macOS)
         let config = try store.load()
@@ -263,16 +249,6 @@ do {
         if dryRun {
             print(command.joined(separator: " "))
         } else {
-            // cursor also saves the model opened with `--model` as the default for new sessions; a separately started process restores the value from before the launch.
-            if config.keepDefaults, let model = resolved?.model, Launch.savesLaunchModelAsDefault(agent: agent) {
-                let ticket = try LaunchDefaults.begin(agent: agent, model: model)
-                do {
-                    try spawnDefaultsKeeper(agent: agent, ticket: ticket, detach: true)
-                } catch {
-                    LaunchDefaults.end(ticket: ticket)
-                    throw error
-                }
-            }
             // Turn this process into the agent, the same as typing it directly in the terminal.
             var argv: [UnsafeMutablePointer<CChar>?] = command.map { strdup($0) }
             argv.append(nil)
@@ -293,21 +269,6 @@ do {
             }
             let outcome = Follow.run(slot: slot, target: target, launched: launched, config: try store.load())
             Follow.log("run \(slot) \(target.agent.rawValue)@\(target.host.appName): \(outcome)")
-        }
-    case "keep-defaults":
-        // Internal: called by `run`. Restores, for one minute, the new-session default that launch wrote to its pre-launch value.
-        guard args.count >= 3, let agent = Agent(rawValue: args[1]) else { fail("slashcommand keep-defaults <agent> <ticket>") }
-        if args.contains("--detach") {
-            // So it does not remain a child of the process that will turn into the agent: start once more and exit right away.
-            try spawnDefaultsKeeper(agent: agent, ticket: args[2], detach: false)
-        } else {
-            LaunchDefaults.keep(agent: agent, ticket: args[2], rounds: 400, sleep: {
-                #if os(macOS)
-                usleep(UInt32($0) * 1000)
-                #else
-                Thread.sleep(forTimeInterval: Double($0) / 1000)
-                #endif
-            })
         }
     case "where":
         let target = try explicitTarget(args) ?? Detector.frontmost(willAskAutomation: noteAutomationPrompt)
@@ -419,7 +380,7 @@ do {
           --console <pid> --agent <agent>      target a Windows console process directly
           --orca <handle> [--agent <agent>]
           --wezterm <pane id> [--wezterm-socket <path>] --agent <agent>
-        agents: claude · codex · grok · cursor · antigravity · opencode
+        agents: claude · codex · grok · antigravity · opencode
 
         Output of this tool is in English; the sentences an agent switch reports follow the system language.
         """
