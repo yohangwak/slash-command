@@ -372,15 +372,25 @@ enum AgentProcesses {
     /// The agent a running process is. For `cursor-agent` the file actually running decides (Grok 2.0's installer links that name to Grok):
     /// looking the name up in this app's PATH could find a different `cursor-agent` than the one the terminal started.
     static func agent(of entry: ProcessTable.Entry) -> Agent? {
+        #if os(Windows)
+        return windowsAgent(forCommandLine: entry.arguments.joined(separator: " "), executable: entry.executable)
+        #else
         if let first = entry.arguments.first, first.split(separator: "/").last.map(String.init) == "cursor-agent", !entry.executable.isEmpty {
             return isGrokHost(entry.executable) ? .grok : nil
         }
         return agent(forCommandLine: entry.arguments.joined(separator: " "))
+        #endif
     }
 
     /// Whether a resolved path is Grok Build's agent host.
     static func isGrokHost(_ real: String) -> Bool {
-        real.contains("/.grok/") || URL(fileURLWithPath: real).lastPathComponent.hasPrefix("agent-host")
+        #if os(Windows)
+        let normalized = WindowsPaths.normalized(real)
+        let name = normalized.split(separator: "/").last.map(String.init) ?? ""
+        return normalized.contains("/.grok/") || name.hasPrefix("agent-host")
+        #else
+        return real.contains("/.grok/") || URL(fileURLWithPath: real).lastPathComponent.hasPrefix("agent-host")
+        #endif
     }
 
     static func nonWindowsAgent(forCommandLine commandLine: String) -> Agent? {

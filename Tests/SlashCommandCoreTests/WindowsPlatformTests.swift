@@ -42,6 +42,29 @@ final class WindowsPlatformTests: XCTestCase {
         for (command, agent) in samples { XCTAssertEqual(AgentProcesses.agent(forCommandLine: command), agent) }
     }
 
+    func testWindowsCursorAgentUsesActualExecutableImage() {
+        let grokFromLocalBin = ProcessTable.Entry(
+            pid: 20, parent: 10,
+            arguments: [#""C:\Users\me\.local\bin\cursor-agent.exe" --model grok-4.7"#],
+            environment: ["ORCA_TERMINAL_HANDLE=term_g"],
+            executable: #"C:\Users\me\.grok\downloads\agent-host-2.0.9-windows-x86_64.exe"#
+        )
+        let legacyFromGrokPath = ProcessTable.Entry(
+            pid: 21, parent: 10,
+            arguments: [#"C:\Users\me\.grok\bin\cursor-agent.exe"#],
+            environment: ["ORCA_TERMINAL_HANDLE=term_c"],
+            executable: #"C:\Users\me\.local\share\cursor-agent\versions\2026.12.02\cursor-agent.exe"#
+        )
+        XCTAssertEqual(AgentProcesses.agent(of: grokFromLocalBin), .grok)
+        XCTAssertNil(AgentProcesses.agent(of: legacyFromGrokPath))
+        XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_g", entries: [grokFromLocalBin], parents: [20: 10]), .grok)
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_c", entries: [legacyFromGrokPath], parents: [21: 10]))
+        XCTAssertEqual(WindowsTerminal.identity(entries: [grokFromLocalBin]), .init(agent: .grok, pid: 20))
+        XCTAssertNil(WindowsTerminal.identity(entries: [legacyFromGrokPath]))
+        XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [grokFromLocalBin]), .local)
+        XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [legacyFromGrokPath]), .noAgentProcess)
+    }
+
     #endif
 
     func testCommandArgumentsCannotImpersonateAgent() {

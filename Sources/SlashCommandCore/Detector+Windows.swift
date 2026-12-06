@@ -59,7 +59,7 @@ extension AgentProcesses {
         }
     }
 
-    static func windowsAgent(forCommandLine commandLine: String) -> Agent? {
+    static func windowsAgent(forCommandLine commandLine: String, executable: String = "") -> Agent? {
         let tokens = commandTokens(commandLine)
         guard let first = tokens.first else { return nil }
         func executableName(_ token: String) -> String {
@@ -72,8 +72,11 @@ extension AgentProcesses {
         case "codex": return .codex
         case "grok": return .grok
         case "cursor-agent":
-            let normalized = WindowsPaths.normalized(first)
-            return normalized.contains("/.grok/") ? .grok : nil
+            let target = executable.isEmpty ? first : executable
+            let resolved = FileManager.default.fileExists(atPath: target)
+                ? URL(fileURLWithPath: target).resolvingSymlinksInPath().path
+                : target
+            return isGrokHost(resolved) ? .grok : nil
         case "agy": return .antigravity
         case "opencode": return .opencode
         default: break
@@ -113,7 +116,7 @@ extension AgentProcesses {
         guard (try? requirePlainOrca(handle: handle, entries: entries)) != nil else { return nil }
         let candidates = entries.compactMap { entry -> (pid: String, agent: Agent)? in
             guard entry.environment.contains("ORCA_TERMINAL_HANDLE=\(handle)"),
-                  let kind = agent(forCommandLine: entry.arguments.joined(separator: " ")) else { return nil }
+                  let kind = agent(of: entry) else { return nil }
             return (String(entry.pid), kind)
         }
         return outermostAgent(candidates, parents: Dictionary(uniqueKeysWithValues: parents.map { (String($0.key), String($0.value)) }))

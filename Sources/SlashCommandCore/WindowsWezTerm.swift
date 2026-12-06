@@ -104,7 +104,7 @@ extension WindowsWezTerm {
             let name = WindowsPaths.normalized(entry.executable).split(separator: "/").last.map(String.init) ?? ""
             // A process that cannot be read could be any of these.
             if name.isEmpty || AgentProcesses.isWindowsNestedTerminal(entry) || remoteShells.contains(name) { return .mixed }
-            if AgentProcesses.agent(forCommandLine: entry.arguments.joined(separator: " ")) == agent { found = true }
+            if AgentProcesses.agent(of: entry) == agent { found = true }
             queue += children[entry.pid] ?? []
         }
         return found ? .local : .noAgentProcess

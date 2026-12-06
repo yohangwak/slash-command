@@ -329,7 +329,31 @@ final class Release101Tests: XCTestCase {
     func testGrokAgentHostBinaryPathExtractsRunningVersion() {
         XCTAssertEqual(AgentVersions.version(inCommandLine: "/Users/me/.grok/downloads/agent-host-2.0.9-macos-aarch64"), "2.0.9")
         XCTAssertEqual(AgentVersions.version(inCommandLine: "/home/me/.grok/downloads/agent-host-2.1.0-linux-x86_64"), "2.1.0")
+        XCTAssertEqual(AgentVersions.version(inExecutable: "/Users/John Doe/.grok/downloads/agent-host-2.0.9-macos-aarch64"), "2.0.9")
+        XCTAssertEqual(AgentVersions.version(inExecutable: "/Users/me/.grok/downloads/agent-host-2.0.9-rc.1-macos-aarch64"), "2.0.9-rc.1")
+        // Generic version parsing must not strip prerelease suffixes that happen to contain an OS name.
+        XCTAssertEqual(AgentVersions.parse(versionOutput: "codex-cli 0.174.0-linux-preview"), "0.174.0-linux-preview")
+        XCTAssertEqual(AgentVersions.release(from: "0.174.0-macos-beta.1"), "0.174.0-macos-beta.1")
     }
+
+    #if os(macOS)
+    func testRunningVersionsUseResolvedExecutableForCursorAgentAlias() {
+        let grokAlias = ProcessTable.Entry(
+            pid: 100, parent: 1, hasTerminal: true, terminalDevice: 1,
+            arguments: ["/nonexistent/bin/cursor-agent"],
+            environment: [],
+            executable: "/Users/me/.grok/downloads/agent-host-2.0.9-macos-aarch64"
+        )
+        let legacyCursor = ProcessTable.Entry(
+            pid: 101, parent: 1, hasTerminal: true, terminalDevice: 2,
+            arguments: ["/nonexistent/bin/cursor-agent"],
+            environment: [],
+            executable: "/Users/me/.local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
+        )
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [grokAlias, legacyCursor]), ["2.0.9"])
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [legacyCursor]), [])
+    }
+    #endif
 
     func testStarterConfigIncludesAntigravityAndGrok() {
         let slots = SlashCommandConfig.starter.slots

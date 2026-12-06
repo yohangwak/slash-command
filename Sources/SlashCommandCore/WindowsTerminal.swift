@@ -272,7 +272,7 @@ enum WindowsTerminal {
                 || WindowsWezTerm.remoteShells.contains(name) { return nil }
         }
         let agents = entries.compactMap { entry -> (ProcessTable.Entry, Agent)? in
-            AgentProcesses.agent(forCommandLine: entry.arguments.joined(separator: " ")).map { (entry, $0) }
+            AgentProcesses.agent(of: entry).map { (entry, $0) }
         }
         let parents = Dictionary(entries.map { ($0.pid, $0.parent) }, uniquingKeysWith: { a, _ in a })
         let pids = Set(agents.map { $0.0.pid })
