@@ -72,11 +72,7 @@ extension AgentProcesses {
         case "codex": return .codex
         case "grok": return .grok
         case "cursor-agent":
-            let target = executable.isEmpty ? first : executable
-            let resolved = FileManager.default.fileExists(atPath: target)
-                ? URL(fileURLWithPath: target).resolvingSymlinksInPath().path
-                : target
-            return isGrokHost(resolved) ? .grok : nil
+            return isGrokHost(executable.isEmpty ? first : executable) ? .grok : nil
         case "agy": return .antigravity
         case "opencode": return .opencode
         default: break
