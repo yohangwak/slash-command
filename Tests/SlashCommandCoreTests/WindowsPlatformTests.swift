@@ -55,14 +55,34 @@ final class WindowsPlatformTests: XCTestCase {
             environment: ["ORCA_TERMINAL_HANDLE=term_c"],
             executable: #"C:\Users\me\.local\share\cursor-agent\versions\2026.12.02\cursor-agent.exe"#
         )
+        let grokAgentCmd = ProcessTable.Entry(
+            pid: 22, parent: 10,
+            arguments: [#"agent.exe --model grok-4.7"#],
+            environment: ["ORCA_TERMINAL_HANDLE=term_a"],
+            executable: #"C:\Users\me\.grok\bin\agent.exe"#
+        )
+        let legacyAgentCmd = ProcessTable.Entry(
+            pid: 23, parent: 10,
+            arguments: [#"agent.exe"#],
+            environment: ["ORCA_TERMINAL_HANDLE=term_la"],
+            executable: #"C:\Users\me\.local\share\cursor-agent\versions\2026.12.02\agent.exe"#
+        )
         XCTAssertEqual(AgentProcesses.agent(of: grokFromLocalBin), .grok)
         XCTAssertNil(AgentProcesses.agent(of: legacyFromGrokPath))
+        XCTAssertEqual(AgentProcesses.agent(of: grokAgentCmd), .grok)
+        XCTAssertNil(AgentProcesses.agent(of: legacyAgentCmd))
         XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_g", entries: [grokFromLocalBin], parents: [20: 10]), .grok)
         XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_c", entries: [legacyFromGrokPath], parents: [21: 10]))
+        XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_a", entries: [grokAgentCmd], parents: [22: 10]), .grok)
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_la", entries: [legacyAgentCmd], parents: [23: 10]))
         XCTAssertEqual(WindowsTerminal.identity(entries: [grokFromLocalBin]), .init(agent: .grok, pid: 20))
         XCTAssertNil(WindowsTerminal.identity(entries: [legacyFromGrokPath]))
+        XCTAssertEqual(WindowsTerminal.identity(entries: [grokAgentCmd]), .init(agent: .grok, pid: 22))
+        XCTAssertNil(WindowsTerminal.identity(entries: [legacyAgentCmd]))
         XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [grokFromLocalBin]), .local)
         XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [legacyFromGrokPath]), .noAgentProcess)
+        XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [grokAgentCmd]), .local)
+        XCTAssertEqual(WindowsWezTerm.locality(of: .grok, gui: 10, entries: [legacyAgentCmd]), .noAgentProcess)
     }
 
     #endif

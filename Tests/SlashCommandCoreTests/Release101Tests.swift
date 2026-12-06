@@ -350,7 +350,14 @@ final class Release101Tests: XCTestCase {
             environment: [],
             executable: "/Users/me/.local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
         )
+        let grokAgentAlias = ProcessTable.Entry(
+            pid: 102, parent: 1, hasTerminal: true, terminalDevice: 3,
+            arguments: ["/nonexistent/bin/agent"],
+            environment: [],
+            executable: "/Users/me/.grok/downloads/agent-host-2.0.13-macos-aarch64"
+        )
         XCTAssertEqual(AgentVersions.running(.grok, entries: [grokAlias, legacyCursor]), ["2.0.9"])
+        XCTAssertEqual(AgentVersions.running(.grok, entries: [grokAgentAlias, legacyCursor]), ["2.0.13"])
         XCTAssertEqual(AgentVersions.running(.grok, entries: [legacyCursor]), [])
     }
     #endif

@@ -369,13 +369,15 @@ enum AgentProcesses {
         #endif
     }
 
-    /// The agent a running process is. For `cursor-agent` the file actually running decides (Grok 2.0's installer links that name to Grok):
-    /// looking the name up in this app's PATH could find a different `cursor-agent` than the one the terminal started.
+    /// The agent a running process is. For `cursor-agent` and `agent` the file actually running decides (Grok Build's installer links both names to Grok):
+    /// looking the name up in this app's PATH could find a different binary than the one the terminal started.
     static func agent(of entry: ProcessTable.Entry) -> Agent? {
         #if os(Windows)
         return windowsAgent(forCommandLine: entry.arguments.joined(separator: " "), executable: entry.executable)
         #else
-        if let first = entry.arguments.first, first.split(separator: "/").last.map(String.init) == "cursor-agent", !entry.executable.isEmpty {
+        if let first = entry.arguments.first,
+           ["cursor-agent", "agent"].contains(first.split(separator: "/").last.map(String.init) ?? ""),
+           !entry.executable.isEmpty {
             return isGrokHost(entry.executable) ? .grok : nil
         }
         return agent(forCommandLine: entry.arguments.joined(separator: " "))
@@ -399,7 +401,7 @@ enum AgentProcesses {
         if name == "claude" || first.contains("/claude/versions/") { return .claude }
         if name == "codex" { return .codex }
         if name == "grok" { return .grok }
-        if name == "cursor-agent" { return cursorAgentIsGrok(String(first)) ? .grok : nil }
+        if name == "cursor-agent" || name == "agent" { return cursorAgentIsGrok(String(first)) ? .grok : nil }
         if name == "agy" { return .antigravity }
         // Homebrew's `antigravity-cli` cask installs `agy` as a wrapper that execs `…/Caskroom/antigravity-cli/<version>/antigravity`
         // (measured 2026-12-03, 1.5.20). The Antigravity editor's own executable lives inside its .app bundle.

@@ -71,7 +71,7 @@ extension AgentProcesses {
         case "claude": return .claude
         case "codex": return .codex
         case "grok": return .grok
-        case "cursor-agent":
+        case "cursor-agent", "agent":
             return isGrokHost(executable.isEmpty ? first : executable) ? .grok : nil
         case "agy": return .antigravity
         case "opencode": return .opencode
