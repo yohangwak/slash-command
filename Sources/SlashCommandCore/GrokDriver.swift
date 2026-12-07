@@ -646,11 +646,11 @@ public struct GrokDefaults: Sendable {
         while let last = kept.last, last.text.trimmingCharacters(in: .whitespaces).isEmpty {
             trailing.insert(kept.removeLast(), at: 0)
         }
-        if trailing.isEmpty, !restored.isEmpty, end == now.lines.count {
-            // The table ends the file and the file has no final newline: the line that was last now gets the file's
-            // line ending, and the last line put back gets none, so the file still ends without one.
+        // The table ends a file that has no final newline (Grok can write its keys that way).
+        let endsUnterminated = trailing.isEmpty && end == now.lines.count
+        if endsUnterminated, !restored.isEmpty {
+            // The line that was last now has a line after it, so it gets the file's line ending.
             if kept.isEmpty { lines[headerLine].cr = crlf } else { kept[kept.count - 1].cr = crlf }
-            restored[restored.count - 1].cr = false
         }
         let table = kept + restored
         var replacement = [lines[headerLine]] + table
@@ -659,10 +659,24 @@ public struct GrokDefaults: Sendable {
             replacement = []
             if headerLine > 0, lines[headerLine - 1].text.trimmingCharacters(in: .whitespaces).isEmpty {
                 lines.replaceSubrange((headerLine - 1)..<range.upperBound, with: trailing)
-                return joined(lines)
+                return joined(endingLike: before, endsUnterminated: endsUnterminated, lines, crlf: crlf)
             }
         }
         lines.replaceSubrange(range, with: replacement + trailing)
+        return joined(endingLike: before, endsUnterminated: endsUnterminated, lines, crlf: crlf)
+    }
+
+    /// When the table ran to the end of a file without a final newline, whatever line is now last may carry the `\r` of a
+    /// line ending whose `\n` went with a removed line, or a put-back line may be last. The file then ends as it did before
+    /// the switch: with one line ending if `before` had a final newline, with none (and no lone `\r`) if it did not.
+    private static func joined(endingLike before: String, endsUnterminated: Bool, _ lines: [Line], crlf: Bool) -> String {
+        var lines = lines
+        if endsUnterminated, !lines.isEmpty {
+            // Scalars, not `hasSuffix("\n")`: Swift reads `\r\n` as one character, which is not "\n".
+            let newline = before.unicodeScalars.last == "\n"
+            lines[lines.count - 1].cr = newline ? crlf : false
+            if newline { lines.append(Line(text: "", cr: false)) }
+        }
         return joined(lines)
     }
 }

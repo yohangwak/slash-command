@@ -29,10 +29,39 @@ final class GrokDefaultsTOMLTests: XCTestCase {
         XCTAssertEqual(restoring(after, before), "[models]\r\nother = 1\r\ndefault = \"a\"\r\n")
     }
 
-    func testFileWithoutFinalNewlineKeepsItsEnding() {
-        let before = "[models]\r\ndefault = \"a\"\r\n"
-        let after = "[models]\r\nother = 1"
-        XCTAssertEqual(restoring(after, before), "[models]\r\nother = 1\r\ndefault = \"a\"")
+    // A table that runs to the end of a file without a final newline: the file ends as it did before the switch, and never
+    // with a lone `\r` whose `\n` went with a removed line.
+
+    func testUnterminatedFileTakesTheEndingItHadBeforeWhenKeysArePutBack() {
+        XCTAssertEqual(restoring("[models]\r\nother = 1", "[models]\r\ndefault = \"a\"\r\n"),
+                       "[models]\r\nother = 1\r\ndefault = \"a\"\r\n")
+        XCTAssertEqual(restoring("[models]\r\nother = 1\r\ndefault = \"b\"", "[models]\r\nother = 1\r\ndefault = \"a\""),
+                       "[models]\r\nother = 1\r\ndefault = \"a\"")
+    }
+
+    func testRemovedAppendedTableLeavesNoLoneCarriageReturn() {
+        for before in ["[ui]\r\nyolo = false", "[ui]\r\nyolo = false\r\n", "[ui]\nyolo = false", "[ui]\r\nyolo = false\r\n\r\n"] {
+            let crlf = before.unicodeScalars.contains("\r")
+            let appended = before + (crlf ? "\r\n[models]\r\ndefault = \"x\"" : "\n[models]\ndefault = \"x\"")
+            XCTAssertEqual(restoring(appended, before), before, appended.debugDescription)
+        }
+        XCTAssertEqual(restoring("[models]\r\ndefault = \"x\"", ""), "", "A table Grok created in a new file goes away whole")
+    }
+
+    func testRemovedLastKeyLeavesNoLoneCarriageReturn() {
+        let current = "[models]\r\nother = 1\r\ndefault = \"x\""
+        XCTAssertEqual(restoring(current, "[models]\r\nother = 1\r\n"), "[models]\r\nother = 1\r\n")
+        XCTAssertEqual(restoring(current, "[models]\r\nother = 1"), "[models]\r\nother = 1")
+        XCTAssertEqual(restoring("[models]\r\ndefault = \"x\"", "[models]\r\n"), "[models]\r\n", "The table existed before, empty")
+    }
+
+    func testUnterminatedFileIsRestoredOnDisk() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-\(UUID().uuidString).toml")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let before = "[ui]\r\nyolo = false"
+        try (before + "\r\n\r\n[models]\r\ndefault = \"x\"").write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(GrokDefaults(url: url).restore(to: before), .restored)
+        XCTAssertEqual(try Data(contentsOf: url), Data(before.utf8))
     }
 
     func testByteOrderMarkIsKept() {
