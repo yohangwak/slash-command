@@ -76,14 +76,19 @@ public enum OrcaRuntime {
         }
         payload.append(0x0A)
 
+        // One deadline for the whole call. The socket's own timeouts limit a single read or write, so a runtime that keeps sending
+        // keepalive lines without ever answering would otherwise hold the call (and the hotkey) open indefinitely.
+        let deadline = Deadline(seconds: timeout)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return .failure(.unavailable(loc("Could not open the socket"))) }
         defer { close(fd) }
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        var limit = timeval(tv_sec: Int(timeout), tv_usec: Int32((timeout - Double(Int(timeout))) * 1_000_000))
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        /// Limits the next read or write to what is left of the deadline; false when nothing is left.
+        func limitToRemaining(_ option: Int32) -> Bool {
+            guard var limit = deadline.remainingTimeval() else { return false }
+            return setsockopt(fd, SOL_SOCKET, option, &limit, socklen_t(MemoryLayout<timeval>.size)) == 0
+        }
 
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
@@ -102,6 +107,9 @@ public enum OrcaRuntime {
 
         var sent = 0
         while sent < payload.count {
+            guard limitToRemaining(SO_SNDTIMEO) else {
+                return .failure(sent == 0 ? .unavailable(loc("Could not write the request to the Orca app")) : .failed(loc("The connection dropped while writing the request to the Orca app")))
+            }
             let written = payload.withUnsafeBytes { write(fd, $0.baseAddress! + sent, payload.count - sent) }
             if written <= 0 {
                 // If not a single byte was written, nothing was delivered. If some was written, a request without a newline is not executed, but we do not assume that.
@@ -110,26 +118,63 @@ public enum OrcaRuntime {
             sent += written
         }
 
-        var pending = Data()
-        var chunk = [UInt8](repeating: 0, count: 65536)
-        while true {
-            let count = read(fd, &chunk, chunk.count)
-            guard count > 0 else { return .failure(.failed(loc("The Orca app did not respond"))) }
-            pending.append(contentsOf: chunk[0..<count])
-            while let newline = pending.firstIndex(of: 0x0A) {
-                let line = pending.subdata(in: pending.startIndex..<newline)
-                pending.removeSubrange(pending.startIndex...newline)
-                switch frame(line, expectingID: id, runtimeID: meta.runtimeID) {
-                case .skip: continue
-                case .done(let result): return result
-                }
-            }
+        return response(expectingID: id, runtimeID: meta.runtimeID, deadline: deadline) { buffer in
+            guard limitToRemaining(SO_RCVTIMEO) else { return 0 }
+            return read(fd, &buffer, buffer.count)
         }
         #elseif os(Windows)
         return windowsCall(method, params, timeout: timeout)
         #else
         return .failure(.unavailable(loc("Could not connect to the Orca app")))
         #endif
+    }
+
+    /// A point in time on the monotonic clock (`now` is injectable for tests).
+    struct Deadline {
+        let end: UInt64
+        let now: () -> UInt64
+
+        init(seconds: TimeInterval, now: @escaping () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }) {
+            self.now = now
+            end = now() &+ UInt64(max(0, seconds) * 1_000_000_000)
+        }
+
+        /// Seconds left, or nil once the deadline has passed.
+        var remaining: TimeInterval? {
+            let current = now()
+            return current < end ? TimeInterval(end - current) / 1_000_000_000 : nil
+        }
+
+        #if os(macOS)
+        /// What is left as a socket timeout, at least one millisecond (a zero `timeval` would mean no timeout at all).
+        func remainingTimeval() -> timeval? {
+            guard let left = remaining else { return nil }
+            let micro = max(1000, Int(left * 1_000_000))
+            return timeval(tv_sec: micro / 1_000_000, tv_usec: Int32(micro % 1_000_000))
+        }
+        #endif
+    }
+
+    /// Reads response lines until the one answering `id`, skipping keepalives, and gives up when `deadline` passes even if
+    /// keepalives keep arriving. `read` fills the buffer and returns the byte count (0 or less: closed, timed out or failed).
+    static func response(expectingID id: String, runtimeID: String?, deadline: Deadline,
+                         read: (inout [UInt8]) -> Int) -> Result<[String: Any], Failure> {
+        var pending = Data()
+        var chunk = [UInt8](repeating: 0, count: 65536)
+        while deadline.remaining != nil {
+            let count = read(&chunk)
+            guard count > 0 else { break }
+            pending.append(contentsOf: chunk[0..<count])
+            while let newline = pending.firstIndex(of: 0x0A) {
+                let line = pending.subdata(in: pending.startIndex..<newline)
+                pending.removeSubrange(pending.startIndex...newline)
+                switch frame(line, expectingID: id, runtimeID: runtimeID) {
+                case .skip: continue
+                case .done(let result): return result
+                }
+            }
+        }
+        return .failure(.failed(loc("The Orca app did not respond")))
     }
 
     enum Frame {

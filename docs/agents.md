@@ -14,7 +14,11 @@ Times are measured in Orca or tmux. Other terminals add their own cost. See [Ter
 
 ## "This session only"
 
-Claude Code and Codex have a way to confirm a choice for the current session only, and the app always uses it.
+Claude Code and Codex have a way to confirm a choice for the current session only.
+
+- **Codex:** the app always uses it, whatever `keepDefaults` says.
+- **Claude Code, picker:** with `keepDefaults` on, which is the default, the app confirms with `s` (this session only) and `~/.claude/settings.json` is not touched. With it off, the app confirms with Enter, which also saves the choice as the default for new sessions.
+- **Claude Code, commands:** when the picker has no row for the model, and always in Ghostty, the app types `/model X` and `/effort Y` instead. Those commands also write the default for new sessions into `~/.claude/settings.json`. With `keepDefaults` on, the app captures the file before the first command and afterwards restores only the default entries, as below; with it off, the new defaults stay.
 
 The other three agents save the choice as the default for new sessions. With `keepDefaults` on, which is the default, the app restores **only the model keys that agent just wrote** to the values they had before the switch. Every other key in the file is left alone, including changes another session made to them in the meantime. The running session keeps its new model.
 

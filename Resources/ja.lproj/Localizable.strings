@@ -146,6 +146,7 @@
 "Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them." = "送信しませんでした。このターミナルと同じタイトルのタブが Orca にあり、区別できません。どちらかの名前を変えてください。";
 "Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off." = "送信しませんでした: iTerm2 の Shell ▸ Broadcast Input メニューで、入力ブロードキャストがオフであることを確認できませんでした。";
 "Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view." = "送信しませんでした: Orca でどのワークスペースが開いているか確認できませんでした。Orca がこのウィンドウを開いた直後なら、少し待ってからもう一度押してください。そうでなければ、Orca のサイドバーを表示してそのワークスペースが見える状態にしてください。";
+"Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again." = "送信しませんでした: 別の Orca が起動していて、Slash Command はこの Orca ではなくそちらのタブを読み取ります。どちらかを終了してから、もう一度押してください。";
 "Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip." = "送信しませんでした: Orca で表示中のタブを特定できませんでした。Orca がこのウィンドウを開いた直後、または並べ替えた直後なら、少し待ってからもう一度押してください。それでも続く場合は、Orca のアップデートでタブバーが変わった可能性があります。";
 "Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again." = "送信しませんでした: iTerm2 の入力ブロードキャスト(Broadcast Input)がオン(%@)のため、ほかのペインにも同じ入力が届きます。Shell ▸ Broadcast Input ▸ Send Input to Current Session Only を選んでから、もう一度押してください。";
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "送信しませんでした: 画面上の Orca のタブが、Orca が示すこのワークスペースのタブ一覧と一致しないため、表示中のターミナルを特定できません。";
@@ -277,6 +278,7 @@
 "The Codex effort list did not open." = "Codex の effort 一覧が開きませんでした。";
 "The Codex model picker did not open." = "Codex のモデル選択画面が開きませんでした。";
 "The Grok settings file as it was before switching is not UTF-8" = "切り替え前の Grok の設定ファイルが UTF-8 ではありません";
+"The Grok settings file is in a form the app does not edit" = "Grok の設定ファイルはこのアプリが編集しない形式です";
 "The OpenCode '%@' dialog did not open." = "OpenCode の '%@' ダイアログが開きませんでした。";
 "The OpenCode dialog was not filtered to '%@'." = "OpenCode のダイアログが '%@' に絞り込まれませんでした。";
 "The OpenCode model line did not change to '%@'." = "OpenCode のモデル行が '%@' に変わりませんでした。";

@@ -27,7 +27,7 @@ extension Detector {
     public static func target(bundleID: String, appName: String, frontPID: Int32? = nil) throws -> Target {
         switch bundleID {
         case ghosttyBundleID: return try ghostty()
-        case orcaBundleID: return try orca()
+        case orcaBundleID: return try orca(pid: frontProcess(known: frontPID, bundleID: orcaBundleID))
         case itermBundleID: return try iterm()
         case weztermBundleID: return try wezterm(frontPID: frontProcess(known: frontPID, bundleID: weztermBundleID))
         case kittyBundleID: return try kitty(frontPID: frontProcess(known: frontPID, bundleID: kittyBundleID))
@@ -102,10 +102,22 @@ extension Detector {
         AgentProcesses.agent(orcaHandle: handle)
     }
 
-    public static func orca() throws -> Target {
+    /// `pid`: the Orca process in front when the hotkey was pressed. With more than one Orca running, its tab strip is the one
+    /// read; nil reads the first running Orca (`--bundle`, or no front process known).
+    public static func orca(pid: pid_t? = nil) throws -> Target {
+        try orca(pid: pid, runtimePID: OrcaRuntime.runtimePID, active: { try orcaActive(pid: $0, loadTerminals: orcaTerminals) })
+    }
+
+    static func orca(pid: pid_t?, runtimePID: () -> Int32?, active: (pid_t?) throws -> OrcaActive) throws -> Target {
+        // Orca's terminal and session lists, and the writes, go through the runtime named in `orca-runtime.json`. When that runtime
+        // is another Orca process than the one in front, its lists would be matched against this one's tab strip and the keys
+        // would go to its terminals, so nothing is sent (the same rule as the app's check after an Orca start, Pullfrog #64).
+        if let pid, let runtime = runtimePID(), runtime != pid {
+            throw SlashCommandError(loc("Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again."))
+        }
         // The terminal list is read after the tab strip (which can take up to 1.2 s, `OrcaView.readStrip`), and the same list both
         // matches the strip and picks the pane, so a pane chosen while the strip was being read is not missed (Pullfrog #62).
-        switch try orcaActive(loadTerminals: orcaTerminals) {
+        switch try active(pid) {
         case .chat(let target):
             return target
         case .terminal(let active, let payload):

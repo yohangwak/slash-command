@@ -146,6 +146,7 @@
 "Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them." = "لم يُرسَل: توجد علامة تبويب أخرى في Orca تحمل عنوان هذه الطرفية نفسه، لذا لا يمكن تمييزها. غيّر اسم إحداهما.";
 "Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off." = "لم يُرسل: تعذّر التأكد من قائمة Shell ▸ Broadcast Input في iTerm2 أن بثّ الإدخال متوقف.";
 "Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view." = "لم يُرسَل: تعذّر معرفة مساحة عمل Orca المفتوحة. إذا كان Orca قد فتح هذه النافذة للتو، فانتظر لحظة ثم اضغط مرة أخرى؛ وإلا فأظهِر الشريط الجانبي في Orca بحيث تكون مساحة العمل تلك ظاهرة.";
+"Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again." = "لم يُرسَل شيء: يعمل Orca آخر، ويقرأ Slash Command علامات تبويبه هو لا علامات تبويب هذا. أغلق أحدهما ثم اضغط مرة أخرى.";
 "Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip." = "لم يُرسل: تعذّر تحديد علامة التبويب الظاهرة على الشاشة في Orca. إذا كان Orca قد فتح هذه النافذة أو أعاد ترتيبها للتو، فانتظر لحظة ثم اضغط مرة أخرى؛ وإذا استمر ذلك، فربما غيّر أحد تحديثات Orca شريط علامات التبويب.";
 "Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again." = "لم يُرسل: بثّ الإدخال (Broadcast Input) في iTerm2 مفعّل (%@)، فستصل المفاتيح إلى أجزاء أخرى أيضًا. اختر Shell ▸ Broadcast Input ▸ Send Input to Current Session Only ثم اضغط مرة أخرى.";
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "لم يُرسَل: علامات تبويب Orca الظاهرة على الشاشة لا تطابق قائمة علامات تبويب مساحة العمل هذه التي يقدمها Orca، لذا لا يمكن تحديد الطرفية الظاهرة.";
@@ -277,6 +278,7 @@
 "The Codex effort list did not open." = "لم تُفتح قائمة effort الخاصة بـ Codex.";
 "The Codex model picker did not open." = "لم يُفتح محدِّد نماذج Codex.";
 "The Grok settings file as it was before switching is not UTF-8" = "ملف إعدادات Grok كما كان قبل التبديل ليس بترميز UTF-8";
+"The Grok settings file is in a form the app does not edit" = "ملف إعدادات Grok مكتوب بصيغة لا يعدّلها التطبيق";
 "The OpenCode '%@' dialog did not open." = "لم يُفتح مربع حوار OpenCode '%@'.";
 "The OpenCode dialog was not filtered to '%@'." = "لم يُصفَّ مربع حوار OpenCode على '%@'.";
 "The OpenCode model line did not change to '%@'." = "لم يتغير سطر نموذج OpenCode إلى '%@'.";

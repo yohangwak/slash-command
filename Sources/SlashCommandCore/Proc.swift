@@ -86,20 +86,10 @@ public enum Proc {
         var timedOut = false
         if !waitForExit(process, done, seconds: timeout) {
             timedOut = true
-            #if os(Windows)
-            // A batch shim runs the real program as a child of cmd.exe; that child keeps our pipes open,
-            // so end the whole tree, not just the process we started.
-            terminateTree(process.processIdentifier)
-            #else
             process.terminate()
-            #endif
             // If it ignores SIGTERM, kill it forcibly before collecting the remaining output.
             if !waitForExit(process, done, seconds: 2) {
-                #if os(Windows)
-                process.terminate()   // TerminateProcess: already forcible on Windows
-                #else
                 kill(process.processIdentifier, SIGKILL)
-                #endif
                 _ = waitForExit(process, done, seconds: 1)
             }
         }

@@ -45,7 +45,7 @@ public enum ModelLists {
                         // The reason is the first useful line the command printed (it may say to sign in), cut short. It is never logged.
                         let lines = (result.err + "\n" + result.out)
                             .split(whereSeparator: \.isNewline)
-                            .map { $0.trimmingCharacters(in: .whitespaces) }
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                             .filter { !$0.isEmpty }
                         let first = lines.first { !headers.contains($0.lowercased()) } ?? lines.first
                         outcome = .failed(String((first ?? loc("no models listed")).prefix(120)))

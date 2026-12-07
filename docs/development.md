@@ -44,9 +44,9 @@ These exist because each of them has gone wrong once.
 - **Read the screen before sending anything** to the test session.
 - **Copy each agent's defaults file before the test and compare it afterwards.** A hash alone cannot tell you what changed. The files: `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.grok/config.toml`, `~/.gemini/antigravity-cli/settings.json`, `~/.local/state/opencode/model.json`.
 - **If a file differs, restore only the key your test changed.** Other sessions write these files too, and so does the user.
-- **Write the target on the command line literally.** In zsh, `$T` holding `--orca <handle> --agent claude` is passed as one argument. The target is then dropped and the command addresses the frontmost session.
+- **Write the target on the command line literally.** In zsh, `$T` holding `--orca <handle> --agent claude` is passed as one argument. The command refuses it (`unknown option: --orca <handle> --agent claude`) and sends nothing, as it refuses an empty `"$T"` or a target value without its option; an unquoted `$T` that is empty passes nothing at all, and the command then addresses the frontmost session.
 - A target named on the command line skips detection. Check detection separately with `where` and `doctor`.
-- A low window for testing: `tmux -L sctest new-session -d -s sctest -x 90 -y 14 claude`, then `--tmux sctest:0.0 --tmux-socket sctest`. It touches neither the screen nor the focus. Finish with `tmux -L sctest kill-server`.
+- A low window for testing: `tmux -L sctest new-session -d -s sctest -x 90 -y 14 claude`, then `--tmux sctest:0.0 --tmux-socket sctest --agent claude` (`--tmux` needs `--agent`). It touches neither the screen nor the focus. Finish with `tmux -L sctest kill-server`.
 
 ### Seeing the interface without Screen Recording permission
 

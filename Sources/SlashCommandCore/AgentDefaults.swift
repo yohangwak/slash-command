@@ -118,7 +118,10 @@ enum DefaultsFile {
         let reason: String?
         switch snapshot {
         case .unreadable(let message)?: reason = message
-        case .content(let data)? where name != "grok":
+        case .content(let data)? where name == "grok":
+            // The restore would refuse this text afterwards; refuse it now, before Grok writes its new default.
+            reason = GrokDefaults.unsupportedReason(data)
+        case .content(let data)?:
             reason = (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
                 ? nil : loc("Could not parse the %@ settings file", name)
         default: reason = nil

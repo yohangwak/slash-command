@@ -19,7 +19,7 @@ enum OrcaProbe {
         AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         let start = Date()
         func stamp() -> String { String(format: "+%6.3fs", Date().timeIntervalSince(start)) }
-        print("Recording for \(Int(seconds)) seconds. Go to Orca now and switch tabs and workspaces a few times (by click and by shortcut).")
+        print("Recording for \(CommandLineCheck.secondsText(seconds)) seconds. Go to Orca now and switch tabs and workspaces a few times (by click and by shortcut).")
 
         var lastChain = "", lastDB = "", lastList = ""
         var lastClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)

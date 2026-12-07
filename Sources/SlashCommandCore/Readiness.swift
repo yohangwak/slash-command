@@ -79,12 +79,12 @@ public enum ClaudeScreen {
 
     /// The text shown in the input box (first line). nil if there is no input box, empty string if it is empty.
     /// Used to check whether the text that was being typed came back, in terminals (Ghostty) that do not give the draft separately.
+    /// The input box is the last `─` rule with a `❯` line under it: an earlier pair higher up is a past prompt in the conversation,
+    /// and reading it would report a draft as back while the box at the bottom is still empty.
     public static func promptText(_ lines: [String]) -> String? {
         let shown = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        for (index, line) in shown.enumerated() where line.hasPrefix("❯") && index > 0 && shown[index - 1].hasPrefix("─") {
-            return String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
-        }
-        return nil
+        guard let index = shown.indices.last(where: { $0 > 0 && shown[$0].hasPrefix("❯") && shown[$0 - 1].hasPrefix("─") }) else { return nil }
+        return String(shown[index].dropFirst()).trimmingCharacters(in: .whitespaces)
     }
 
     /// The value to switch to, taken from the confirmation dialog claude shows before changing model or effort in a conversation it has just answered. nil if that dialog is not showing.

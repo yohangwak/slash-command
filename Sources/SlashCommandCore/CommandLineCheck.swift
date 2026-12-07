@@ -75,6 +75,11 @@ public enum CommandLineCheck {
         return nil
     }
 
+    /// A `--seconds` value as the user gave it: `0.5` stays `0.5` (not `0`), `30` stays `30`, and a huge value does not trap.
+    public static func secondsText(_ seconds: Double) -> String {
+        seconds.isFinite && abs(seconds) < 1e15 && seconds == seconds.rounded() ? String(Int(seconds)) : String(seconds)
+    }
+
     private static let socketHosts = ["--tmux-socket": "--tmux", "--kitty-socket": "--kitty", "--wezterm-socket": "--wezterm"]
     private static let hostOptions: Set<String> = [
         "--bundle", "--app", "--console", "--orca", "--ghostty", "--tmux", "--kitty", "--wezterm", "--iterm",
