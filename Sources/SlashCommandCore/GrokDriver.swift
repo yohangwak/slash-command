@@ -377,10 +377,31 @@ public struct GrokDefaults: Sendable {
         var statements: [Statement]
     }
 
+    /// Split on the `\n` scalar itself. Not `components(separatedBy: "\n")`: Windows' Foundation compares characters there,
+    /// and `\r\n` is one character, so a CRLF file came back as one line (PR #83, Windows CI).
     static func lines(of text: String) -> [Line] {
-        text.components(separatedBy: "\n").map { raw in
-            raw.hasSuffix("\r") ? Line(text: String(raw.dropLast()), cr: true) : Line(text: raw, cr: false)
+        var result: [Line] = []
+        var current = String.UnicodeScalarView()
+        func finish() {
+            let cr = current.last == "\r"
+            if cr { current.removeLast() }
+            result.append(Line(text: String(current), cr: cr))
+            current = String.UnicodeScalarView()
         }
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" { finish() } else { current.append(scalar) }
+        }
+        finish()
+        return result
+    }
+
+    /// Why the file's text cannot be restored safely, checked before anything is sent (nil when it can).
+    static func unsupportedReason(_ data: Data) -> String? {
+        guard let text = String(data: data, encoding: .utf8) else { return loc("The Grok settings file as it was before switching is not UTF-8") }
+        guard let document = parse(text), modelsTable(document) != .unsupported else {
+            return loc("The Grok settings file is in a form the app does not edit")
+        }
+        return nil
     }
 
     static func joined(_ lines: [Line]) -> String {
