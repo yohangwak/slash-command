@@ -451,9 +451,16 @@ public struct Switcher {
         case .grok, .antigravity, .opencode:
             preconditionFailure("driver agents are handled above")
         }
+        var asked = false
         var runner = Runner(io: io, sleep: timedSleep, initial: first)
-        runner.onAwaitingUser = onAwaitingUser
+        runner.onAwaitingUser = { value in asked = true; self.onAwaitingUser?(value) }
         let confirmations = try runner.run(steps)
+        // As in `apply`: when Claude Code's "Change effort level?" dialog was left to the user and "No, go back" was chosen, the
+        // input box comes back with only "Kept model as …". The "Set effort level to …" entry is the app's own record of the step,
+        // made before `s` was pressed, so it proves nothing; only Claude Code's own "Set model to …" answer does.
+        if target.agent == .claude, asked, !confirmations.contains(where: { $0.hasPrefix("Set model to") }) {
+            throw Runner.declined()
+        }
         return SwitchResult(target: target, slotName: "", preset: preset,
                             warning: nil, confirmations: confirmations, pendingRestore: nil)
     }

@@ -70,7 +70,8 @@ public enum AgentVersions {
 
     /// The first token shaped like number.number.number, as in `2.1.291 (Claude Code)` · `codex-cli 0.160.1`.
     static func parse(versionOutput: String) -> String? {
-        for token in versionOutput.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }) {
+        // `\.isWhitespace`, not a list of characters: Windows prints `\r\n`, which Swift reads as one character that is neither " " nor "\n".
+        for token in versionOutput.split(whereSeparator: \.isWhitespace) {
             let text = token.trimmingCharacters(in: CharacterSet(charactersIn: "v()"))
             if isVersion(text) { return text }
             // A version with a build suffix after it, like `2026.10.01-14929f9` (cursor-agent).

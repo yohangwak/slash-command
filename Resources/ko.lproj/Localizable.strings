@@ -146,6 +146,7 @@
 "Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them." = "보내지 않았습니다. Orca의 다른 탭에 이 터미널과 같은 제목이 있어 어느 탭인지 구별할 수 없습니다. 둘 중 하나의 이름을 바꾸세요.";
 "Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off." = "보내지 않았습니다: iTerm2의 Shell ▸ Broadcast Input 메뉴에서 입력 방송이 꺼져 있음을 확인하지 못했습니다.";
 "Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view." = "보내지 않았습니다: Orca에서 어느 워크스페이스가 열려 있는지 확인하지 못했습니다. Orca가 방금 이 창을 열었다면 잠시 기다린 뒤 다시 눌러 주세요. 그렇지 않다면 Orca 사이드바를 켜고 그 워크스페이스가 보이게 해 주세요.";
+"Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again." = "보내지 않았습니다: 다른 Orca가 실행 중이고, Slash Command는 이 Orca가 아니라 그쪽의 탭을 읽습니다. 둘 중 하나를 종료한 뒤 다시 눌러 주세요.";
 "Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip." = "보내지 않았습니다: Orca에서 어느 탭이 화면에 보이는지 확인하지 못했습니다. Orca가 방금 이 창을 열었거나 다시 배치한 경우 잠시 기다린 뒤 다시 눌러 주세요. 계속 이러면 Orca 업데이트로 탭 막대가 바뀌었을 수 있습니다.";
 "Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again." = "보내지 않았습니다: iTerm2의 입력 방송(Broadcast Input)이 켜져 있어(%@) 다른 칸에도 같은 입력이 들어갑니다. Shell ▸ Broadcast Input ▸ Send Input to Current Session Only를 고른 뒤 다시 눌러 주세요.";
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "보내지 않았습니다: 화면의 Orca 탭이 Orca가 알려 준 이 워크스페이스의 탭 목록과 맞지 않아, 보이는 터미널을 가려낼 수 없습니다.";
@@ -277,6 +278,7 @@
 "The Codex effort list did not open." = "codex effort 목록이 열리지 않았습니다.";
 "The Codex model picker did not open." = "codex 모델 선택창이 열리지 않았습니다.";
 "The Grok settings file as it was before switching is not UTF-8" = "grok 설정 파일(전환 전)이 UTF-8이 아닙니다";
+"The Grok settings file is in a form the app does not edit" = "grok 설정 파일이 앱이 수정하지 않는 형식으로 되어 있습니다";
 "The OpenCode '%@' dialog did not open." = "opencode '%@' 대화상자가 열리지 않았습니다.";
 "The OpenCode dialog was not filtered to '%@'." = "opencode 대화상자가 '%@'(으)로 걸러지지 않았습니다.";
 "The OpenCode model line did not change to '%@'." = "opencode 모델 줄이 '%@'(으)로 바뀌지 않았습니다.";

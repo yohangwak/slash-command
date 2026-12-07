@@ -146,6 +146,7 @@
 "Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them." = "Nicht gesendet: Ein anderer Orca-Tab hat denselben Titel wie dieses Terminal, daher lässt sich das Terminal nicht eindeutig zuordnen. Benenne einen der beiden um.";
 "Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off." = "Nicht gesendet: Im iTerm2-Menü Shell ▸ Broadcast Input ließ sich nicht bestätigen, dass die Eingabeübertragung aus ist.";
 "Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view." = "Nicht gesendet: Es war nicht zu sehen, welcher Orca-Arbeitsbereich geöffnet ist. Wenn Orca dieses Fenster gerade geöffnet hat, warte einen Moment und drücke erneut; blende andernfalls die Orca-Seitenleiste mit diesem Arbeitsbereich ein.";
+"Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again." = "Nicht gesendet: Ein weiteres Orca läuft, und Slash Command liest dessen Tabs, nicht die von diesem. Beende eines davon und drücke erneut.";
 "Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip." = "Nicht gesendet: Der sichtbare Orca-Tab ließ sich nicht ermitteln. Wenn Orca dieses Fenster gerade geöffnet oder umgeordnet hat, warte einen Moment und drücke erneut; wenn es weiterhin passiert, hat ein Orca-Update möglicherweise die Tab-Leiste geändert.";
 "Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again." = "Nicht gesendet: Die Eingabeübertragung (Broadcast Input) in iTerm2 ist an (%@), die Tasten würden also auch in andere Bereiche gehen. Shell ▸ Broadcast Input ▸ Send Input to Current Session Only wählen und erneut drücken.";
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "Nicht gesendet: Die Orca-Tabs auf dem Bildschirm passen nicht zu Orcas Liste der Tabs dieses Arbeitsbereichs, daher lässt sich das sichtbare Terminal nicht bestimmen.";
@@ -277,6 +278,7 @@
 "The Codex effort list did not open." = "Die Codex-effort-Liste hat sich nicht geöffnet.";
 "The Codex model picker did not open." = "Die Codex-Modellauswahl hat sich nicht geöffnet.";
 "The Grok settings file as it was before switching is not UTF-8" = "Die Grok-Einstellungsdatei (Zustand vor dem Wechsel) ist nicht UTF-8";
+"The Grok settings file is in a form the app does not edit" = "Die Grok-Einstellungsdatei hat eine Form, die die App nicht bearbeitet";
 "The OpenCode '%@' dialog did not open." = "Der OpenCode-Dialog „%@“ hat sich nicht geöffnet.";
 "The OpenCode dialog was not filtered to '%@'." = "Der OpenCode-Dialog wurde nicht auf „%@“ gefiltert.";
 "The OpenCode model line did not change to '%@'." = "Die OpenCode-Modellzeile hat sich nicht auf „%@“ geändert.";

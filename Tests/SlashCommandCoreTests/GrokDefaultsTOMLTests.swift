@@ -1,0 +1,151 @@
+import XCTest
+@testable import SlashCommandCore
+
+/// `GrokDefaults.restoring` reads `~/.grok/config.toml` statement by statement: line endings, comments after a header,
+/// multi-line strings and arrays must not move the two keys it puts back, and forms it does not handle are refused.
+final class GrokDefaultsTOMLTests: XCTestCase {
+    private func restoring(_ current: String, _ before: String) -> String? {
+        GrokDefaults.restoring(current: current, from: before)
+    }
+
+    // MARK: Line endings
+
+    func testCRLFFileIsRestoredByteForByte() {
+        let before = "[ui]\r\nyolo = false\r\n\r\n[models]\r\ndefault = \"grok-4.6\"\r\ndefault_reasoning_effort = \"low\"\r\n"
+        let after = "[ui]\r\nyolo = false\r\n\r\n[models]\r\ndefault = \"grok-4.7[fast=false]\"\r\ndefault_reasoning_effort = \"xhigh\"\r\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    func testCRLFAppendedTableIsRemoved() {
+        let before = "[cli]\r\ninstaller = \"internal\"\r\n"
+        let after = before + "\r\n[models]\r\ndefault = \"grok-4.7\"\r\ndefault_reasoning_effort = \"xhigh\"\r\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    func testLinesPutBackTakeTheCurrentFilesLineEnding() {
+        // The file was LF before the switch and CRLF now (rewritten by an editor): the keys put back are CRLF too.
+        let before = "[models]\ndefault = \"a\"\n"
+        let after = "[models]\r\nother = 1\r\ndefault = \"b\"\r\n"
+        XCTAssertEqual(restoring(after, before), "[models]\r\nother = 1\r\ndefault = \"a\"\r\n")
+    }
+
+    func testFileWithoutFinalNewlineKeepsItsEnding() {
+        let before = "[models]\r\ndefault = \"a\"\r\n"
+        let after = "[models]\r\nother = 1"
+        XCTAssertEqual(restoring(after, before), "[models]\r\nother = 1\r\ndefault = \"a\"")
+    }
+
+    func testByteOrderMarkIsKept() {
+        let before = "\u{FEFF}[models]\ndefault = \"a\"\n"
+        let after = "\u{FEFF}[models]\ndefault = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    // MARK: Comments
+
+    func testHeaderWithCommentIsTheModelsTable() {
+        let before = "[models] # written by grok\ndefault = \"a\"\ndefault_reasoning_effort = \"low\"\n\n[ui] # display\nyolo = false\n"
+        let after = "[models] # written by grok\ndefault = \"b\"\ndefault_reasoning_effort = \"high\"\n\n[ui] # display\nyolo = true\n"
+        XCTAssertEqual(restoring(after, before), "[models] # written by grok\ndefault = \"a\"\ndefault_reasoning_effort = \"low\"\n\n[ui] # display\nyolo = true\n")
+    }
+
+    func testSpacedAndQuotedHeaderAndKey() {
+        let before = "[ \"models\" ]\n\"default\" = \"a\"\n"
+        let after = "[ \"models\" ]\n\"default\" = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    func testCommentAfterTheValueIsKeptWithTheKey() {
+        let before = "[models]\ndefault = \"a\" # mine\n"
+        let after = "[models]\ndefault = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    // MARK: Multi-line strings and arrays
+
+    func testHeaderAndKeyInsideAMultiLineBasicStringAreText() {
+        let prompt = "[prompts]\nsystem = \"\"\"\n[models]\ndefault = \"not a key\"\n\\\"\"\" still text\n\"\"\"\n\n"
+        let before = prompt + "[models]\ndefault = \"a\"\n"
+        let after = prompt + "[models]\ndefault = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    func testHeaderAndKeyInsideAMultiLineLiteralStringAreText() {
+        let note = "[models]\nnote = '''\n[ui]\ndefault = \"keep me\"\n'''\n"
+        let before = note + "default = \"a\"\n"
+        let after = note + "default = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before, "`[ui]` inside the string does not end the table")
+    }
+
+    func testMultiLineValueOfAKeyIsMovedWhole() {
+        let before = "[models]\ndefault = \"a\"\ndefault_reasoning_effort = \"\"\"\nlow\"\"\"\n"
+        let after = "[models]\ndefault_reasoning_effort = \"\"\"\nhigh\n\"\"\"\ndefault = \"b\"\nother = [\n  \"x\", # default = \"no\"\n  { default = \"no\" },\n]\n"
+        XCTAssertEqual(restoring(after, before),
+                       "[models]\nother = [\n  \"x\", # default = \"no\"\n  { default = \"no\" },\n]\ndefault = \"a\"\ndefault_reasoning_effort = \"\"\"\nlow\"\"\"\n")
+    }
+
+    func testQuotesBeforeTheClosingDelimiterBelongToTheString() {
+        let before = "[models]\nnote = \"\"\"a\"\"\"\"\"\ndefault = \"a\"\n"
+        let after = "[models]\nnote = \"\"\"a\"\"\"\"\"\ndefault = \"b\"\n"
+        XCTAssertEqual(restoring(after, before), before)
+    }
+
+    // MARK: Refused forms
+
+    func testFormsThatAreNotTheModelsTableAreRefused() {
+        let before = "[models]\ndefault = \"a\"\n"
+        let refused = [
+            "models.default = \"b\"\n",
+            "models = { default = \"b\" }\n",
+            "[models]\ndefault = \"b\"\n[models.default]\nx = 1\n",
+            "[models]\ndefault = \"b\"\n[models]\nother = 1\n",
+            "[[models]]\ndefault = \"b\"\n",
+            "[models]\ndefault.fast = true\n",
+            "[models]\n\"def\\u0061ult\" = \"b\"\n",
+        ]
+        for after in refused {
+            XCTAssertNil(restoring(after, before), after)
+            XCTAssertNil(restoring(before, after), "Also refused as the file before the switch: \(after)")
+        }
+    }
+
+    func testTextThatCannotBeSplitIsRefused() {
+        let before = "[models]\ndefault = \"a\"\n"
+        let broken = [
+            "[models]\ndefault = \"\"\"\nnever closed\n",
+            "[models]\ndefault = \"never closed\n",
+            "[models]\nlist = [\n  1,\n",
+            "[models\ndefault = \"b\"\n",
+            "[models] trailing\ndefault = \"b\"\n",
+            "[models]\ndefault =\n",
+            "[models]\n= \"b\"\n",
+        ]
+        for after in broken { XCTAssertNil(restoring(after, before), after) }
+    }
+
+    func testOtherTablesAndKeysWithTheSameNameAreLeftAlone() {
+        let before = "[models]\ndefault = \"a\"\n"
+        let after = "[models.extra]\ndefault = \"other table\"\n\n[models]\ndefault = \"b\"\n\n[ui]\ndefault = \"ui\"\n"
+        XCTAssertEqual(restoring(after, before), "[models.extra]\ndefault = \"other table\"\n\n[models]\ndefault = \"a\"\n\n[ui]\ndefault = \"ui\"\n")
+    }
+
+    func testRefusedFileIsNotWritten() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-\(UUID().uuidString).toml")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let current = "[models]\ndefault = \"\"\"\nunterminated\n"
+        try current.write(to: url, atomically: true, encoding: .utf8)
+        guard case .failed = GrokDefaults(url: url).restore(to: "[models]\ndefault = \"a\"\n") else {
+            return XCTFail("A file the app cannot split is reported, not rewritten")
+        }
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), current)
+    }
+
+    func testCRLFFileIsRestoredOnDisk() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("grok-\(UUID().uuidString).toml")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let before = "[models] # grok\r\ndefault = \"a\"\r\n"
+        try "[models] # grok\r\ndefault = \"b\"\r\n".write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(GrokDefaults(url: url).restore(to: before), .restored)
+        XCTAssertEqual(try Data(contentsOf: url), Data(before.utf8))
+    }
+}

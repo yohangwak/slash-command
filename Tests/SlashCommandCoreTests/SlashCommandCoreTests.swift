@@ -2263,10 +2263,10 @@ final class GrokModelsAndDefaultsTests: KoreanMessagesTestCase {
         XCTAssertEqual(GrokDefaults.restoring(current: after, from: before), before, "Must match down to the bytes")
     }
 
-    func testPutsBackPreviousValuesAndKeepsOtherKeys() {
+    func testPutsBackPreviousValuesAndKeepsOtherKeys() throws {
         let before = "[ui]\nyolo = false\n\n[models]\ndefault = \"grok-4.6\"\ndefault_reasoning_effort = \"low\"\nallowed = 1\n"
         let after = "[ui]\nyolo = true\n\n[models]\nallowed = 1\ndefault = \"grok-4.7\"\ndefault_reasoning_effort = \"xhigh\"\n"
-        let fixed = GrokDefaults.restoring(current: after, from: before)
+        let fixed = try XCTUnwrap(GrokDefaults.restoring(current: after, from: before))
         XCTAssertTrue(fixed.contains("default = \"grok-4.6\""))
         XCTAssertTrue(fixed.contains("default_reasoning_effort = \"low\""))
         XCTAssertTrue(fixed.contains("yolo = true"), "Other keys (written by other sessions) are not touched")

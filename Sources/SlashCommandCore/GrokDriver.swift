@@ -325,7 +325,9 @@ public struct GrokDefaults: Sendable {
         guard let current = (try? Data(contentsOf: url)).flatMap({ String(data: $0, encoding: .utf8) }) else {
             return .failed(loc("Could not read the Grok settings file"))
         }
-        let fixed = GrokDefaults.restoring(current: current, from: before)
+        guard let fixed = GrokDefaults.restoring(current: current, from: before) else {
+            return .failed(loc("The Grok settings file is in a form the app does not edit"))
+        }
         if fixed == current { return .unchanged }
         do {
             if wasAbsent, fixed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -341,56 +343,327 @@ public struct GrokDefaults: Sendable {
 
     public func restore(to before: String) -> Outcome { restore(to: .content(Data(before.utf8))) }
 
-    // MARK: Text handling (does not parse all of TOML; handles only the two lines of the `[models]` table)
+    // MARK: Text handling
+    //
+    // Not a full TOML parser. The file is split into statements (a table header, a `key = value` that may span lines,
+    // or a comment/blank line) so that a `[` or `default =` inside a multi-line string or array is never taken for a
+    // header or a key. Only the two keys written directly under the `[models]` header are touched. A file whose
+    // statements cannot be told apart, or that sets those keys any other way, is refused (`nil`) instead of guessed at.
 
-    private static func section(_ lines: [String]) -> Range<Int>? {
-        guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "[models]" }) else { return nil }
-        var end = lines.count
-        for index in (start + 1)..<lines.count where lines[index].trimmingCharacters(in: .whitespaces).hasPrefix("[") {
-            end = index
-            break
+    /// One physical line, without its `\r` (kept as a flag so the file is written back byte for byte).
+    struct Line: Equatable {
+        var text: String
+        var cr: Bool
+    }
+
+    enum Statement: Equatable {
+        /// A blank or comment-only line.
+        case trivia(line: Int)
+        /// `[a.b]` (or `[[a.b]]` when `array`).
+        case header(path: [String], array: Bool, line: Int)
+        /// `a.b = value`, spanning `lines` (more than one for a multi-line string, array or inline table).
+        case pair(key: [String], lines: ClosedRange<Int>)
+
+        var lines: ClosedRange<Int> {
+            switch self {
+            case .trivia(let line), .header(_, _, let line): return line...line
+            case .pair(_, let lines): return lines
+            }
         }
-        return start..<end
     }
 
-    private static func isKey(_ line: String, _ key: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix(key) else { return false }
-        return trimmed.dropFirst(key.count).trimmingCharacters(in: .whitespaces).hasPrefix("=")
+    struct Document {
+        var lines: [Line]
+        var statements: [Statement]
     }
 
-    static func restoring(current: String, from before: String) -> String {
-        var lines = current.components(separatedBy: "\n")
-        let beforeLines = before.components(separatedBy: "\n")
-        let beforeSection = section(beforeLines)
-        guard let range = section(lines) else { return current }
-        var kept: [String] = []
-        for index in range.dropFirst() where !keys.contains(where: { isKey(lines[index], $0) }) { kept.append(lines[index]) }
-        var restored: [String] = []
-        if let beforeSection {
+    static func lines(of text: String) -> [Line] {
+        text.components(separatedBy: "\n").map { raw in
+            raw.hasSuffix("\r") ? Line(text: String(raw.dropLast()), cr: true) : Line(text: raw, cr: false)
+        }
+    }
+
+    static func joined(_ lines: [Line]) -> String {
+        lines.map { $0.text + ($0.cr ? "\r" : "") }.joined(separator: "\n")
+    }
+
+    /// Splits the text into statements, or `nil` when it cannot (an unterminated string, array or header, or a key it cannot read).
+    static func parse(_ text: String) -> Document? {
+        let lines = lines(of: text)
+        let scalars = lines.enumerated().map { index, line -> [Unicode.Scalar] in
+            var chars = Array(line.text.unicodeScalars)
+            if index == 0, chars.first == "\u{FEFF}" { chars.removeFirst() }
+            return chars
+        }
+        var statements: [Statement] = []
+        var index = 0
+        while index < scalars.count {
+            let chars = scalars[index]
+            var col = skipSpace(chars, 0)
+            if col == chars.count || chars[col] == "#" {
+                statements.append(.trivia(line: index))
+                index += 1
+                continue
+            }
+            if chars[col] == "[" {
+                let array = col + 1 < chars.count && chars[col + 1] == "["
+                col += array ? 2 : 1
+                guard let (path, after) = key(chars, col) else { return nil }
+                col = after
+                for _ in 0..<(array ? 2 : 1) {
+                    guard col < chars.count, chars[col] == "]" else { return nil }
+                    col += 1
+                }
+                col = skipSpace(chars, col)
+                guard col == chars.count || chars[col] == "#" else { return nil }
+                statements.append(.header(path: path, array: array, line: index))
+                index += 1
+                continue
+            }
+            guard let (path, after) = key(chars, col), after < chars.count, chars[after] == "=",
+                  let end = valueEnd(scalars, line: index, col: after + 1) else { return nil }
+            statements.append(.pair(key: path, lines: index...end))
+            index = end + 1
+        }
+        return Document(lines: lines, statements: statements)
+    }
+
+    private static func skipSpace(_ chars: [Unicode.Scalar], _ start: Int) -> Int {
+        var col = start
+        while col < chars.count, chars[col] == " " || chars[col] == "\t" { col += 1 }
+        return col
+    }
+
+    /// A dotted key (bare, `"basic"` or `'literal'` parts) starting at `start`; returns the parts and the column after the trailing spaces.
+    private static func key(_ chars: [Unicode.Scalar], _ start: Int) -> ([String], Int)? {
+        var parts: [String] = []
+        var col = skipSpace(chars, start)
+        while true {
+            guard col < chars.count else { return nil }
+            var part = ""
+            switch chars[col] {
+            case "\"", "'":
+                let quote = chars[col]
+                col += 1
+                var closed = false
+                while col < chars.count {
+                    let char = chars[col]
+                    if char == quote { closed = true; col += 1; break }
+                    // A key spelled with an escape could be one of the two keys in disguise; such a file is not handled.
+                    if quote == "\"", char == "\\" { return nil }
+                    part.unicodeScalars.append(char)
+                    col += 1
+                }
+                guard closed else { return nil }
+            default:
+                while col < chars.count, isBare(chars[col]) {
+                    part.unicodeScalars.append(chars[col])
+                    col += 1
+                }
+                guard !part.isEmpty else { return nil }
+            }
+            parts.append(part)
+            col = skipSpace(chars, col)
+            guard col < chars.count, chars[col] == "." else { return (parts, col) }
+            col = skipSpace(chars, col + 1)
+        }
+    }
+
+    private static func isBare(_ char: Unicode.Scalar) -> Bool {
+        ("a"..."z").contains(char) || ("A"..."Z").contains(char) || ("0"..."9").contains(char) || char == "_" || char == "-"
+    }
+
+    /// The line on which the value that starts at (`line`, `col`) ends, or `nil` when it never ends.
+    /// Follows strings (with their escapes), multi-line strings, comments, and nested arrays and inline tables.
+    private static func valueEnd(_ lines: [[Unicode.Scalar]], line start: Int, col startCol: Int) -> Int? {
+        var line = start
+        var col = startCol
+        var depth = 0
+        var sawValue = false
+        while true {
+            let chars = lines[line]
+            if col >= chars.count {
+                if depth == 0 { return sawValue ? line : nil }
+                line += 1
+                col = 0
+                guard line < lines.count else { return nil }
+                continue
+            }
+            let char = chars[col]
+            switch char {
+            case " ", "\t":
+                col += 1
+            case "#":
+                col = chars.count
+            case "[", "{":
+                depth += 1
+                sawValue = true
+                col += 1
+            case "]", "}":
+                depth -= 1
+                guard depth >= 0 else { return nil }
+                col += 1
+            case "\"", "'":
+                sawValue = true
+                let triple = col + 2 < chars.count && chars[col + 1] == char && chars[col + 2] == char
+                if triple {
+                    guard let (endLine, endCol) = multiLineStringEnd(lines, line: line, col: col + 3, quote: char) else { return nil }
+                    line = endLine
+                    col = endCol
+                } else {
+                    col += 1
+                    var closed = false
+                    while col < chars.count {
+                        if chars[col] == char { closed = true; col += 1; break }
+                        if char == "\"", chars[col] == "\\" { col += 1 }
+                        col += 1
+                    }
+                    guard closed else { return nil }
+                }
+            default:
+                sawValue = true
+                col += 1
+            }
+        }
+    }
+
+    /// The position after the closing `"""` / `'''` of a multi-line string whose content starts at (`line`, `col`).
+    /// A closing delimiter may be preceded by one or two quotes that belong to the content (`""""` and `"""""`).
+    private static func multiLineStringEnd(_ lines: [[Unicode.Scalar]], line start: Int, col startCol: Int, quote: Unicode.Scalar) -> (Int, Int)? {
+        var line = start
+        var col = startCol
+        while line < lines.count {
+            let chars = lines[line]
+            while col < chars.count {
+                if quote == "\"", chars[col] == "\\" {
+                    col += 2 // An escape; a backslash at the end of the line continues the string on the next line.
+                    continue
+                }
+                if chars[col] == quote {
+                    var run = 0
+                    while col + run < chars.count, chars[col + run] == quote { run += 1 }
+                    if run >= 3 {
+                        guard run <= 5 else { return nil }
+                        return (line, col + run)
+                    }
+                    col += run
+                    continue
+                }
+                col += 1
+            }
+            line += 1
+            col = 0
+        }
+        return nil
+    }
+
+    enum ModelsTable: Equatable {
+        /// The two keys are set some other way (a dotted key, an inline table, `[models.default]`, `[[models]]`, or a
+        /// second `[models]` header), so rewriting only the `[models]` table would not restore them.
+        case unsupported
+        case absent
+        /// The `[models]` header statement and the statements up to the next header.
+        case found(header: Int, body: Range<Int>)
+    }
+
+    static func modelsTable(_ document: Document) -> ModelsTable {
+        let targets = keys.map { ["models", $0] }
+        func touchesTargets(_ path: [String]) -> Bool {
+            path == ["models"] || targets.contains { path.starts(with: $0) }
+        }
+        var table: [String] = []
+        var headerIndex: Int?
+        var bodyEnd = document.statements.count
+        for (index, statement) in document.statements.enumerated() {
+            switch statement {
+            case .trivia:
+                continue
+            case .header(let path, let array, _):
+                if headerIndex != nil, bodyEnd == document.statements.count { bodyEnd = index }
+                table = path
+                if path == ["models"], !array {
+                    guard headerIndex == nil else { return .unsupported }
+                    headerIndex = index
+                    bodyEnd = document.statements.count
+                } else if touchesTargets(path) {
+                    return .unsupported
+                }
+            case .pair(let key, _):
+                let full = table + key
+                guard touchesTargets(full) else { continue }
+                // The only form handled: `default = …` or `default_reasoning_effort = …` directly under `[models]`.
+                let direct = table == ["models"] && headerIndex != nil && key.count == 1 && keys.contains(key[0])
+                guard direct else { return .unsupported }
+            }
+        }
+        guard let headerIndex else { return .absent }
+        return .found(header: headerIndex, body: (headerIndex + 1)..<bodyEnd)
+    }
+
+    private static func isTarget(_ statement: Statement) -> Bool {
+        if case .pair(let key, _) = statement, key.count == 1, keys.contains(key[0]) { return true }
+        return false
+    }
+
+    /// The text of `current` with the two keys of `[models]` put back as they were in `before`, everything else kept byte for byte.
+    /// `nil` when either text cannot be handled safely (see `parse` and `modelsTable`); the caller then writes nothing.
+    static func restoring(current: String, from before: String) -> String? {
+        guard let now = parse(current), let then = parse(before) else { return nil }
+        let thenBody: Range<Int>?
+        switch modelsTable(then) {
+        case .unsupported: return nil
+        case .absent: thenBody = nil
+        case .found(_, let body): thenBody = body
+        }
+        let header: Int, body: Range<Int>
+        switch modelsTable(now) {
+        case .unsupported: return nil
+        case .absent: return current
+        case .found(let foundHeader, let foundBody): (header, body) = (foundHeader, foundBody)
+        }
+        var lines = now.lines
+        let headerLine = now.statements[header].lines.lowerBound
+        let end = body.upperBound < now.statements.count ? now.statements[body.upperBound].lines.lowerBound : lines.count
+        let range = headerLine..<end
+        var kept: [Line] = []
+        for statement in now.statements[body] where !isTarget(statement) {
+            kept.append(contentsOf: statement.lines.map { lines[$0] })
+        }
+        // Lines put back use this file's line ending (the header's, or any line's when the header is the last line), whatever the file had before.
+        let crlf = headerLine + 1 < lines.count ? lines[headerLine].cr : lines.contains(where: \.cr)
+        var restored: [Line] = []
+        if let thenBody {
             for key in keys {
-                if let line = beforeLines[beforeSection].dropFirst().first(where: { isKey($0, key) }) { restored.append(line) }
+                guard let statement = then.statements[thenBody].first(where: {
+                    if case .pair(let path, _) = $0 { return path == [key] }
+                    return false
+                }) else { continue }
+                restored.append(contentsOf: statement.lines.map { Line(text: then.lines[$0].text, cr: crlf) })
             }
         }
         // A blank line at the end of the table goes after the table, not after the key.
-        var trailing: [String] = []
-        while let last = kept.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+        var trailing: [Line] = []
+        while let last = kept.last, last.text.trimmingCharacters(in: .whitespaces).isEmpty {
             trailing.insert(kept.removeLast(), at: 0)
         }
-        let body = kept + restored
-        var replacement = [lines[range.lowerBound]] + body
-        if body.isEmpty && beforeSection == nil {
+        if trailing.isEmpty, !restored.isEmpty, end == now.lines.count {
+            // The table ends the file and the file has no final newline: the line that was last now gets the file's
+            // line ending, and the last line put back gets none, so the file still ends without one.
+            if kept.isEmpty { lines[headerLine].cr = crlf } else { kept[kept.count - 1].cr = crlf }
+            restored[restored.count - 1].cr = false
+        }
+        let table = kept + restored
+        var replacement = [lines[headerLine]] + table
+        if table.isEmpty && thenBody == nil {
             // The `[models]` table did not originally exist and is now empty — remove the table header together with one blank line before it.
             replacement = []
-            if range.lowerBound > 0, lines[range.lowerBound - 1].trimmingCharacters(in: .whitespaces).isEmpty {
-                lines.remove(at: range.lowerBound - 1)
-                let shifted = (range.lowerBound - 1)..<(range.upperBound - 1)
-                lines.replaceSubrange(shifted, with: trailing)
-                return lines.joined(separator: "\n")
+            if headerLine > 0, lines[headerLine - 1].text.trimmingCharacters(in: .whitespaces).isEmpty {
+                lines.replaceSubrange((headerLine - 1)..<range.upperBound, with: trailing)
+                return joined(lines)
             }
         }
         lines.replaceSubrange(range, with: replacement + trailing)
-        return lines.joined(separator: "\n")
+        return joined(lines)
     }
 }
 
