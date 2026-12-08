@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@: モデル %@ 件";
 "%@: could not read its list (%@)" = "%@: 一覧を読めませんでした（%@）";
 "%@: not installed" = "%@: 未インストール";
-"%@= and %@- raise and lower the effort only" = "%@= と %@- で effort だけを1段階上げ下げ";
 "'%@' is not in the Antigravity model list. Available: %@" = "'%@' は Antigravity のモデル一覧にありません。使用できる値: %@";
 "'%@' is not in the Antigravity model list." = "'%@' は Antigravity のモデル一覧にありません。";
 "'%@' is not in the Grok model list." = "'%@' は Grok のモデル一覧にありません。";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "Grok %@ は effort '%@' に対応していません(%@)。";
 "Grok did not accept '%@': %@" = "Grok が '%@' を受け付けませんでした: %@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "今確定すると、このモデルが新規セッションのデフォルトにもなり、effort は別に設定する必要があります(両方設定するには、キャンセルしてもう一度押してください)。";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "対応するターミナルで %@ と番号を押すと、最前面のセッションで動いているエージェントにその番号のプリセットを適用します。そのエージェントの設定がないプリセットは何もしません。";
 "Log file" = "ログファイル";
 "Lower Effort" = "effort を1段階下げる";
 "Model" = "モデル";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "設定ファイルが UTF-8 ではありません";
 "The settings file is not a JSON object" = "設定ファイルが JSON オブジェクトではありません";
 "The shortcut is not available right now." = "現在このショートカットは使用できません。";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "ショートカットは、対応するターミナルが最前面のときだけ取得します。ほかのアプリではこれらのキーは通常どおり動作します。";
 "The socket path is too long" = "ソケットのパスが長すぎます";
 "The target terminal is no longer in front" = "対象のターミナルが最前面ではなくなりました";
 "The target terminal is no longer in the front window" = "対象のターミナルが最前面のウインドウになくなりました";
@@ -354,3 +351,16 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           未確認のバージョン: %@ (確認済み: %@) — 画面の文言が変わっている場合は、推測せずに切り替えを中止します";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           バージョンを読み取れないもの: %@ — 確認済みのバージョンかどうか判断できません";
 /* Windows tray app */
+"Change effort with shortcuts" = "ショートカットでEffortを変更";
+"Click to change shortcut" = "クリックしてショートカットを変更";
+"Duplicate shortcuts in the presets file: %@" = "プリセットファイルに重複するショートカットがあります: %@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "対応ターミナルで%@と数字を押すか、ショートカットバッジをクリックしてカスタマイズできます。最前面セッションのエージェントに適用され、そのエージェントの設定がないプリセットは何も行いません。";
+"Press keys…" = "キーを入力…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "新しいショートカットを押してください。Escでキャンセル、Deleteで初期値に戻します。";
+"Recording shortcut" = "ショートカットを記録中";
+"Reset to default shortcut" = "デフォルトのショートカットに戻す";
+"Shortcut %@ — click to change" = "ショートカット %@ — クリックして変更";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "プリセットファイルの一部のカスタムショートカットが無効なため、デフォルトを使用します: %@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "このキーはショートカットに使えません。英字、数字、記号、またはF1–F12を使ってください。";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "ショートカットは対応ターミナルが最前面のときだけ有効です。他のアプリでは通常のキーとして機能します。ショートカットバッジをクリックして変更でき、Escでキャンセル、Deleteで初期値に戻せます。";
+"Two shortcuts use the same keys (%@). Change one before saving." = "2つのショートカットが同じキー（%@）を使っています。保存する前に変更してください。";

@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var announcedConfigError: String?
     /// The last hotkey state logged — logged only when it changes.
     private var loggedHotKeys = ""
+    /// True while the user is recording a shortcut in Settings, so pressing an existing hotkey captures it instead of triggering a switch.
+    private var hotKeysSuspended = false
     /// The "last known" state of the Automation permission (bundle id -> state). A check can take arbitrarily long if the target app does not respond,
     /// so it is done off the main thread and the menu looks only at this value. An app not yet known is not in the table.
     private var automation: [String: Permissions.Automation] = [:]
@@ -101,9 +103,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Hotkeys
 
+    private func setHotKeysSuspended(_ suspended: Bool) {
+        guard hotKeysSuspended != suspended else { return }
+        hotKeysSuspended = suspended
+        if suspended {
+            hotKeys.unregister()
+            if loggedHotKeys != "hotkeys suspended" {
+                loggedHotKeys = "hotkeys suspended"
+                Log.write("hotkeys suspended (recording shortcut)")
+            }
+        } else {
+            refreshHotKeys()
+        }
+    }
+
     /// Grabs the hotkeys only while a supported terminal is frontmost — so the same combination in other apps is not intercepted.
     /// `front` is the app that just came to the front (as the notification reported it). Reading `frontmostApplication` inside the notification may still give the previous app.
     private func refreshHotKeys(front given: String? = nil) {
+        if hotKeysSuspended {
+            hotKeys.unregister()
+            return
+        }
         let front = given ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         var config: SlashCommandConfig?
         if Detector.supportedBundleIDs.contains(front) {
@@ -120,18 +140,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        let wanted = config?.slots.count ?? 0
-        let modifiers = config?.modifiers ?? []
-        let effortKeys = config?.effortKeys ?? false
-        let active = wanted > 0 || effortKeys
-        let same = wanted == hotKeys.registeredCount && effortKeys == hotKeys.registeredEffortKeys
-            && (!active || modifiers == hotKeys.registeredModifiers)
+        let bindings = config?.resolvedBindings ?? []
+        let active = !bindings.isEmpty
+        let same = bindings == hotKeys.registeredBindings
         // If some key could not be grabbed because another app holds it, try again each time a terminal comes to the front.
         guard !same || (active && !hotKeys.failed.isEmpty) else { return }
         var state: String
-        if let config, active {
-            hotKeys.register(count: wanted, modifiers: modifiers, effortKeys: effortKeys, retry: true)
-            state = "hotkeys on \(config.modifierSymbols)1…\(wanted)\(effortKeys ? " · = · -" : "")\(hotKeys.failed.isEmpty ? "" : " — taken by another app: \(hotKeys.failed)")"
+        if active {
+            hotKeys.register(bindings: bindings, retry: true)
+            let listed = bindings.map(\.hotkey.macDisplay).joined(separator: ", ")
+            let failedText = hotKeys.failed.isEmpty ? "" : " — taken by another app: \(hotKeys.failed.map(\.hotkey.macDisplay).joined(separator: ", "))"
+            state = "hotkeys on \(listed)\(failedText)"
         } else {
             hotKeys.unregister()
             state = "hotkeys off"
@@ -471,10 +490,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return .checking(appName: appName)
     }
 
-    private func modifierMask(_ config: SlashCommandConfig) -> NSEvent.ModifierFlags {
-        NSEvent.ModifierFlags(config.modifiers.compactMap {
+    private func modifierMask(_ modifiers: [String]) -> NSEvent.ModifierFlags {
+        NSEvent.ModifierFlags(modifiers.compactMap {
             ["shift": .shift, "option": .option, "control": .control, "command": .command][$0]
         })
+    }
+
+    private func menuKeyEquivalent(for keyName: String) -> String {
+        if keyName.hasPrefix("f"), let number = Int(keyName.dropFirst()), (1...12).contains(number),
+           let scalar = UnicodeScalar(NSF1FunctionKey + (number - 1)) {
+            return String(scalar)
+        }
+        return keyName
+    }
+
+    private func applyHotkey(_ hotkey: Hotkey, to item: NSMenuItem) {
+        item.keyEquivalent = menuKeyEquivalent(for: hotkey.key)
+        item.keyEquivalentModifierMask = modifierMask(hotkey.modifiers)
     }
 
     private func build(_ menu: NSMenu, front: Front) {
@@ -488,15 +520,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var supported = true
         if case .unsupported = front { supported = false }
         var modifierWarning: String?
+        var shortcutWarning: String?
+        var duplicateShortcutWarning: String?
         var unknownKeyWarning: String?
         do {
             let config = try store.load()
             modifierWarning = config.modifierWarning
+            shortcutWarning = config.shortcutWarning
+            duplicateShortcutWarning = config.duplicateShortcutWarning
             unknownKeyWarning = config.unknownKeyWarning
-            let mask = modifierMask(config)
             for (index, slot) in config.slots.enumerated() {
-                let item = NSMenuItem(title: "", action: #selector(menuApply(_:)), keyEquivalent: "\(index + 1)")
-                item.keyEquivalentModifierMask = mask
+                let item = NSMenuItem(title: "", action: #selector(menuApply(_:)), keyEquivalent: "")
+                applyHotkey(config.effectiveShortcut(forSlot: index), to: item)
                 item.tag = index + 1
                 item.target = self
                 menu.addItem(item)
@@ -507,10 +542,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if config.effortKeys {
                 menu.addItem(.separator())
-                for (title, action, key) in [(loc("Raise Effort"), #selector(menuEffortUp), "="),
-                                             (loc("Lower Effort"), #selector(menuEffortDown), "-")] {
-                    let entry = item(title, supported ? action : nil, key: key)
-                    entry.keyEquivalentModifierMask = mask
+                for (title, action, hotkey) in [(loc("Raise Effort"), #selector(menuEffortUp), config.effectiveEffortUpShortcut),
+                                                (loc("Lower Effort"), #selector(menuEffortDown), config.effectiveEffortDownShortcut)] {
+                    let entry = item(title, supported ? action : nil)
+                    applyHotkey(hotkey, to: entry)
                     menu.addItem(entry)
                 }
             }
@@ -524,17 +559,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let modifierWarning {
             problems.append(warning(modifierWarning, #selector(openSettings)))
         }
+        if let shortcutWarning {
+            problems.append(warning(shortcutWarning, #selector(openSettings)))
+        }
+        if let duplicateShortcutWarning {
+            problems.append(warning(duplicateShortcutWarning, #selector(openSettings)))
+        }
         if let unknownKeyWarning {
             problems.append(warning(unknownKeyWarning, #selector(openSettings)))
         }
         if !hotKeys.failed.isEmpty {
-            let keys = hotKeys.failed.map { id -> String in
-                switch id {
-                case HotKeyCenter.effortUp: return "="
-                case HotKeyCenter.effortDown: return "-"
-                default: return String(id)
-                }
-            }.joined(separator: ", ")
+            let keys = hotKeys.failed.map(\.hotkey.macDisplay).joined(separator: ", ")
             problems.append(warning(loc("Another app is using these shortcut keys: %@", keys), #selector(openSettings)))
         }
         if !Permissions.accessibility {
@@ -633,7 +668,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         if settings == nil {
-            settings = SettingsWindowController(store: store) { [weak self] in self?.refreshHotKeys() }
+            settings = SettingsWindowController(store: store,
+                                                onSaved: { [weak self] in self?.refreshHotKeys() },
+                                                onRecordingChanged: { [weak self] recording in self?.setHotKeysSuspended(recording) })
         }
         settings?.present()
     }

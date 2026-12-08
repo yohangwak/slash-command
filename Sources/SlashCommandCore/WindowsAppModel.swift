@@ -26,9 +26,9 @@ public enum WindowsAppModel {
         return seen.pane
     }
 
-    public static let version = "1.0.3" // scripts/Info.plist
-    public static let effortUp = 101
-    public static let effortDown = 102
+    public static let version = "1.0.4" // scripts/Info.plist
+    public static let effortUp = SlashCommandConfig.effortUpID
+    public static let effortDown = SlashCommandConfig.effortDownID
 
     public struct Modifiers: Equatable {
         public let flags: UInt32
@@ -49,7 +49,15 @@ public enum WindowsAppModel {
     /// The warning the tray shows: what was wrong in the presets file (naming the keys Windows actually uses), else a Windows-only limit.
     public static func modifierWarning(for config: SlashCommandConfig) -> String? {
         let platform = modifiers(config.modifiers)
-        return config.modifierWarning(using: modifierLabel(platform.flags)) ?? platform.warning
+        if let top = config.modifierWarning(using: modifierLabel(platform.flags)) ?? platform.warning {
+            return top
+        }
+        for binding in config.resolvedBindings {
+            if let warn = modifiers(binding.hotkey.modifiers).warning {
+                return warn
+            }
+        }
+        return nil
     }
 
     /// `Ctrl+Alt+Shift` style names for RegisterHotKey flags.
@@ -57,11 +65,40 @@ public enum WindowsAppModel {
         [(2, "Ctrl"), (1, "Alt"), (4, "Shift")].filter { flags & $0.0 != 0 }.map(\.1).joined(separator: "+")
     }
 
+    /// Full Windows shortcut label after applying Windows modifier fallback (e.g. `Alt+Shift+Q`).
+    public static func shortcutLabel(_ hotkey: Hotkey) -> String {
+        let mod = modifierLabel(modifiers(hotkey.modifiers).flags)
+        let keyText = hotkey.resolvedKey?.display ?? hotkey.key.uppercased()
+        return "\(mod)+\(keyText)"
+    }
+
+    /// Duplicate active shortcuts as Windows actually registers them (after applying Windows modifier fallback).
+    public static func duplicateShortcutWarning(for config: SlashCommandConfig) -> String? {
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for binding in config.resolvedBindings {
+            let label = shortcutLabel(binding.hotkey)
+            if counts[label] == nil { order.append(label) }
+            counts[label, default: 0] += 1
+        }
+        let dups = order.filter { (counts[$0] ?? 0) > 1 }
+        guard !dups.isEmpty else { return nil }
+        return loc("Duplicate shortcuts in the presets file: %@", dups.joined(separator: ", "))
+    }
+
     public static func scanCode(for id: Int) -> UInt32? {
         if (1...9).contains(id) { return UInt32(id + 1) }
         if id == effortUp { return 0x0D }
         if id == effortDown { return 0x0C }
         return nil
+    }
+
+    public static func scanCode(forKey name: String) -> UInt32? {
+        HotkeyKey.named(name)?.windowsScanCode
+    }
+
+    public static func virtualKey(forKey name: String) -> UInt32? {
+        HotkeyKey.named(name)?.windowsVirtualKey
     }
 
     public static func supports(image: String) -> Bool {
@@ -188,15 +225,26 @@ public enum WindowsAppModel {
         var lines = [status]
         if let config {
             for number in 1...9 {
-                let title = number <= config.slots.count ? config.slots[number - 1].menuTitle(for: agent) : nil
-                lines.append("\(number)  \(title ?? loc("Not set"))")
+                let slot = number <= config.slots.count ? config.slots[number - 1] : nil
+                let title = slot?.menuTitle(for: agent)
+                let custom = slot?.shortcut.map { "  [\(shortcutLabel($0))]" } ?? ""
+                lines.append("\(number)  \(title ?? loc("Not set"))\(custom)")
             }
         } else {
             lines.append(loc("The presets file could not be read — choose Open presets file to fix it."))
         }
         if let warning { lines.append(warning) }
         if !failures.isEmpty {
-            lines.append(loc("Another app is using these shortcut keys: %@", failures.map(keyName).joined(separator: ", ")))
+            let names = failures.map { id -> String in
+                if let config, let binding = config.resolvedBindings.first(where: { $0.id == id }) {
+                    let isCustom = (id == effortUp && config.effortUpShortcut != nil)
+                        || (id == effortDown && config.effortDownShortcut != nil)
+                        || ((1...config.slots.count).contains(id) && config.slots[id - 1].shortcut != nil)
+                    if isCustom { return shortcutLabel(binding.hotkey) }
+                }
+                return keyName(id)
+            }
+            lines.append(loc("Another app is using these shortcut keys: %@", names.joined(separator: ", ")))
         }
         lines += menuActions
         return lines

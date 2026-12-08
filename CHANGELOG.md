@@ -2,6 +2,12 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.4
+
+- Default macOS shortcuts changed from `⇧⌥1`–`⇧⌥9` (`⇧⌥=` / `⇧⌥-`) to **`⌥⌘1`–`⌥⌘9`** (**`⌥⌘=`** / **`⌥⌘-`**) (`["option", "command"]`). Windows keeps `Alt+Shift` (`["option", "shift"]`) as its default so fresh Windows installs stay free of `Command`-unavailable warnings. Existing `presets.json` files keep their saved `modifiers` until you change them.
+- Per-preset and effort shortcut customization: click any shortcut badge in macOS **Settings…** to record a custom key combination (letters, digits, symbols or `F1`–`F12` with at least one of Control, Option or Command; press `Esc` to cancel or `Delete` / the reset button to restore the default). Global hotkeys are temporarily suspended while recording so pressing an existing hotkey captures cleanly, and duplicate shortcuts are highlighted and blocked on save.
+- `presets.json` now supports optional `shortcut` on each slot plus top-level `effortUpShortcut` and `effortDownShortcut` objects (`{ "key": …, "modifiers": […] }`) on both macOS and Windows, with invalid/duplicate shortcut warnings in the menu bar, Windows tray and `slashcommand list`.
+
 ## 1.0.3
 
 - Grok Build (`keepDefaults` on): `GrokDefaults` now parses `~/.grok/config.toml` statement by statement (preserving CRLF, inline header comments, multi-line strings/arrays, and UTF-8 BOM) to restore only the `[models]` keys, and checks readability before sending any switch keys so unsupported TOML layouts are left untouched.

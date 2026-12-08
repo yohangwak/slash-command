@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@ : %@ modèles";
 "%@: could not read its list (%@)" = "%@ : liste illisible (%@)";
 "%@: not installed" = "%@ : non installé";
-"%@= and %@- raise and lower the effort only" = "%@= et %@- augmentent ou diminuent uniquement l’effort";
 "'%@' is not in the Antigravity model list. Available: %@" = "« %@ » ne figure pas dans la liste des modèles Antigravity. Disponibles : %@";
 "'%@' is not in the Antigravity model list." = "« %@ » ne figure pas dans la liste des modèles Antigravity.";
 "'%@' is not in the Grok model list." = "« %@ » ne figure pas dans la liste des modèles Grok.";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "Grok %@ ne prend pas en charge l’effort « %@ » (%@).";
 "Grok did not accept '%@': %@" = "Grok n’a pas accepté « %@ » : %@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "Si vous confirmez maintenant, ce modèle devient aussi la valeur par défaut des nouvelles sessions et l’effort doit être réglé séparément (annulez et appuyez de nouveau pour obtenir les deux).";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "Dans un terminal pris en charge, appuyez sur %@ puis sur un numéro. Le préréglage s’applique à l’agent qui tourne dans la session au premier plan ; un préréglage sans entrée pour un agent ne fait rien pour celui-ci.";
 "Log file" = "Fichier journal";
 "Lower Effort" = "Diminuer l’effort";
 "Model" = "Modèle";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "Le fichier de réglages n’est pas en UTF-8";
 "The settings file is not a JSON object" = "Le fichier de réglages n’est pas un objet JSON";
 "The shortcut is not available right now." = "Ce raccourci n’est pas disponible pour le moment.";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "Les raccourcis ne sont captés que lorsqu’un terminal pris en charge est au premier plan. Les autres apps gardent ces touches.";
 "The socket path is too long" = "Le chemin du socket est trop long";
 "The target terminal is no longer in front" = "Le terminal cible n’est plus au premier plan";
 "The target terminal is no longer in the front window" = "Le terminal cible n’est plus dans la fenêtre au premier plan";
@@ -354,3 +351,16 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           version non vérifiée : %@ (vérifiée : %@) — si le texte à l’écran a changé, le changement s’arrête au lieu de deviner";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           version illisible pour : %@ — impossible de savoir si c’est une version vérifiée";
 /* Windows tray app */
+"Change effort with shortcuts" = "Modifier l’effort avec des raccourcis";
+"Click to change shortcut" = "Cliquer pour modifier le raccourci";
+"Duplicate shortcuts in the presets file: %@" = "Raccourcis en double dans le fichier de préréglages : %@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "Dans un terminal pris en charge, appuyez sur %@ et un chiffre, ou cliquez sur un badge de raccourci pour le personnaliser. Le préréglage s’applique à l’agent au premier plan ; sans entrée pour cet agent, il ne fait rien.";
+"Press keys…" = "Appuyez…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "Appuyez sur le nouveau raccourci, Échap pour annuler ou Suppr pour réinitialiser.";
+"Recording shortcut" = "Enregistrement du raccourci";
+"Reset to default shortcut" = "Rétablir le raccourci par défaut";
+"Shortcut %@ — click to change" = "Raccourci %@ — cliquer pour modifier";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "Certains raccourcis personnalisés du fichier de préréglages étaient invalides et ont été rétablis par défaut : %@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Cette touche ne peut pas être utilisée pour un raccourci. Utilisez une lettre, un chiffre, un symbole ou F1–F12.";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Les raccourcis ne sont interceptés que lorsqu’un terminal pris en charge est au premier plan. Les autres apps conservent ces touches. Cliquez sur un badge de raccourci pour le modifier ; appuyez sur Échap pour annuler ou Suppr pour réinitialiser.";
+"Two shortcuts use the same keys (%@). Change one before saving." = "Deux raccourcis utilisent les mêmes touches (%@). Modifiez-en un avant d’enregistrer.";

@@ -10,26 +10,31 @@ final class HotKeys {
     private(set) var warning: String?
 
     func update(window: HWND, foreground: Foreground, config: SlashCommandConfig?, retry: Bool = false) {
-        // The warning is part of the signature: a presets-file edit that changes only the warning must still refresh it.
-        let next = foreground.supported ? "\(config?.slots.count ?? 0):\(config?.modifiers ?? []):\(config?.effortKeys ?? false):\(config.flatMap(WindowsAppModel.modifierWarning(for:)) ?? ""):\(UInt(bitPattern: GetKeyboardLayout(GetWindowThreadProcessId(foreground.window, nil))))" : "off"
+        // The warning and resolved bindings are part of the signature: a presets-file edit that changes only a custom shortcut or warning must still refresh.
+        let bindingSig = config?.resolvedBindings.map { "\($0.id)=\($0.hotkey.modifiers.joined(separator: "+"))+\($0.hotkey.key)" }.joined(separator: ",") ?? ""
+        let next = foreground.supported ? "\(bindingSig):\(config.flatMap(WindowsAppModel.modifierWarning(for:)) ?? ""):\(UInt(bitPattern: GetKeyboardLayout(GetWindowThreadProcessId(foreground.window, nil))))" : "off"
         guard retry || next != signature else { return }
         clear(window: window)
         signature = next
         guard foreground.supported, let config else { logState(); return }
-        let modifiers = WindowsAppModel.modifiers(config.modifiers)
         warning = WindowsAppModel.modifierWarning(for: config)
         if let warning { Log.write("hotkeys: \(warning)") }
-        var ids = Array(1...9).prefix(config.slots.count).map { $0 }
-        if config.effortKeys { ids += [WindowsAppModel.effortUp, WindowsAppModel.effortDown] }
         let layout = GetKeyboardLayout(GetWindowThreadProcessId(foreground.window, nil))
-        for id in ids {
-            guard let scanCode = WindowsAppModel.scanCode(for: id) else { continue }
-            let vk = MapVirtualKeyExW(scanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
-            if vk != 0, RegisterHotKey(window, Int32(id), modifiers.flags, vk) {
-                registered.append(id)
+        for binding in config.resolvedBindings {
+            let modifiers = WindowsAppModel.modifiers(binding.hotkey.modifiers)
+            let vk: UInt32
+            if let fixedVK = WindowsAppModel.virtualKey(forKey: binding.hotkey.key) {
+                vk = fixedVK
+            } else if let scanCode = WindowsAppModel.scanCode(forKey: binding.hotkey.key) {
+                vk = MapVirtualKeyExW(scanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
             } else {
-                failed.append(id)
-                Log.write("hotkey registration failed \(WindowsAppModel.keyName(id)): \(GetLastError())")
+                vk = 0
+            }
+            if vk != 0, RegisterHotKey(window, Int32(binding.id), modifiers.flags, vk) {
+                registered.append(binding.id)
+            } else {
+                failed.append(binding.id)
+                Log.write("hotkey registration failed \(WindowsAppModel.shortcutLabel(binding.hotkey)): \(GetLastError())")
             }
         }
         logState()

@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@: %@ نموذجًا";
 "%@: could not read its list (%@)" = "%@: تعذّرت قراءة قائمته (%@)";
 "%@: not installed" = "%@: غير مثبّت";
-"%@= and %@- raise and lower the effort only" = "%@= و %@- يرفعان مستوى effort أو يخفضانه فقط";
 "'%@' is not in the Antigravity model list. Available: %@" = "'%@' غير موجود في قائمة نماذج Antigravity. المتاح: %@";
 "'%@' is not in the Antigravity model list." = "'%@' غير موجود في قائمة نماذج Antigravity.";
 "'%@' is not in the Grok model list." = "'%@' غير موجود في قائمة نماذج Grok.";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "لا يدعم Grok %@ مستوى effort '%@' (%@).";
 "Grok did not accept '%@': %@" = "لم يقبل Grok '%@': %@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "إذا أكدت الآن، فسيصبح هذا النموذج أيضًا الافتراضي للجلسات الجديدة، وسيلزم ضبط effort بشكل منفصل (ألغِ واضغط مرة أخرى لضبط الاثنين).";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "في طرفية مدعومة، اضغط %@ ثم رقمًا. يُطبَّق الإعداد المسبق على الوكيل الذي يعمل في الجلسة الأمامية، ولا يفعل الإعداد المسبق شيئًا للوكلاء التي لا يتضمن إدخالًا لها.";
 "Log file" = "ملف السجل";
 "Lower Effort" = "خفض effort";
 "Model" = "النموذج";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "ملف الإعدادات ليس بترميز UTF-8";
 "The settings file is not a JSON object" = "ملف الإعدادات ليس كائن JSON";
 "The shortcut is not available right now." = "هذا الاختصار غير متاح الآن.";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "تُلتقط الاختصارات فقط أثناء وجود طرفية مدعومة في المقدمة. تحتفظ التطبيقات الأخرى بهذه المفاتيح.";
 "The socket path is too long" = "مسار المقبس طويل جدًا";
 "The target terminal is no longer in front" = "الطرفية الهدف لم تعد في المقدمة";
 "The target terminal is no longer in the front window" = "الطرفية الهدف لم تعد في النافذة الأمامية";
@@ -354,3 +351,16 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           إصدار لم يتم التحقق منه: %@ (المتحقق منه: %@) — إذا تغيّرت صياغة الشاشة، يتوقف التبديل بدلًا من التخمين";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           تعذّرت قراءة الإصدار لـ: %@ — لا يمكن معرفة ما إذا كان إصدارًا تم التحقق منه";
 /* Windows tray app */
+"Change effort with shortcuts" = "تغيير مستوى الجهد بالاختصارات";
+"Click to change shortcut" = "انقر لتغيير الاختصار";
+"Duplicate shortcuts in the presets file: %@" = "اختصارات مكررة في ملف الإعدادات المسبقة: %@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "في طرفية مدعومة، اضغط %@ ورقمًا، أو انقر على شارة الاختصار لتخصيصه. يُطبَّق الإعداد المسبق على الوكيل في الجلسة الأمامية؛ ولا يفعل شيئًا للوكلاء غير المدرجين فيه.";
+"Press keys…" = "اضغط المفاتيح…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "اضغط الاختصار الجديد، أو Esc للإلغاء، أو Delete للاستعادة.";
+"Recording shortcut" = "جاري تسجيل الاختصار";
+"Reset to default shortcut" = "إعادة تعيين الاختصار الافتراضي";
+"Shortcut %@ — click to change" = "الاختصار %@ — انقر للتغيير";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "كانت بعض الاختصارات المخصصة في ملف الإعدادات المسبقة غير صالحة وتم الرجوع إلى الافتراضي: %@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "لا يمكن استخدام هذا المفتاح كاختصار. استخدم حرفًا أو رقمًا أو رمزًا أو F1–F12.";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "تُلتقط الاختصارات فقط أثناء وجود طرفية مدعومة في المقدمة، وتحتفظ التطبيقات الأخرى بهذه المفاتيح. انقر على أي شارة اختصار لتغييره؛ اضغط Esc للإلغاء أو Delete للاستعادة.";
+"Two shortcuts use the same keys (%@). Change one before saving." = "يستخدم اختصاران المفاتيح نفسها (%@). غيّر أحدهما قبل الحفظ.";

@@ -128,23 +128,32 @@ struct AgentCatalog {
     }
 }
 
+/// Which shortcut slot is currently capturing a new key combination in Settings.
+enum ShortcutTarget: Equatable, Hashable {
+    case slot(UUID)
+    case effortUp
+    case effortDown
+}
+
 /// One preset for the edit window.
 struct EditableSlot: Identifiable {
     let id = UUID()
     var name: String
+    var shortcut: Hotkey?
     var presets: [Agent: AgentPreset]
     /// Keys the edit window does not know; they are handed back unchanged on save.
     private let extra: [String: JSONValue]
 
     init(_ slot: Slot) {
         name = slot.name
+        shortcut = slot.shortcut
         presets = slot.presets
         extra = slot.extra
     }
 
     /// The shape to save: leading and trailing blanks are trimmed from the name and model.
     var slot: Slot {
-        var made = Slot(name: name.trimmingCharacters(in: .whitespaces))
+        var made = Slot(name: name.trimmingCharacters(in: .whitespaces), shortcut: shortcut)
         made.extra = extra
         for (agent, preset) in presets {
             var trimmed = preset
@@ -163,7 +172,10 @@ final class SettingsModel: ObservableObject {
     @Published var acceptSwitchPrompt = true
     @Published var successNotice = false
     @Published var effortKeys = true
+    @Published var effortUpShortcut: Hotkey?
+    @Published var effortDownShortcut: Hotkey?
     @Published var modifiers: Set<String> = Set(SlashCommandConfig.defaultModifiers)
+    @Published var recordingTarget: ShortcutTarget?
     @Published var message = ""
     @Published var messageIsError = false
     /// Why the preset file could not be read. Saving is blocked in that case: saving an empty screen would overwrite that file.
@@ -174,6 +186,7 @@ final class SettingsModel: ObservableObject {
 
     let store: ConfigStore
     let onSaved: () -> Void
+    let onRecordingChanged: (Bool) -> Void
     @Published private(set) var catalog: AgentCatalog
     /// True while Refresh Model Lists runs the agents' list commands (a few seconds).
     @Published var refreshingModels = false
@@ -181,16 +194,26 @@ final class SettingsModel: ObservableObject {
     @Published var modelListStatus = ""
     /// What is on disk. If it differs from the screen, there are "unsaved changes".
     private var saved: SlashCommandConfig?
+    private var keyMonitor: Any?
 
-    init(store: ConfigStore, catalog: AgentCatalog = .load(), onSaved: @escaping () -> Void) {
+    init(store: ConfigStore, catalog: AgentCatalog = .load(), onSaved: @escaping () -> Void, onRecordingChanged: @escaping (Bool) -> Void = { _ in }) {
         self.store = store
         self.catalog = catalog
         self.onSaved = onSaved
+        self.onRecordingChanged = onRecordingChanged
         reload()
+    }
+
+    deinit {
+        stopRecording()
     }
 
     var symbols: String {
         SlashCommandConfig(modifiers: SlashCommandConfig.knownModifiers.filter(modifiers.contains), slots: []).modifierSymbols
+    }
+
+    private var orderedModifiers: [String] {
+        SlashCommandConfig.knownModifiers.filter(modifiers.contains)
     }
 
     /// The settings built from the screen. Values the edit window does not know (`version` and keys this version does not know) keep what was read.
@@ -200,10 +223,23 @@ final class SettingsModel: ObservableObject {
                                       acceptSwitchPrompt: acceptSwitchPrompt,
                                       successNotice: successNotice,
                                       effortKeys: effortKeys,
-                                      modifiers: SlashCommandConfig.knownModifiers.filter(modifiers.contains),
+                                      effortUpShortcut: effortUpShortcut,
+                                      effortDownShortcut: effortDownShortcut,
+                                      modifiers: orderedModifiers,
                                       slots: slots.map(\.slot))
         made.extra = saved?.extra ?? [:]
         return made
+    }
+
+    func effectiveShortcut(forSlotIndex index: Int) -> Hotkey {
+        draft.effectiveShortcut(forSlot: index)
+    }
+
+    var effectiveEffortUpShortcut: Hotkey { draft.effectiveEffortUpShortcut }
+    var effectiveEffortDownShortcut: Hotkey { draft.effectiveEffortDownShortcut }
+
+    var conflictingActionIDs: Set<Int> {
+        Set(draft.duplicateShortcuts().flatMap(\.ids))
     }
 
     var isDirty: Bool {
@@ -214,6 +250,7 @@ final class SettingsModel: ObservableObject {
     var canSave: Bool { loadError == nil && isDirty }
 
     func reload() {
+        stopRecording()
         catalog = AgentCatalog.load()
         do {
             let config = try store.load()
@@ -223,6 +260,8 @@ final class SettingsModel: ObservableObject {
             acceptSwitchPrompt = config.acceptSwitchPrompt
             successNotice = config.successNotice
             effortKeys = config.effortKeys
+            effortUpShortcut = config.effortUpShortcut
+            effortDownShortcut = config.effortDownShortcut
             modifiers = Set(config.modifiers)
             expanded = slots.count == 1 ? Set(slots.map(\.id)) : []
             loadError = nil
@@ -243,6 +282,93 @@ final class SettingsModel: ObservableObject {
         messageIsError = error
     }
 
+    func toggleRecording(_ target: ShortcutTarget) {
+        if recordingTarget == target {
+            stopRecording()
+        } else {
+            startRecording(target)
+        }
+    }
+
+    private func startRecording(_ target: ShortcutTarget) {
+        let wasRecording = recordingTarget != nil
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+        recordingTarget = target
+        if !wasRecording { onRecordingChanged(true) }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let active = self.recordingTarget else { return event }
+            return self.handleRecordedKey(event, for: active) ? nil : event
+        }
+    }
+
+    func stopRecording() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+        guard recordingTarget != nil else { return }
+        recordingTarget = nil
+        onRecordingChanged(false)
+    }
+
+    private func handleRecordedKey(_ event: NSEvent, for target: ShortcutTarget) -> Bool {
+        if event.isARepeat { return true }
+        let flags = event.modifierFlags.intersection([.control, .option, .shift, .command])
+        // Esc cancels recording without changing anything.
+        if event.keyCode == 53, flags.isEmpty {
+            stopRecording()
+            return true
+        }
+        // Delete / Forward Delete resets this shortcut back to its default.
+        if (event.keyCode == 51 || event.keyCode == 117), flags.isEmpty {
+            assignShortcut(nil, to: target)
+            say("")
+            stopRecording()
+            return true
+        }
+        var mods: [String] = []
+        if flags.contains(.control) { mods.append("control") }
+        if flags.contains(.option) { mods.append("option") }
+        if flags.contains(.shift) { mods.append("shift") }
+        if flags.contains(.command) { mods.append("command") }
+        guard SlashCommandConfig.modifiersAreUsable(mods) else {
+            say(loc("Pick Control, Option or Command for the shortcut. Shift alone would take over typing in the terminal."), error: true)
+            return true
+        }
+        guard let key = HotkeyKey.carbon(UInt32(event.keyCode)) else {
+            say(loc("That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12."), error: true)
+            return true
+        }
+        assignShortcut(Hotkey(key: key.name, modifiers: mods), to: target)
+        say("")
+        stopRecording()
+        return true
+    }
+
+    func assignShortcut(_ hotkey: Hotkey?, to target: ShortcutTarget) {
+        let baseMods = orderedModifiers
+        switch target {
+        case .slot(let id):
+            guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
+            let defaultHotkey = Hotkey(key: String(index + 1), modifiers: baseMods)
+            slots[index].shortcut = (hotkey == defaultHotkey) ? nil : hotkey
+        case .effortUp:
+            let defaultHotkey = Hotkey(key: "=", modifiers: baseMods)
+            effortUpShortcut = (hotkey == defaultHotkey) ? nil : hotkey
+        case .effortDown:
+            let defaultHotkey = Hotkey(key: "-", modifiers: baseMods)
+            effortDownShortcut = (hotkey == defaultHotkey) ? nil : hotkey
+        }
+    }
+
+    func resetShortcut(for target: ShortcutTarget) {
+        assignShortcut(nil, to: target)
+        stopRecording()
+    }
+
     func add() {
         guard slots.count < SlashCommandConfig.maxSlots else { return }
         let slot = EditableSlot(Slot(claude: catalog.starter(for: .claude)))
@@ -251,6 +377,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func delete(_ id: UUID) {
+        if recordingTarget == .slot(id) { stopRecording() }
         slots.removeAll { $0.id == id }
         expanded.remove(id)
     }
@@ -272,6 +399,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func save() {
+        stopRecording()
         guard loadError == nil else { return }
         for (index, slot) in slots.enumerated() {
             for agent in Agent.allCases {
@@ -295,8 +423,14 @@ final class SettingsModel: ObservableObject {
             say(loc("Pick Control, Option or Command for the shortcut. Shift alone would take over typing in the terminal."), error: true)
             return
         }
+        let config = draft
+        let duplicates = config.duplicateShortcuts()
+        if !duplicates.isEmpty {
+            let list = duplicates.map(\.hotkey.macDisplay).joined(separator: ", ")
+            say(loc("Two shortcuts use the same keys (%@). Change one before saving.", list), error: true)
+            return
+        }
         do {
-            let config = draft
             try store.save(config)
             saved = config
             say(loc("Saved"))
@@ -446,7 +580,12 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             } else {
                 ForEach(Array(model.slots.enumerated()), id: \.element.id) { index, slot in
-                    PresetRow(shortcut: "\(model.symbols)\(index + 1)",
+                    PresetRow(shortcut: model.effectiveShortcut(forSlotIndex: index).macDisplay,
+                              isCustomShortcut: slot.shortcut != nil,
+                              isRecordingShortcut: model.recordingTarget == .slot(slot.id),
+                              hasShortcutConflict: model.conflictingActionIDs.contains(index + 1),
+                              onToggleRecordShortcut: { model.toggleRecording(.slot(slot.id)) },
+                              onResetShortcut: { model.resetShortcut(for: .slot(slot.id)) },
                               slot: model.binding(for: slot.id, fallback: slot),
                               isExpanded: Binding(get: { model.expanded.contains(slot.id) },
                                                   set: { open in if open { model.expanded.insert(slot.id) } else { model.expanded.remove(slot.id) } }),
@@ -473,7 +612,7 @@ struct SettingsView: View {
         } header: {
             Text(loc("Presets"))
         } footer: {
-            Text(loc("In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for.", model.symbols))
+            Text(loc("In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for.", model.symbols))
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -495,11 +634,38 @@ struct SettingsView: View {
                     Text(loc("+ number")).foregroundStyle(.secondary)
                 }
             }
-            Toggle(loc("%@= and %@- raise and lower the effort only", model.symbols, model.symbols), isOn: $model.effortKeys)
+            Toggle(loc("Change effort with shortcuts"), isOn: Binding(
+                get: { model.effortKeys },
+                set: { on in
+                    model.effortKeys = on
+                    if !on, model.recordingTarget == .effortUp || model.recordingTarget == .effortDown {
+                        model.stopRecording()
+                    }
+                }))
+            if model.effortKeys {
+                LabeledContent(loc("Raise Effort")) {
+                    ShortcutRecorderButton(
+                        text: model.effectiveEffortUpShortcut.macDisplay,
+                        isCustom: model.effortUpShortcut != nil,
+                        isRecording: model.recordingTarget == .effortUp,
+                        hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortUpID),
+                        onToggleRecord: { model.toggleRecording(.effortUp) },
+                        onReset: { model.resetShortcut(for: .effortUp) })
+                }
+                LabeledContent(loc("Lower Effort")) {
+                    ShortcutRecorderButton(
+                        text: model.effectiveEffortDownShortcut.macDisplay,
+                        isCustom: model.effortDownShortcut != nil,
+                        isRecording: model.recordingTarget == .effortDown,
+                        hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortDownID),
+                        onToggleRecord: { model.toggleRecording(.effortDown) },
+                        onReset: { model.resetShortcut(for: .effortDown) })
+                }
+            }
         } header: {
             Text(loc("Shortcut"))
         } footer: {
-            Text(loc("The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys."))
+            Text(loc("The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset."))
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,24 +764,66 @@ struct SettingsView: View {
     }
 }
 
-/// Shows a hotkey as key glyphs (`⌥⇧1`).
-private struct KeyBadge: View {
+/// Clickable hotkey badge (`⌥⌘1`) that captures a new key combination when clicked, with a reset button when customized.
+private struct ShortcutRecorderButton: View {
     let text: String
+    let isCustom: Bool
+    let isRecording: Bool
+    let hasConflict: Bool
+    let onToggleRecord: () -> Void
+    let onReset: () -> Void
+
+    private var backgroundFill: Color {
+        if isRecording { return Color.accentColor.opacity(0.16) }
+        if hasConflict { return Color.orange.opacity(0.16) }
+        if isCustom { return Color.accentColor.opacity(0.08) }
+        return Color.primary.opacity(0.08)
+    }
+
+    private var borderStroke: Color {
+        if isRecording { return Color.accentColor }
+        if hasConflict { return Color.orange }
+        if isCustom { return Color.accentColor.opacity(0.45) }
+        return Color.primary.opacity(0.15)
+    }
 
     var body: some View {
-        Text(text)
-            .font(.system(.callout, design: .rounded).weight(.medium))
-            .monospacedDigit()
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)))
+        HStack(spacing: 4) {
+            Button(action: onToggleRecord) {
+                Text(isRecording ? loc("Press keys…") : text)
+                    .font(.system(.callout, design: .rounded).weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(isRecording ? Color.accentColor : Color.primary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(backgroundFill))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(borderStroke, lineWidth: isRecording || hasConflict ? 1.5 : 1))
+            }
+            .buttonStyle(.plain)
+            .help(isRecording ? loc("Press the new shortcut, Esc to cancel, or Delete to reset.") : loc("Click to change shortcut"))
+            .accessibilityLabel(Text(isRecording ? loc("Recording shortcut") : loc("Shortcut %@ — click to change", text)))
+            if isCustom && !isRecording {
+                Button(action: onReset) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(loc("Reset to default shortcut"))
+                .accessibilityLabel(Text(loc("Reset to default shortcut")))
+            }
+        }
     }
 }
 
 /// One preset. Collapsed it is one line (hotkey · name or summary); expanded it shows the model and effort per agent.
 private struct PresetRow: View {
     let shortcut: String
+    let isCustomShortcut: Bool
+    let isRecordingShortcut: Bool
+    let hasShortcutConflict: Bool
+    let onToggleRecordShortcut: () -> Void
+    let onResetShortcut: () -> Void
     @Binding var slot: EditableSlot
     @Binding var isExpanded: Bool
     let catalog: AgentCatalog
@@ -684,18 +892,26 @@ private struct PresetRow: View {
             .padding(.vertical, 6)
         } label: {
             HStack(spacing: 10) {
-                KeyBadge(text: shortcut)
-                if !slot.name.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Text(slot.name).fontWeight(.medium).lineLimit(1)
+                ShortcutRecorderButton(
+                    text: shortcut,
+                    isCustom: isCustomShortcut,
+                    isRecording: isRecordingShortcut,
+                    hasConflict: hasShortcutConflict,
+                    onToggleRecord: onToggleRecordShortcut,
+                    onReset: onResetShortcut)
+                HStack(spacing: 8) {
+                    if !slot.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text(slot.name).fontWeight(.medium).lineLimit(1)
+                    }
+                    Text(summary).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        .help(showsAliasVersion
+                              ? loc("The version next to a Claude Code alias is the model it meant when this version of Slash Command was made. Claude Code itself moves to the newest model it knows.")
+                              : "")
+                    Spacer(minLength: 0)
                 }
-                Text(summary).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                    .help(showsAliasVersion
-                          ? loc("The version next to a Claude Code alias is the model it meant when this version of Slash Command was made. Claude Code itself moves to the newest model it knows.")
-                          : "")
-                Spacer(minLength: 0)
+                .contentShape(Rectangle())
+                .onTapGesture { isExpanded.toggle() }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { isExpanded.toggle() }
         }
     }
 }
@@ -765,13 +981,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let permissions = PermissionsModel()
     private var window: NSWindow?
 
-    init(store: ConfigStore, onSaved: @escaping () -> Void) {
-        model = SettingsModel(store: store, onSaved: onSaved)
+    init(store: ConfigStore, onSaved: @escaping () -> Void, onRecordingChanged: @escaping (Bool) -> Void = { _ in }) {
+        model = SettingsModel(store: store, onSaved: onSaved, onRecordingChanged: onRecordingChanged)
     }
 
-    /// When the window closes, stop re-reading the permission state.
+    /// When the window closes, stop re-reading the permission state and end any shortcut recording.
     func windowWillClose(_ notification: Notification) {
+        model.stopRecording()
         permissions.stop()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        model.stopRecording()
     }
 
     func present() {

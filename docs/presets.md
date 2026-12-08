@@ -15,7 +15,7 @@ The file is `~/.config/slashcommand/presets.json` (`%USERPROFILE%\.config\slashc
   "acceptSwitchPrompt": true,
   "successNotice": false,
   "effortKeys": true,
-  "modifiers": ["option", "shift"],
+  "modifiers": ["option", "command"],
   "slots": [
     { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.2-astra", "effort": "high" } },
     { "claude": { "model": "sonnet", "effort": "high" }, "codex": { "model": "gpt-6.2-sol", "effort": "high" } },
@@ -27,8 +27,9 @@ The file is `~/.config/slashcommand/presets.json` (`%USERPROFILE%\.config\slashc
 | Key | Default | Meaning |
 |---|---|---|
 | `slots` | required | The presets, in order. The first is preset 1 |
-| `modifiers` | `["option", "shift"]` | The keys held with the number. Any of `control`, `option`, `shift`, `command`; `ctrl`, `alt`, `opt` and `cmd` are read as the same keys (`alt` is Option on a Mac). Shift alone is not accepted, because you could no longer type `!` `@` `#` |
-| `effortKeys` | `true` | Whether `=` and `-` with the same modifiers change the effort |
+| `modifiers` | `["option", "command"]` on macOS, `["option", "shift"]` on Windows | The default modifier keys held with the number (and `=` / `-`). Any of `control`, `option`, `shift`, `command`; `ctrl`, `alt`, `opt` and `cmd` are read as the same keys (`alt` is Option on a Mac). Shift alone is not accepted, because you could no longer type `!` `@` `#` |
+| `effortKeys` | `true` | Whether shortcuts change the effort up or down (default `modifiers` + `=` and `-`) |
+| `effortUpShortcut`, `effortDownShortcut` | omitted (default) | Optional `{ "key": …, "modifiers": […] }` overriding the effort up/down shortcuts. Letters, digits, symbols (`-`, `=`, `[`, `]`, `\`, `;`, `'`, `,`, `.`, `/`, `` ` ``) and `f1`–`f12` are supported. Omitting `modifiers` inherits the top-level `modifiers` |
 | `keepDefaults` | `true` | Change this session only. See [Agents](agents.md) for what that means per agent |
 | `acceptSwitchPrompt` | `true` | Accept Claude Code's confirmation dialog automatically. See [How it works](how-it-works.md#claude-codes-confirmation-dialog) |
 | `successNotice` | `false` | Show the notice after a switch that worked. A refused or failed switch, one waiting for your Enter, one with nothing to change, one with a warning and one where Claude Code's model picker said the new model has no effort levels for the preset's effort are always shown |
@@ -42,6 +43,7 @@ Keys the app does not know are kept when it saves the file, so a file written by
 | Key | Meaning |
 |---|---|
 | `name` | Optional label shown in the menu and the list |
+| `shortcut` | Optional `{ "key": …, "modifiers": […] }` overriding this preset's shortcut (default: top-level `modifiers` + preset number). Supports letters, digits, symbols and `f1`–`f12` |
 | `claude`, `codex`, `grok`, `antigravity`, `opencode` | `{ "model": …, "effort": … }` for that agent. Leave an agent out and the preset does nothing in that agent |
 
 ### Model and effort values

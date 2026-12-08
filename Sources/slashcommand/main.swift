@@ -341,12 +341,26 @@ do {
     case "list":
         let config = try store.load()
         for (index, slot) in config.slots.enumerated() {
-            print("\(index + 1)  \(slot.listing)")
+            let custom: String
+            if let shortcut = slot.shortcut {
+                #if os(Windows)
+                custom = "  [\(WindowsAppModel.shortcutLabel(shortcut))]"
+                #else
+                custom = "  [\(shortcut.macDisplay)]"
+                #endif
+            } else {
+                custom = ""
+            }
+            print("\(index + 1)  \(slot.listing)\(custom)")
         }
         #if os(Windows)
         if let warning = WindowsAppModel.modifierWarning(for: config) { print("⚠️ \(warning)") }
+        if let warning = config.shortcutWarning { print("⚠️ \(warning)") }
+        if let warning = WindowsAppModel.duplicateShortcutWarning(for: config) { print("⚠️ \(warning)") }
         #else
         if let warning = config.modifierWarning { print("⚠️ \(warning)") }
+        if let warning = config.shortcutWarning { print("⚠️ \(warning)") }
+        if let warning = config.duplicateShortcutWarning { print("⚠️ \(warning)") }
         #endif
         if let warning = config.unknownKeyWarning { print("⚠️ \(warning)") }
     case "plan":

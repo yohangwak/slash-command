@@ -185,9 +185,14 @@ final class Resident {
     }
 }
 
-/// The tray's warning text: the modifier warning plus the note about keys in the presets file that this version does not use (one per line; nil when both are empty).
+/// The tray's warning text: modifier, shortcut, duplicate-shortcut and unknown-key notes (one per line; nil when all are empty).
 func trayWarning(_ modifierWarning: String?, _ config: SlashCommandConfig?) -> String? {
-    let text = [modifierWarning, config?.unknownKeyWarning].compactMap { $0 }.joined(separator: "\n")
+    let text = [
+        modifierWarning,
+        config?.shortcutWarning,
+        config.flatMap(WindowsAppModel.duplicateShortcutWarning(for:)),
+        config?.unknownKeyWarning,
+    ].compactMap { $0 }.joined(separator: "\n")
     return text.isEmpty ? nil : text
 }
 

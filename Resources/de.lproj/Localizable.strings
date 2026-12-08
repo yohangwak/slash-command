@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@: %@ Modelle";
 "%@: could not read its list (%@)" = "%@: Liste nicht lesbar (%@)";
 "%@: not installed" = "%@: nicht installiert";
-"%@= and %@- raise and lower the effort only" = "%@= und %@- erhöhen bzw. senken nur den effort";
 "'%@' is not in the Antigravity model list. Available: %@" = "„%@“ steht nicht in der Antigravity-Modellliste. Verfügbar: %@";
 "'%@' is not in the Antigravity model list." = "„%@“ steht nicht in der Antigravity-Modellliste.";
 "'%@' is not in the Grok model list." = "„%@“ steht nicht in der Grok-Modellliste.";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "Grok %@ unterstützt den effort „%@“ nicht (%@).";
 "Grok did not accept '%@': %@" = "Grok hat „%@“ nicht angenommen: %@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "Bei Bestätigung jetzt wird dieses Modell auch zum Standard für neue Sitzungen, und der effort muss separat eingestellt werden (abbrechen und erneut drücken, um beides zu setzen).";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "In einem unterstützten Terminal: %@ und eine Zahl drücken. Das Preset gilt für den Agenten, der in der vordersten Sitzung läuft; hat ein Preset für einen Agenten keinen Eintrag, passiert nichts.";
 "Log file" = "Protokolldatei";
 "Lower Effort" = "effort senken";
 "Model" = "Modell";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "Die Einstellungsdatei ist nicht UTF-8";
 "The settings file is not a JSON object" = "Die Einstellungsdatei ist kein JSON-Objekt";
 "The shortcut is not available right now." = "Dieses Tastenkürzel ist gerade nicht verfügbar.";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "Die Tastenkürzel werden nur belegt, solange ein unterstütztes Terminal im Vordergrund ist. In anderen Apps behalten diese Tasten ihre Funktion.";
 "The socket path is too long" = "Der Socket-Pfad ist zu lang";
 "The target terminal is no longer in front" = "Das Zielterminal ist nicht mehr im Vordergrund";
 "The target terminal is no longer in the front window" = "Das Zielterminal ist nicht mehr im vordersten Fenster";
@@ -354,3 +351,16 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           nicht geprüfte Version: %@ (geprüft: %@) – wenn sich der Bildschirmtext geändert hat, bricht der Wechsel ab, statt zu raten";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           Version nicht lesbar für: %@ – es ist unklar, ob es eine geprüfte Version ist";
 /* Windows tray app */
+"Change effort with shortcuts" = "Aufwand per Kurzbefehl ändern";
+"Click to change shortcut" = "Zum Ändern des Kurzbefehls klicken";
+"Duplicate shortcuts in the presets file: %@" = "Doppelte Kurzbefehle in der Presets-Datei: %@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "Drücken Sie in einem unterstützten Terminal %@ und eine Zahl oder klicken Sie auf eine Kurzbefehl-Anzeige, um sie anzupassen. Das Preset gilt für den Agenten in der vordersten Sitzung; ohne Eintrag für diesen Agenten geschieht nichts.";
+"Press keys…" = "Tasten drücken…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "Neuen Kurzbefehl drücken, Esc zum Abbrechen oder Rückschritt zum Zurücksetzen.";
+"Recording shortcut" = "Kurzbefehl wird aufgenommen";
+"Reset to default shortcut" = "Auf Standardkurzbefehl zurücksetzen";
+"Shortcut %@ — click to change" = "Kurzbefehl %@ — zum Ändern klicken";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "Einige benutzerdefinierte Kurzbefehle in der Presets-Datei waren ungültig und wurden auf den Standard zurückgesetzt: %@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Diese Taste kann nicht für einen Kurzbefehl verwendet werden. Verwenden Sie einen Buchstaben, eine Zahl, ein Symbol oder F1–F12.";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Die Kurzbefehle gelten nur, solange ein unterstütztes Terminal im Vordergrund ist. Andere Apps behalten diese Tasten. Klicken Sie auf eine Kurzbefehl-Anzeige zum Ändern; Esc bricht ab, Rückschritt setzt zurück.";
+"Two shortcuts use the same keys (%@). Change one before saving." = "Zwei Kurzbefehle verwenden dieselben Tasten (%@). Ändern Sie einen vor dem Speichern.";

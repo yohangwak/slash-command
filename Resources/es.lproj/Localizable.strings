@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@: %@ modelos";
 "%@: could not read its list (%@)" = "%@: no se pudo leer su lista (%@)";
 "%@: not installed" = "%@: no instalado";
-"%@= and %@- raise and lower the effort only" = "%@= y %@- suben y bajan solo el effort";
 "'%@' is not in the Antigravity model list. Available: %@" = "'%@' no está en la lista de modelos de Antigravity. Disponibles: %@";
 "'%@' is not in the Antigravity model list." = "'%@' no está en la lista de modelos de Antigravity.";
 "'%@' is not in the Grok model list." = "'%@' no está en la lista de modelos de Grok.";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "Grok %@ no admite el effort '%@' (%@).";
 "Grok did not accept '%@': %@" = "Grok no aceptó '%@': %@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "Si confirmas ahora, este modelo también será el predeterminado para sesiones nuevas y el effort deberá ajustarse por separado (cancela y presiona de nuevo para obtener ambos).";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "En un terminal compatible, presiona %@ y un número. El preajuste se aplica al agente que se ejecute en la sesión frontal; un preajuste no hace nada con los agentes para los que no tiene entrada.";
 "Log file" = "Archivo de registro";
 "Lower Effort" = "Bajar effort";
 "Model" = "Modelo";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "El archivo de ajustes no es UTF-8";
 "The settings file is not a JSON object" = "El archivo de ajustes no es un objeto JSON";
 "The shortcut is not available right now." = "Este atajo no está disponible en este momento.";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "Los atajos solo se capturan mientras un terminal compatible está al frente. Las demás apps conservan estas teclas.";
 "The socket path is too long" = "La ruta del socket es demasiado larga";
 "The target terminal is no longer in front" = "La terminal de destino ya no está al frente";
 "The target terminal is no longer in the front window" = "La terminal de destino ya no está en la ventana frontal";
@@ -354,3 +351,16 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           versión no verificada: %@ (verificada: %@) — si el texto en pantalla ha cambiado, el cambio se detiene en lugar de adivinar";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           no se pudo leer la versión de: %@ — no se sabe si es una versión verificada";
 /* Windows tray app */
+"Change effort with shortcuts" = "Cambiar el esfuerzo con atajos";
+"Click to change shortcut" = "Haz clic para cambiar el atajo";
+"Duplicate shortcuts in the presets file: %@" = "Atajos duplicados en el archivo de preajustes: %@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "En un terminal compatible, pulsa %@ y un número, o haz clic en una insignia de atajo para personalizarlo. El preajuste se aplica al agente de la sesión activa; si no tiene entrada para ese agente, no hace nada.";
+"Press keys…" = "Pulsa teclas…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "Pulsa el nuevo atajo, Esc para cancelar o Suprimir para restablecer.";
+"Recording shortcut" = "Grabando atajo";
+"Reset to default shortcut" = "Restablecer atajo predeterminado";
+"Shortcut %@ — click to change" = "Atajo %@ — haz clic para cambiar";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "Algunos atajos personalizados del archivo de preajustes no eran válidos y volvieron al valor predeterminado: %@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Esa tecla no se puede usar para un atajo. Usa una letra, número, símbolo o F1–F12.";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Los atajos solo se capturan mientras un terminal compatible está en primer plano. Las demás apps conservan esas teclas. Haz clic en cualquier insignia de atajo para cambiarlo; pulsa Esc para cancelar o Suprimir para restablecer.";
+"Two shortcuts use the same keys (%@). Change one before saving." = "Dos atajos usan las mismas teclas (%@). Cambia uno antes de guardar.";

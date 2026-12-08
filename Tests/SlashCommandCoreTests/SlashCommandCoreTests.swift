@@ -703,8 +703,13 @@ final class ConfigTests: KoreanMessagesTestCase {
         let json = #"{"slots":[{"name":"a","claude":{"model":"opus","effort":"high"}}]}"#
         let config = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
         XCTAssertTrue(config.keepDefaults)
+        #if os(Windows)
         XCTAssertEqual(config.modifiers, ["option", "shift"])
         XCTAssertEqual(config.modifierSymbols, "⌥⇧")
+        #else
+        XCTAssertEqual(config.modifiers, ["option", "command"])
+        XCTAssertEqual(config.modifierSymbols, "⌥⌘")
+        #endif
         XCTAssertEqual(config.slots[0].preset(for: .claude), AgentPreset(model: "opus", effort: "high"))
         XCTAssertNil(config.slots[0].preset(for: .codex))
     }

@@ -9,7 +9,7 @@
 
 ![Cada atajo cambia Claude Code entre Sonnet, Fable y Opus y sube el effort, con un aviso en cada cambio](docs/assets/demo.gif)
 
-Slash Command es una app de la barra de menús de macOS y una app de la bandeja de Windows. Pulsa **⇧⌥1 … ⇧⌥9** (**Shift+Alt+1 … 9** en Windows) en tu terminal y el agente de la sesión en primer plano cambia al **modelo + effort** de ese preajuste. **⇧⌥=** y **⇧⌥-** suben o bajan el effort un nivel.
+Slash Command es una app de la barra de menús de macOS y una app de la bandeja de Windows. Pulsa **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** en Windows) en tu terminal y el agente de la sesión en primer plano cambia al **modelo + effort** de ese preajuste. **⌥⌘=** y **⌥⌘-** suben o bajan el effort un nivel.
 
 Funciona con **Claude Code, Codex, Grok, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, Orca y WezTerm** en Windows.
 En macOS también es compatible con Claude y Codex en la interfaz de chat de Orca.
@@ -80,10 +80,10 @@ No necesita permisos. La herramienta de línea de comandos `slashcommand.exe` es
 
 | Teclas | Qué ocurre |
 |---|---|
-| `⇧⌥1` … `⇧⌥9` | Cambia el agente en primer plano al modelo y al effort de ese preajuste |
-| `⇧⌥=` / `⇧⌥-` | Mantiene el modelo y sube o baja el effort un nivel |
+| `⌥⌘1` … `⌥⌘9` | Cambia el agente en primer plano al modelo y al effort de ese preajuste |
+| `⌥⌘=` / `⌥⌘-` | Mantiene el modelo y sube o baja el effort un nivel |
 
-El agente muestra el nuevo modelo en su propia pantalla. Un pequeño aviso en la parte inferior de la pantalla aparece cuando un cambio se rechaza, falla, espera tu respuesta o trae una advertencia; para verlo también después de cada cambio (lo que respondió el agente, por ejemplo `Opus 5.5 · high`), activa **Mostrar un aviso después de cada cambio** en Ajustes (en Windows, escribe `"successNotice": true` en el archivo que abre **Abrir archivo de preajustes** en el menú de la bandeja). Los atajos solo están activos mientras hay una terminal compatible en primer plano, así que las mismas teclas conservan su significado habitual en otras apps. Puedes cambiar las teclas modificadoras en Ajustes.
+El agente muestra el nuevo modelo en su propia pantalla. Un pequeño aviso en la parte inferior de la pantalla aparece cuando un cambio se rechaza, falla, espera tu respuesta o trae una advertencia; para verlo también después de cada cambio (lo que respondió el agente, por ejemplo `Opus 5.5 · high`), activa **Mostrar un aviso después de cada cambio** en Ajustes (en Windows, escribe `"successNotice": true` en el archivo que abre **Abrir archivo de preajustes** en el menú de la bandeja). Los atajos solo están activos mientras hay una terminal compatible en primer plano, así que las mismas teclas conservan su significado habitual en otras apps. Puedes cambiar las teclas modificadoras predeterminadas o hacer clic en cualquier insignia de atajo de preajuste o effort en Ajustes para grabar un atajo personalizado.
 
 El icono de la barra de menús muestra el agente de la sesión en primer plano y lo que haría cada preajuste con él.
 
