@@ -364,3 +364,4 @@
 "That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Diese Taste kann nicht für einen Kurzbefehl verwendet werden. Verwenden Sie einen Buchstaben, eine Zahl, ein Symbol oder F1–F12.";
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Die Kurzbefehle gelten nur, solange ein unterstütztes Terminal im Vordergrund ist. Andere Apps behalten diese Tasten. Klicken Sie auf eine Kurzbefehl-Anzeige zum Ändern; Esc bricht ab, Rückschritt setzt zurück.";
 "Two shortcuts use the same keys (%@). Change one before saving." = "Zwei Kurzbefehle verwenden dieselben Tasten (%@). Ändern Sie einen vor dem Speichern.";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12 ist von Windows reserviert und kann nicht als Kurzbefehl verwendet werden.";

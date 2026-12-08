@@ -2,6 +2,60 @@ import Carbon.HIToolbox
 import Foundation
 import SlashCommandCore
 
+/// Resolves the visible character for a physical `HotkeyKey` under macOS's current ASCII-capable keyboard layout.
+/// On QWERTZ/AZERTY layouts this shows the letter printed on that physical key (`⌃Y` instead of `⌃Z`), while non-Latin
+/// IMEs (Korean, Japanese, Chinese) fall back cleanly to the active ASCII layout.
+enum KeyboardLayoutLabel {
+    static func display(for key: HotkeyKey) -> String {
+        guard let text = translated(key) else { return key.display }
+        return text.uppercased()
+    }
+
+    static func menuKeyEquivalent(for key: HotkeyKey) -> String {
+        if key.name.hasPrefix("f"), let number = Int(key.name.dropFirst()), (1...12).contains(number),
+           let scalar = UnicodeScalar(0xF704 + (number - 1)) { // NSF1FunctionKey == 0xF704
+            return String(scalar)
+        }
+        guard let text = translated(key) else { return key.name }
+        return text.lowercased()
+    }
+
+    static func macDisplay(for hotkey: Hotkey) -> String {
+        hotkey.macDisplay(keyLabel: display(for:))
+    }
+
+    private static func translated(_ key: HotkeyKey) -> String? {
+        guard Thread.isMainThread, !key.name.hasPrefix("f") else { return nil }
+        guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+            return nil
+        }
+        let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data) else { return nil }
+        let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+        var deadKeyState: UInt32 = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        var length = 0
+        let status = UCKeyTranslate(layout,
+                                    UInt16(key.carbonKeyCode),
+                                    UInt16(kUCKeyActionDisplay),
+                                    0,
+                                    UInt32(LMGetKbdType()),
+                                    OptionBits(kUCKeyTranslateNoDeadKeysMask),
+                                    &deadKeyState,
+                                    chars.count,
+                                    &length,
+                                    &chars)
+        guard status == noErr, length > 0 else { return nil }
+        let text = String(utf16CodeUnits: chars, count: length)
+        guard !text.isEmpty,
+              text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
+            return nil
+        }
+        return text
+    }
+}
+
 /// Global hotkeys for presets (1 … 9) and effort up/down (`=` · `-`, or user-customized keys).
 /// Carbon hotkeys are matched by physical key position, so they work regardless of the Korean input state and need no Accessibility permission.
 final class HotKeyCenter {

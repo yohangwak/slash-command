@@ -123,10 +123,19 @@ final class CustomShortcutsTests: XCTestCase {
         XCTAssertNil(loaded.slots[0].shortcut)
         XCTAssertNotNil(loaded.slots[0].preservedShortcut)
         XCTAssertEqual(loaded.effectiveShortcut(forSlot: 0), Hotkey(key: "1", modifiers: ["option", "command"]))
-        XCTAssertEqual(loaded.slots[1].shortcut, Hotkey(key: "b", modifiers: ["option"]))
+        XCTAssertNil(loaded.slots[1].shortcut, "Unknown modifiers fall back to the default so the warning, behavior and preserved JSON agree")
+        XCTAssertNotNil(loaded.slots[1].preservedShortcut)
+        XCTAssertEqual(loaded.effectiveShortcut(forSlot: 1), Hotkey(key: "2", modifiers: ["option", "command"]))
         XCTAssertEqual(loaded.invalidShortcuts, ["effortUpShortcut", "slots[1]", "slots[2]"])
         XCTAssertEqual(loaded.shortcutWarning,
                        "Some custom shortcuts in the presets file were invalid and fell back to the default: effortUpShortcut, slots[1], slots[2]")
+
+        // Saving an unrelated change preserves the raw unknown modifier entry instead of dropping `hyper`.
+        let encoded = try JSONEncoder().encode(loaded)
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let slots = try XCTUnwrap(obj["slots"] as? [[String: Any]])
+        let s1 = try XCTUnwrap(slots[1]["shortcut"] as? [String: Any])
+        XCTAssertEqual(s1["modifiers"] as? [String], ["hyper", "option"])
 
         var draft = SlashCommandConfig(version: loaded.version, keepDefaults: loaded.keepDefaults,
                                        acceptSwitchPrompt: loaded.acceptSwitchPrompt, successNotice: loaded.successNotice,
@@ -228,6 +237,50 @@ final class CustomShortcutsTests: XCTestCase {
         XCTAssertTrue(customLines.contains("Raise Effort  [Ctrl+F2]"))
         XCTAssertTrue(customLines.contains("Lower Effort  [Alt+Shift+F3]"))
         XCTAssertTrue(customLines.contains { $0.contains("Another app is using these shortcut keys: Ctrl+F2") })
+    }
+
+    func testNonUSLayoutResolverDisplaysLayoutCharacterForPhysicalKey() {
+        // On German QWERTZ, physical kVK_ANSI_Z (`z`) prints `Y` and physical kVK_ANSI_Y (`y`) prints `Z`.
+        let qwertz: (HotkeyKey) -> String = { key in
+            switch key.name {
+            case "z": return "Y"
+            case "y": return "Z"
+            default: return key.display
+            }
+        }
+        let hotkey = Hotkey(key: "z", modifiers: ["control"])
+        XCTAssertEqual(hotkey.macDisplay, "⌃Z")
+        XCTAssertEqual(hotkey.macDisplay(keyLabel: qwertz), "⌃Y")
+        XCTAssertEqual(WindowsAppModel.shortcutLabel(hotkey, keyLabel: qwertz), "Ctrl+Y")
+
+        let config = SlashCommandConfig(
+            effortKeys: false,
+            modifiers: ["option", "shift"],
+            slots: [
+                Slot(shortcut: hotkey, claude: AgentPreset(model: "opus", effort: "high")),
+                Slot(shortcut: hotkey, claude: AgentPreset(model: "sonnet", effort: "high")),
+            ]
+        )
+        XCTAssertEqual(config.duplicateShortcutWarning(keyLabel: qwertz), "Duplicate shortcuts in the presets file: ⌃Y")
+        XCTAssertEqual(WindowsAppModel.duplicateShortcutWarning(for: config, keyLabel: qwertz), "Duplicate shortcuts in the presets file: Ctrl+Y")
+        let lines = WindowsAppModel.menu(config: config, supported: true, agent: .claude, failures: [1], keyLabel: qwertz)
+        XCTAssertTrue(lines[1].contains("[Ctrl+Y]"))
+        XCTAssertTrue(lines.contains { $0.contains("Another app is using these shortcut keys: Ctrl+Y") })
+    }
+
+    func testWindowsFlagsF12AsReservedWhilePreservingItForMacOS() {
+        XCTAssertTrue(WindowsAppModel.isKeyUnsupportedOnWindows("f12"))
+        XCTAssertTrue(WindowsAppModel.isKeyUnsupportedOnWindows("F12"))
+        XCTAssertFalse(WindowsAppModel.isKeyUnsupportedOnWindows("f11"))
+
+        let config = SlashCommandConfig(
+            effortKeys: false,
+            modifiers: ["option", "shift"],
+            slots: [Slot(shortcut: Hotkey(key: "f12", modifiers: ["control", "option"]))]
+        )
+        XCTAssertEqual(config.effectiveShortcut(forSlot: 0).macDisplay, "⌃⌥F12")
+        XCTAssertEqual(WindowsAppModel.modifierWarning(for: config), "F12 is reserved by Windows and cannot be used as a shortcut.")
+        XCTAssertNil(WindowsAppModel.duplicateShortcutWarning(for: config))
     }
 
     func testDuplicateShortcutDetectionRespectsEffortKeysFlag() {

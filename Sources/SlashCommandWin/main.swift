@@ -112,8 +112,8 @@ final class Resident {
                 if adopt, let frontWindow, let pane { self.seenPane = (frontWindow, pane) }
                 if adopt {
                     if found != nil || captured.pid != self.front.pid || !captured.supported || lookupTarget { self.target = found }
-                    if stillFront { self.failures = self.hotKeys.failed; self.warning = trayWarning(self.hotKeys.warning, self.config) }
-                    else { self.failures = []; self.warning = trayWarning(self.config.flatMap(WindowsAppModel.modifierWarning(for:)), self.config) }
+                    if stillFront { self.failures = self.hotKeys.failed; self.warning = trayWarning(self.hotKeys.warning, self.config, layout: self.hotKeys.activeLayout) }
+                    else { self.failures = []; self.warning = trayWarning(self.config.flatMap(WindowsAppModel.modifierWarning(for:)), self.config, layout: GetKeyboardLayout(GetWindowThreadProcessId(captured.window, nil))) }
                     self.front = captured
                 }
                 // Another window came to the front while this refresh ran, and its own refresh was dropped.
@@ -167,10 +167,13 @@ final class Resident {
         } else { showMenu() }
     }
     private func showMenu() {
+        let layout = hotKeys.activeLayout ?? GetKeyboardLayout(GetWindowThreadProcessId(front.window, nil))
+        let label = HotKeys.labeler(for: layout)
         // Foreground events already cached the terminal before Explorer/our tray took focus.
         tray?.show(lines: WindowsAppModel.menu(config: config, supported: front.supported, agent: target?.agent,
                                               terminal: target?.label, failures: failures, warning: warning,
-                                              appName: front.app == "windowsterminal" ? "Windows Terminal" : front.app == "wezterm" ? "WezTerm" : "Orca"))
+                                              appName: front.app == "windowsterminal" ? "Windows Terminal" : front.app == "wezterm" ? "WezTerm" : "Orca",
+                                              keyLabel: label))
     }
     func tick(_ id: Int) {
         if id == 3 { tray?.restore(); return }
@@ -186,11 +189,12 @@ final class Resident {
 }
 
 /// The tray's warning text: modifier, shortcut, duplicate-shortcut and unknown-key notes (one per line; nil when all are empty).
-func trayWarning(_ modifierWarning: String?, _ config: SlashCommandConfig?) -> String? {
+func trayWarning(_ modifierWarning: String?, _ config: SlashCommandConfig?, layout: HKL? = nil) -> String? {
+    let label = HotKeys.labeler(for: layout ?? GetKeyboardLayout(0))
     let text = [
         modifierWarning,
         config?.shortcutWarning,
-        config.flatMap(WindowsAppModel.duplicateShortcutWarning(for:)),
+        config.flatMap { WindowsAppModel.duplicateShortcutWarning(for: $0, keyLabel: label) },
         config?.unknownKeyWarning,
     ].compactMap { $0 }.joined(separator: "\n")
     return text.isEmpty ? nil : text
@@ -223,9 +227,11 @@ if args == ["--version"] { output(WindowsAppModel.version); exit(0) }
 if args == ["--menu-text"] || args == ["--menu-text", "--as-if", "orca"] || args == ["--menu-text", "--as-if", "wezterm"] || args == ["--menu-text", "--as-if", "windowsterminal"] {
     let config = try? ConfigStore().load()
     let supported = args.count == 3
+    let layout = GetKeyboardLayout(0)
     output(WindowsAppModel.menu(config: config, supported: supported, agent: nil,
-                               warning: trayWarning(config.flatMap(WindowsAppModel.modifierWarning(for:)), config),
-                               appName: args.last == "windowsterminal" ? "Windows Terminal" : args.last == "wezterm" ? "WezTerm" : "Orca").joined(separator: "\n"))
+                               warning: trayWarning(config.flatMap(WindowsAppModel.modifierWarning(for:)), config, layout: layout),
+                               appName: args.last == "windowsterminal" ? "Windows Terminal" : args.last == "wezterm" ? "WezTerm" : "Orca",
+                               keyLabel: HotKeys.labeler(for: layout)).joined(separator: "\n"))
     exit(0)
 }
 if args.first == "--press" {

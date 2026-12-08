@@ -364,3 +364,4 @@
 "That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Cette touche ne peut pas être utilisée pour un raccourci. Utilisez une lettre, un chiffre, un symbole ou F1–F12.";
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Les raccourcis ne sont interceptés que lorsqu’un terminal pris en charge est au premier plan. Les autres apps conservent ces touches. Cliquez sur un badge de raccourci pour le modifier ; appuyez sur Échap pour annuler ou Suppr pour réinitialiser.";
 "Two shortcuts use the same keys (%@). Change one before saving." = "Deux raccourcis utilisent les mêmes touches (%@). Modifiez-en un avant d’enregistrer.";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12 est réservée par Windows et ne peut pas être utilisée comme raccourci.";

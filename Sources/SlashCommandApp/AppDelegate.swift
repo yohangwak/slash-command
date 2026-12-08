@@ -148,8 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var state: String
         if active {
             hotKeys.register(bindings: bindings, retry: true)
-            let listed = bindings.map(\.hotkey.macDisplay).joined(separator: ", ")
-            let failedText = hotKeys.failed.isEmpty ? "" : " — taken by another app: \(hotKeys.failed.map(\.hotkey.macDisplay).joined(separator: ", "))"
+            let listed = bindings.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
+            let failedText = hotKeys.failed.isEmpty ? "" : " — taken by another app: \(hotKeys.failed.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", "))"
             state = "hotkeys on \(listed)\(failedText)"
         } else {
             hotKeys.unregister()
@@ -496,16 +496,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
     }
 
-    private func menuKeyEquivalent(for keyName: String) -> String {
-        if keyName.hasPrefix("f"), let number = Int(keyName.dropFirst()), (1...12).contains(number),
-           let scalar = UnicodeScalar(NSF1FunctionKey + (number - 1)) {
-            return String(scalar)
-        }
-        return keyName
-    }
-
     private func applyHotkey(_ hotkey: Hotkey, to item: NSMenuItem) {
-        item.keyEquivalent = menuKeyEquivalent(for: hotkey.key)
+        if let resolved = hotkey.resolvedKey {
+            item.keyEquivalent = KeyboardLayoutLabel.menuKeyEquivalent(for: resolved)
+        } else {
+            item.keyEquivalent = hotkey.key
+        }
         item.keyEquivalentModifierMask = modifierMask(hotkey.modifiers)
     }
 
@@ -527,7 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let config = try store.load()
             modifierWarning = config.modifierWarning
             shortcutWarning = config.shortcutWarning
-            duplicateShortcutWarning = config.duplicateShortcutWarning
+            duplicateShortcutWarning = config.duplicateShortcutWarning(keyLabel: KeyboardLayoutLabel.display(for:))
             unknownKeyWarning = config.unknownKeyWarning
             for (index, slot) in config.slots.enumerated() {
                 let item = NSMenuItem(title: "", action: #selector(menuApply(_:)), keyEquivalent: "")
@@ -569,7 +565,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.append(warning(unknownKeyWarning, #selector(openSettings)))
         }
         if !hotKeys.failed.isEmpty {
-            let keys = hotKeys.failed.map(\.hotkey.macDisplay).joined(separator: ", ")
+            let keys = hotKeys.failed.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
             problems.append(warning(loc("Another app is using these shortcut keys: %@", keys), #selector(openSettings)))
         }
         if !Permissions.accessibility {

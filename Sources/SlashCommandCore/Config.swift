@@ -382,10 +382,12 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
         return loc("Some custom shortcuts in the presets file were invalid and fell back to the default: %@", invalidShortcuts.joined(separator: ", "))
     }
 
-    public var duplicateShortcutWarning: String? {
+    public var duplicateShortcutWarning: String? { duplicateShortcutWarning(keyLabel: nil) }
+
+    public func duplicateShortcutWarning(keyLabel: ((HotkeyKey) -> String)?) -> String? {
         let dups = duplicateShortcuts()
         guard !dups.isEmpty else { return nil }
-        return loc("Duplicate shortcuts in the presets file: %@", dups.map(\.hotkey.macDisplay).joined(separator: ", "))
+        return loc("Duplicate shortcuts in the presets file: %@", dups.map { $0.hotkey.macDisplay(keyLabel: keyLabel) }.joined(separator: ", "))
     }
 
     public var modifierWarning: String? { modifierWarning(using: modifierSymbols) }
@@ -444,16 +446,12 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
 
     private static func sanitizeShortcut(parsed: Hotkey?, raw: JSONValue?, label: String, fallbackModifiers: [String], warnings: inout [String]) -> (shortcut: Hotkey?, preserved: JSONValue?) {
         guard let raw, raw != .null else { return (nil, nil) }
-        guard var shortcut = parsed else {
+        guard let shortcut = parsed else {
             warnings.append(label)
             return (nil, raw)
         }
-        if !shortcut.ignoredModifiers.isEmpty {
+        guard shortcut.ignoredModifiers.isEmpty, shortcut.isUsable(with: fallbackModifiers) else {
             warnings.append(label)
-            shortcut.ignoredModifiers = []
-        }
-        guard shortcut.isUsable(with: fallbackModifiers) else {
-            if !warnings.contains(label) { warnings.append(label) }
             return (nil, raw)
         }
         return (shortcut, nil)

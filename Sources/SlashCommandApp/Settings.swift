@@ -439,7 +439,7 @@ final class SettingsModel: ObservableObject {
         let config = draft
         let duplicates = config.duplicateShortcuts()
         if !duplicates.isEmpty {
-            let list = duplicates.map(\.hotkey.macDisplay).joined(separator: ", ")
+            let list = duplicates.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
             say(loc("Two shortcuts use the same keys (%@). Change one before saving.", list), error: true)
             return
         }
@@ -593,7 +593,7 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             } else {
                 ForEach(Array(model.slots.enumerated()), id: \.element.id) { index, slot in
-                    PresetRow(shortcut: model.effectiveShortcut(forSlotIndex: index).macDisplay,
+                    PresetRow(shortcut: KeyboardLayoutLabel.macDisplay(for: model.effectiveShortcut(forSlotIndex: index)),
                               isCustomShortcut: slot.shortcut != nil,
                               isRecordingShortcut: model.recordingTarget == .slot(slot.id),
                               hasShortcutConflict: model.conflictingActionIDs.contains(index + 1),
@@ -658,7 +658,7 @@ struct SettingsView: View {
             if model.effortKeys {
                 LabeledContent(loc("Raise Effort")) {
                     ShortcutRecorderButton(
-                        text: model.effectiveEffortUpShortcut.macDisplay,
+                        text: KeyboardLayoutLabel.macDisplay(for: model.effectiveEffortUpShortcut),
                         isCustom: model.effortUpShortcut != nil,
                         isRecording: model.recordingTarget == .effortUp,
                         hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortUpID),
@@ -667,7 +667,7 @@ struct SettingsView: View {
                 }
                 LabeledContent(loc("Lower Effort")) {
                     ShortcutRecorderButton(
-                        text: model.effectiveEffortDownShortcut.macDisplay,
+                        text: KeyboardLayoutLabel.macDisplay(for: model.effectiveEffortDownShortcut),
                         isCustom: model.effortDownShortcut != nil,
                         isRecording: model.recordingTarget == .effortDown,
                         hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortDownID),

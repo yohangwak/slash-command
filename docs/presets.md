@@ -34,7 +34,7 @@ The file is `~/.config/slashcommand/presets.json` (`%USERPROFILE%\.config\slashc
 | `acceptSwitchPrompt` | `true` | Accept Claude Code's confirmation dialog automatically. See [How it works](how-it-works.md#claude-codes-confirmation-dialog) |
 | `successNotice` | `false` | Show the notice after a switch that worked. A refused or failed switch, one waiting for your Enter, one with nothing to change, one with a warning and one where Claude Code's model picker said the new model has no effort levels for the preset's effort are always shown |
 
-`command` is not available on Windows. Unrecognized modifier names are reported in the menu.
+`command` is not available on Windows, and `f12` is reserved by Windows (`RegisterHotKey`); both stay saved in the file for macOS and are reported in the Windows tray. Unrecognized modifier names are reported in the menu.
 
 Keys the app does not know are kept when it saves the file, so a file written by a newer version survives an older one. Unknown keys are reported in the menu and by `slashcommand list`.
 

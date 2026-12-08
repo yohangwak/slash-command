@@ -364,3 +364,4 @@
 "That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "このキーはショートカットに使えません。英字、数字、記号、またはF1–F12を使ってください。";
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "ショートカットは対応ターミナルが最前面のときだけ有効です。他のアプリでは通常のキーとして機能します。ショートカットバッジをクリックして変更でき、Escでキャンセル、Deleteで初期値に戻せます。";
 "Two shortcuts use the same keys (%@). Change one before saving." = "2つのショートカットが同じキー（%@）を使っています。保存する前に変更してください。";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12はWindowsで予約されているため、ショートカットには使えません。";

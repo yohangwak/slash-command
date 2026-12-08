@@ -158,8 +158,12 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
     }
 
     /// Mac key-glyph representation (e.g. `⌥⌘1`, `⌃⌥A`, `⌥⌘F1`).
-    public var macDisplay: String {
-        SlashCommandConfig.modifierSymbols(for: modifiers) + (resolvedKey?.display ?? key.uppercased())
+    public var macDisplay: String { macDisplay(keyLabel: nil) }
+
+    /// Mac key-glyph representation using an optional layout-aware label resolver for the physical key.
+    public func macDisplay(keyLabel: ((HotkeyKey) -> String)?) -> String {
+        let keyText = resolvedKey.map { keyLabel?($0) ?? $0.display } ?? key.uppercased()
+        return SlashCommandConfig.modifierSymbols(for: modifiers) + keyText
     }
 
     /// Windows-style text label (e.g. `Alt+Shift+1`, `Ctrl+Alt+A`).

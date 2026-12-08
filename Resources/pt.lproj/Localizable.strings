@@ -364,3 +364,4 @@
 "That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "Essa tecla não pode ser usada em um atalho. Use uma letra, número, símbolo ou F1–F12.";
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "Os atalhos só são capturados enquanto um terminal compatível está em primeiro plano. Outros apps mantêm essas teclas. Clique em qualquer selo de atalho para alterá-lo; pressione Esc para cancelar ou Delete para redefinir.";
 "Two shortcuts use the same keys (%@). Change one before saving." = "Dois atalhos usam as mesmas teclas (%@). Altere um antes de salvar.";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12 é reservada pelo Windows e não pode ser usada como atalho.";

@@ -364,3 +364,4 @@
 "That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "이 키는 단축키로 사용할 수 없습니다. 영문자, 숫자, 기호 또는 F1–F12를 사용하세요.";
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "단축키는 지원하는 터미널이 맨 앞에 있을 때만 동작합니다. 다른 앱에서는 원래 키 그대로 작동합니다. 단축키 배지를 클릭해 바꿀 수 있으며, Esc로 취소하거나 Delete로 기본값으로 되돌릴 수 있습니다.";
 "Two shortcuts use the same keys (%@). Change one before saving." = "두 단축키가 같은 키(%@)를 사용합니다. 저장하기 전에 하나를 변경하세요.";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12는 Windows에서 예약된 키라 단축키로 사용할 수 없습니다.";
