@@ -30,8 +30,11 @@ final class HotKeys {
         var state = [BYTE](repeating: 0, count: 256)
         var buffer = [WCHAR](repeating: 0, count: 8)
         let count = ToUnicodeEx(vk, key.windowsScanCode, &state, &buffer, Int32(buffer.count), UINT(1 << 2), layout)
-        guard count > 0 else { return key.display }
-        let text = String(decoding: buffer.prefix(Int(count)), as: UTF16.self)
+        // A negative return value indicates a dead key (e.g. `´` on German layout); `buffer` still receives its spacing glyph.
+        guard count != 0 else { return key.display }
+        let length = min(abs(Int(count)), buffer.count)
+        let units = buffer.prefix(length).prefix(while: { $0 != 0 })
+        let text = String(decoding: units, as: UTF16.self)
         guard !text.isEmpty,
               text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
             return key.display
