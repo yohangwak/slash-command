@@ -192,7 +192,7 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
         var mods: [String] = []
         var ignored: [String] = []
         let inherits: Bool
-        if let rawModsValue = dict["modifiers"] {
+        if let rawModsValue = dict["modifiers"], rawModsValue != .null {
             guard case .array(let items) = rawModsValue else { return nil }
             var strings: [String] = []
             for item in items {

@@ -177,20 +177,25 @@ final class CustomShortcutsTests: XCTestCase {
         {
           "modifiers": ["control", "option"],
           "effortUpShortcut": { "key": "f2" },
+          "effortDownShortcut": { "key": "f3", "modifiers": null },
           "slots": [
             { "shortcut": { "key": "q" } }
           ]
         }
         """
         var config = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
+        XCTAssertNil(config.shortcutWarning)
         XCTAssertEqual(config.effortUpShortcut?.inheritsModifiers, true)
+        XCTAssertEqual(config.effortDownShortcut?.inheritsModifiers, true)
         XCTAssertEqual(config.slots[0].shortcut?.inheritsModifiers, true)
         XCTAssertEqual(config.effectiveEffortUpShortcut, Hotkey(key: "f2", modifiers: ["control", "option"]))
+        XCTAssertEqual(config.effectiveEffortDownShortcut, Hotkey(key: "f3", modifiers: ["control", "option"]))
         XCTAssertEqual(config.effectiveShortcut(forSlot: 0), Hotkey(key: "q", modifiers: ["control", "option"]))
 
         // Changing top-level modifiers dynamically updates inherited shortcuts.
         config.modifiers = ["option", "command"]
         XCTAssertEqual(config.effectiveEffortUpShortcut, Hotkey(key: "f2", modifiers: ["option", "command"]))
+        XCTAssertEqual(config.effectiveEffortDownShortcut, Hotkey(key: "f3", modifiers: ["option", "command"]))
         XCTAssertEqual(config.effectiveShortcut(forSlot: 0), Hotkey(key: "q", modifiers: ["option", "command"]))
 
         // Re-encoding omits `modifiers` on inherited shortcuts instead of freezing the old value.
