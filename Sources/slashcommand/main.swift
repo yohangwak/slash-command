@@ -342,16 +342,33 @@ do {
         let config = try store.load()
         for (index, slot) in config.slots.enumerated() {
             let custom: String
-            if let shortcut = slot.shortcut {
+            if slot.shortcut != nil {
+                let effective = config.effectiveShortcut(forSlot: index)
                 #if os(Windows)
-                custom = "  [\(WindowsAppModel.shortcutLabel(shortcut))]"
+                custom = "  [\(WindowsAppModel.shortcutLabel(effective))]"
                 #else
-                custom = "  [\(shortcut.macDisplay)]"
+                custom = "  [\(effective.macDisplay)]"
                 #endif
             } else {
                 custom = ""
             }
             print("\(index + 1)  \(slot.listing)\(custom)")
+        }
+        if config.effortKeys {
+            if config.effortUpShortcut != nil {
+                #if os(Windows)
+                print("effort up    [\(WindowsAppModel.shortcutLabel(config.effectiveEffortUpShortcut))]")
+                #else
+                print("effort up    [\(config.effectiveEffortUpShortcut.macDisplay)]")
+                #endif
+            }
+            if config.effortDownShortcut != nil {
+                #if os(Windows)
+                print("effort down  [\(WindowsAppModel.shortcutLabel(config.effectiveEffortDownShortcut))]")
+                #else
+                print("effort down  [\(config.effectiveEffortDownShortcut.macDisplay)]")
+                #endif
+            }
         }
         #if os(Windows)
         if let warning = WindowsAppModel.modifierWarning(for: config) { print("⚠️ \(warning)") }

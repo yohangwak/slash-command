@@ -127,6 +127,8 @@ public struct Slot: Codable, Equatable, Sendable {
     public var name: String
     /// Optional per-preset shortcut overriding the default `modifiers + slot number`.
     public var shortcut: Hotkey?
+    /// Raw JSON value kept verbatim when a file's `shortcut` could not be used by this version (e.g. a future key or malformed object), so saving unrelated settings does not drop it.
+    public var preservedShortcut: JSONValue? = nil
     /// Per-agent settings. An agent that is absent does nothing for that number.
     public var presets: [Agent: AgentPreset]
     /// Keys this version does not know (agents of a later version, etc. — written back exactly as read).
@@ -171,7 +173,19 @@ public struct Slot: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: DynamicKey.self)
         name = try c.decodeIfPresent(String.self, forKey: DynamicKey("name")) ?? ""
-        shortcut = try c.decodeIfPresent(Hotkey.self, forKey: DynamicKey("shortcut"))
+        if let raw = try c.decodeIfPresent(JSONValue.self, forKey: DynamicKey("shortcut")), raw != .null {
+            if let parsed = Hotkey.parse(from: raw) {
+                shortcut = parsed
+                // Keep raw alongside parsed until SlashCommandConfig validates usability against top-level modifiers.
+                preservedShortcut = raw
+            } else {
+                shortcut = nil
+                preservedShortcut = raw
+            }
+        } else {
+            shortcut = nil
+            preservedShortcut = nil
+        }
         presets = [:]
         for agent in Agent.allCases {
             if let preset = try c.decodeIfPresent(AgentPreset.self, forKey: DynamicKey(agent.rawValue)) {
@@ -184,7 +198,11 @@ public struct Slot: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: DynamicKey.self)
         if !name.isEmpty { try c.encode(name, forKey: DynamicKey("name")) }
-        try c.encodeIfPresent(shortcut, forKey: DynamicKey("shortcut"))
+        if let shortcut {
+            try c.encode(shortcut, forKey: DynamicKey("shortcut"))
+        } else if let preservedShortcut {
+            try c.encode(preservedShortcut, forKey: DynamicKey("shortcut"))
+        }
         for agent in Agent.allCases {
             try c.encodeIfPresent(presets[agent], forKey: DynamicKey(agent.rawValue))
         }
@@ -236,8 +254,12 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
     public var effortKeys: Bool
     /// Optional custom shortcut for raising effort (defaults to `modifiers` + `=`).
     public var effortUpShortcut: Hotkey?
+    /// Raw JSON value preserved when `effortUpShortcut` was unsupported or malformed, so unrelated saves do not drop it.
+    public var preservedEffortUpShortcut: JSONValue? = nil
     /// Optional custom shortcut for lowering effort (defaults to `modifiers` + `-`).
     public var effortDownShortcut: Hotkey?
+    /// Raw JSON value preserved when `effortDownShortcut` was unsupported or malformed, so unrelated saves do not drop it.
+    public var preservedEffortDownShortcut: JSONValue? = nil
     /// The modifier keys pressed together with the number keys. From `shift`, `option`, `control`, `command`.
     public var modifiers: [String]
     /// Names in the file that are not modifier keys, dropped when decoding. Not written to the file.
@@ -302,19 +324,19 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
 
     /// Effective shortcut for preset at `index` (0-based): custom `slot.shortcut` if set, otherwise default `modifiers + (index + 1)`.
     public func effectiveShortcut(forSlot index: Int) -> Hotkey {
-        if slots.indices.contains(index), let custom = slots[index].shortcut, custom.isUsable {
-            return custom
+        if slots.indices.contains(index), let custom = slots[index].shortcut, custom.isUsable(with: modifiers) {
+            return custom.resolved(with: modifiers)
         }
         return Hotkey(key: String(index + 1), modifiers: modifiers)
     }
 
     public var effectiveEffortUpShortcut: Hotkey {
-        if let custom = effortUpShortcut, custom.isUsable { return custom }
+        if let custom = effortUpShortcut, custom.isUsable(with: modifiers) { return custom.resolved(with: modifiers) }
         return Hotkey(key: "=", modifiers: modifiers)
     }
 
     public var effectiveEffortDownShortcut: Hotkey {
-        if let custom = effortDownShortcut, custom.isUsable { return custom }
+        if let custom = effortDownShortcut, custom.isUsable(with: modifiers) { return custom.resolved(with: modifiers) }
         return Hotkey(key: "-", modifiers: modifiers)
     }
 
@@ -377,22 +399,26 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
         return loc("The modifier keys in the presets file cannot be used on their own, so %@ is used. Include control, option or command.", used)
     }
 
+    private static func unknownKeys(in shortcut: Hotkey?, preserved: JSONValue?, prefix: String) -> [String] {
+        if let shortcut {
+            return shortcut.extra.keys.sorted().map { "\(prefix).\($0)" }
+        }
+        if case .object(let dict)? = preserved {
+            return dict.keys.filter { !Hotkey.known.contains($0) }.sorted().map { "\(prefix).\($0)" }
+        }
+        return []
+    }
+
     /// Keys in the file that this version does not use, as a path each: `acceptSwitchPromt`, `slots[1].claud`, `slots[1].claude.efort` (slot numbers start at 1).
     /// Top-level keys come first, then each slot in order. They are kept when the file is saved; this only names them so a typo does not pass silently.
     public var unknownKeys: [String] {
         var keys = extra.keys.sorted()
-        if let up = effortUpShortcut {
-            keys += up.extra.keys.sorted().map { "effortUpShortcut.\($0)" }
-        }
-        if let down = effortDownShortcut {
-            keys += down.extra.keys.sorted().map { "effortDownShortcut.\($0)" }
-        }
+        keys += SlashCommandConfig.unknownKeys(in: effortUpShortcut, preserved: preservedEffortUpShortcut, prefix: "effortUpShortcut")
+        keys += SlashCommandConfig.unknownKeys(in: effortDownShortcut, preserved: preservedEffortDownShortcut, prefix: "effortDownShortcut")
         for (index, slot) in slots.enumerated() {
             let prefix = "slots[\(index + 1)]"
             keys += slot.extra.keys.sorted().map { "\(prefix).\($0)" }
-            if let shortcut = slot.shortcut {
-                keys += shortcut.extra.keys.sorted().map { "\(prefix).shortcut.\($0)" }
-            }
+            keys += SlashCommandConfig.unknownKeys(in: slot.shortcut, preserved: slot.preservedShortcut, prefix: "\(prefix).shortcut")
             for agent in slot.agents {
                 guard let preset = slot.presets[agent] else { continue }
                 keys += preset.extra.keys.sorted().map { "\(prefix).\(agent.rawValue).\($0)" }
@@ -412,24 +438,25 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
     public static func == (a: SlashCommandConfig, b: SlashCommandConfig) -> Bool {
         a.version == b.version && a.keepDefaults == b.keepDefaults && a.acceptSwitchPrompt == b.acceptSwitchPrompt && a.successNotice == b.successNotice
             && a.effortKeys == b.effortKeys && a.effortUpShortcut == b.effortUpShortcut && a.effortDownShortcut == b.effortDownShortcut
+            && a.preservedEffortUpShortcut == b.preservedEffortUpShortcut && a.preservedEffortDownShortcut == b.preservedEffortDownShortcut
             && a.modifiers == b.modifiers && a.slots == b.slots && a.extra == b.extra
     }
 
-    private static func sanitizeShortcut(_ raw: Hotkey?, label: String, fallbackModifiers: [String], warnings: inout [String]) -> Hotkey? {
-        guard var shortcut = raw else { return nil }
-        if shortcut.inheritsModifiers {
-            shortcut.modifiers = fallbackModifiers
-            shortcut.inheritsModifiers = false
+    private static func sanitizeShortcut(parsed: Hotkey?, raw: JSONValue?, label: String, fallbackModifiers: [String], warnings: inout [String]) -> (shortcut: Hotkey?, preserved: JSONValue?) {
+        guard let raw, raw != .null else { return (nil, nil) }
+        guard var shortcut = parsed else {
+            warnings.append(label)
+            return (nil, raw)
         }
         if !shortcut.ignoredModifiers.isEmpty {
             warnings.append(label)
             shortcut.ignoredModifiers = []
         }
-        guard shortcut.isUsable else {
+        guard shortcut.isUsable(with: fallbackModifiers) else {
             if !warnings.contains(label) { warnings.append(label) }
-            return nil
+            return (nil, raw)
         }
-        return shortcut
+        return (shortcut, nil)
     }
 
     public init(from decoder: Decoder) throws {
@@ -449,17 +476,25 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
         }
         ignoredModifiers = wanted.filter { SlashCommandConfig.modifierName($0) == nil }
         var warnings: [String] = []
-        effortUpShortcut = SlashCommandConfig.sanitizeShortcut(
-            try c.decodeIfPresent(Hotkey.self, forKey: .effortUpShortcut),
+        let rawUp = try c.decodeIfPresent(JSONValue.self, forKey: .effortUpShortcut)
+        let up = SlashCommandConfig.sanitizeShortcut(
+            parsed: rawUp.flatMap(Hotkey.parse(from:)), raw: rawUp,
             label: "effortUpShortcut", fallbackModifiers: modifiers, warnings: &warnings)
-        effortDownShortcut = SlashCommandConfig.sanitizeShortcut(
-            try c.decodeIfPresent(Hotkey.self, forKey: .effortDownShortcut),
+        effortUpShortcut = up.shortcut
+        preservedEffortUpShortcut = up.preserved
+        let rawDown = try c.decodeIfPresent(JSONValue.self, forKey: .effortDownShortcut)
+        let down = SlashCommandConfig.sanitizeShortcut(
+            parsed: rawDown.flatMap(Hotkey.parse(from:)), raw: rawDown,
             label: "effortDownShortcut", fallbackModifiers: modifiers, warnings: &warnings)
+        effortDownShortcut = down.shortcut
+        preservedEffortDownShortcut = down.preserved
         var decodedSlots = try c.decode([Slot].self, forKey: .slots)
         for index in decodedSlots.indices {
-            decodedSlots[index].shortcut = SlashCommandConfig.sanitizeShortcut(
-                decodedSlots[index].shortcut,
+            let sanitized = SlashCommandConfig.sanitizeShortcut(
+                parsed: decodedSlots[index].shortcut, raw: decodedSlots[index].preservedShortcut,
                 label: "slots[\(index + 1)]", fallbackModifiers: modifiers, warnings: &warnings)
+            decodedSlots[index].shortcut = sanitized.shortcut
+            decodedSlots[index].preservedShortcut = sanitized.preserved
         }
         slots = decodedSlots
         invalidShortcuts = warnings
@@ -479,8 +514,16 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
         try c.encode(acceptSwitchPrompt, forKey: .acceptSwitchPrompt)
         try c.encode(successNotice, forKey: .successNotice)
         try c.encode(effortKeys, forKey: .effortKeys)
-        try c.encodeIfPresent(effortUpShortcut, forKey: .effortUpShortcut)
-        try c.encodeIfPresent(effortDownShortcut, forKey: .effortDownShortcut)
+        if let effortUpShortcut {
+            try c.encode(effortUpShortcut, forKey: .effortUpShortcut)
+        } else if let preservedEffortUpShortcut {
+            try c.encode(preservedEffortUpShortcut, forKey: .effortUpShortcut)
+        }
+        if let effortDownShortcut {
+            try c.encode(effortDownShortcut, forKey: .effortDownShortcut)
+        } else if let preservedEffortDownShortcut {
+            try c.encode(preservedEffortDownShortcut, forKey: .effortDownShortcut)
+        }
         try c.encode(modifiers, forKey: .modifiers)
         try c.encode(slots, forKey: .slots)
         try DynamicKey.write(extra, to: encoder, known: SlashCommandConfig.known)

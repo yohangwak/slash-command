@@ -124,24 +124,37 @@ public struct HotkeyKey: Equatable, Hashable, Sendable {
 public struct Hotkey: Codable, Equatable, Hashable, Sendable {
     /// Canonical lowercase key name (from `HotkeyKey.all`).
     public var key: String
-    /// Canonical modifier names in Mac order (`control`, `option`, `shift`, `command`).
+    /// Canonical modifier names in Mac order (`control`, `option`, `shift`, `command`). Empty when `inheritsModifiers` is true.
     public var modifiers: [String]
-    /// Whether `modifiers` was omitted in JSON and should inherit the top-level `modifiers`. Not stored on disk.
-    var inheritsModifiers: Bool = false
+    /// True when `modifiers` was omitted in JSON so this shortcut dynamically inherits the top-level `modifiers`.
+    public var inheritsModifiers: Bool
     /// Unrecognized modifier names dropped when decoding from JSON. Not stored on disk.
     var ignoredModifiers: [String] = []
     /// Keys this version does not know (preserved on save).
     public var extra: [String: JSONValue] = [:]
 
-    public init(key: String, modifiers: [String]) {
+    public init(key: String, modifiers: [String], inheritsModifiers: Bool = false) {
         self.key = HotkeyKey.named(key)?.name ?? key.trimmingCharacters(in: .whitespaces).lowercased()
-        self.modifiers = SlashCommandConfig.normalizeModifiers(modifiers)
+        self.inheritsModifiers = inheritsModifiers
+        self.modifiers = inheritsModifiers ? [] : SlashCommandConfig.normalizeModifiers(modifiers)
     }
 
     public var resolvedKey: HotkeyKey? { HotkeyKey.named(key) }
 
     public var isUsable: Bool {
         resolvedKey != nil && SlashCommandConfig.modifiersAreUsable(modifiers)
+    }
+
+    public func isUsable(with defaultModifiers: [String]) -> Bool {
+        resolvedKey != nil && SlashCommandConfig.modifiersAreUsable(inheritsModifiers ? defaultModifiers : modifiers)
+    }
+
+    /// Returns a concrete `Hotkey` with inherited modifiers filled from `defaultModifiers`.
+    public func resolved(with defaultModifiers: [String]) -> Hotkey {
+        guard inheritsModifiers else { return self }
+        var copy = Hotkey(key: key, modifiers: defaultModifiers, inheritsModifiers: false)
+        copy.extra = extra
+        return copy
     }
 
     /// Mac key-glyph representation (e.g. `⌥⌘1`, `⌃⌥A`, `⌥⌘F1`).
@@ -159,15 +172,49 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
     }
 
     public static func == (a: Hotkey, b: Hotkey) -> Bool {
-        a.key == b.key && a.modifiers == b.modifiers && a.extra == b.extra
+        a.key == b.key && a.modifiers == b.modifiers && a.inheritsModifiers == b.inheritsModifiers && a.extra == b.extra
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(key)
         hasher.combine(modifiers)
+        hasher.combine(inheritsModifiers)
     }
 
-    private static let known: Set<String> = ["key", "modifiers"]
+    static let known: Set<String> = ["key", "modifiers"]
+
+    /// Parses a `Hotkey` from a raw `JSONValue` without throwing, so a malformed shortcut field never breaks loading the whole presets file.
+    static func parse(from raw: JSONValue) -> Hotkey? {
+        guard case .object(let dict) = raw,
+              case .string(let rawKey)? = dict["key"] else {
+            return nil
+        }
+        var mods: [String] = []
+        var ignored: [String] = []
+        let inherits: Bool
+        if let rawModsValue = dict["modifiers"] {
+            guard case .array(let items) = rawModsValue else { return nil }
+            var strings: [String] = []
+            for item in items {
+                guard case .string(let s) = item else { return nil }
+                strings.append(s)
+            }
+            let named = strings.compactMap(SlashCommandConfig.modifierName)
+            mods = SlashCommandConfig.knownModifiers.filter(named.contains)
+            ignored = strings.filter { SlashCommandConfig.modifierName($0) == nil }
+            inherits = false
+        } else {
+            inherits = true
+        }
+        var extra: [String: JSONValue] = [:]
+        for (k, v) in dict where !Hotkey.known.contains(k) {
+            extra[k] = v
+        }
+        var made = Hotkey(key: rawKey, modifiers: mods, inheritsModifiers: inherits)
+        made.ignoredModifiers = ignored
+        made.extra = extra
+        return made
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: DynamicKey.self)
@@ -188,7 +235,9 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: DynamicKey.self)
         try c.encode(key, forKey: DynamicKey("key"))
-        try c.encode(modifiers, forKey: DynamicKey("modifiers"))
+        if !inheritsModifiers {
+            try c.encode(modifiers, forKey: DynamicKey("modifiers"))
+        }
         try DynamicKey.write(extra, to: encoder, known: Hotkey.known)
     }
 }

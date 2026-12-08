@@ -101,3 +101,17 @@
 /* The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
 /* The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
 /* The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
+
+/* Change effort with shortcuts — English comes from the sentence in code. */
+/* Click to change shortcut — English comes from the sentence in code. */
+/* Duplicate shortcuts in the presets file: %@ — English comes from the sentence in code. */
+/* In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for. — English comes from the sentence in code. */
+/* Press keys… — English comes from the sentence in code. */
+/* Press the new shortcut, Esc to cancel, or Delete to reset. — English comes from the sentence in code. */
+/* Recording shortcut — English comes from the sentence in code. */
+/* Reset to default shortcut — English comes from the sentence in code. */
+/* Shortcut %@ — click to change — English comes from the sentence in code. */
+/* Some custom shortcuts in the presets file were invalid and fell back to the default: %@ — English comes from the sentence in code. */
+/* That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12. — English comes from the sentence in code. */
+/* The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset. — English comes from the sentence in code. */
+/* Two shortcuts use the same keys (%@). Change one before saving. — English comes from the sentence in code. */

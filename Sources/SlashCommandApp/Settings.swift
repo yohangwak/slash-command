@@ -140,6 +140,8 @@ struct EditableSlot: Identifiable {
     let id = UUID()
     var name: String
     var shortcut: Hotkey?
+    /// Preserved raw JSON when the file had an unsupported/malformed shortcut; cleared only when the user edits or resets this shortcut.
+    var preservedShortcut: JSONValue?
     var presets: [Agent: AgentPreset]
     /// Keys the edit window does not know; they are handed back unchanged on save.
     private let extra: [String: JSONValue]
@@ -147,6 +149,7 @@ struct EditableSlot: Identifiable {
     init(_ slot: Slot) {
         name = slot.name
         shortcut = slot.shortcut
+        preservedShortcut = slot.preservedShortcut
         presets = slot.presets
         extra = slot.extra
     }
@@ -154,6 +157,7 @@ struct EditableSlot: Identifiable {
     /// The shape to save: leading and trailing blanks are trimmed from the name and model.
     var slot: Slot {
         var made = Slot(name: name.trimmingCharacters(in: .whitespaces), shortcut: shortcut)
+        made.preservedShortcut = shortcut == nil ? preservedShortcut : nil
         made.extra = extra
         for (agent, preset) in presets {
             var trimmed = preset
@@ -194,6 +198,8 @@ final class SettingsModel: ObservableObject {
     @Published var modelListStatus = ""
     /// What is on disk. If it differs from the screen, there are "unsaved changes".
     private var saved: SlashCommandConfig?
+    private var preservedEffortUpShortcut: JSONValue?
+    private var preservedEffortDownShortcut: JSONValue?
     private var keyMonitor: Any?
 
     init(store: ConfigStore, catalog: AgentCatalog = .load(), onSaved: @escaping () -> Void, onRecordingChanged: @escaping (Bool) -> Void = { _ in }) {
@@ -227,6 +233,8 @@ final class SettingsModel: ObservableObject {
                                       effortDownShortcut: effortDownShortcut,
                                       modifiers: orderedModifiers,
                                       slots: slots.map(\.slot))
+        made.preservedEffortUpShortcut = effortUpShortcut == nil ? preservedEffortUpShortcut : nil
+        made.preservedEffortDownShortcut = effortDownShortcut == nil ? preservedEffortDownShortcut : nil
         made.extra = saved?.extra ?? [:]
         return made
     }
@@ -262,6 +270,8 @@ final class SettingsModel: ObservableObject {
             effortKeys = config.effortKeys
             effortUpShortcut = config.effortUpShortcut
             effortDownShortcut = config.effortDownShortcut
+            preservedEffortUpShortcut = config.preservedEffortUpShortcut
+            preservedEffortDownShortcut = config.preservedEffortDownShortcut
             modifiers = Set(config.modifiers)
             expanded = slots.count == 1 ? Set(slots.map(\.id)) : []
             loadError = nil
@@ -355,12 +365,15 @@ final class SettingsModel: ObservableObject {
             guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
             let defaultHotkey = Hotkey(key: String(index + 1), modifiers: baseMods)
             slots[index].shortcut = (hotkey == defaultHotkey) ? nil : hotkey
+            slots[index].preservedShortcut = nil
         case .effortUp:
             let defaultHotkey = Hotkey(key: "=", modifiers: baseMods)
             effortUpShortcut = (hotkey == defaultHotkey) ? nil : hotkey
+            preservedEffortUpShortcut = nil
         case .effortDown:
             let defaultHotkey = Hotkey(key: "-", modifiers: baseMods)
             effortDownShortcut = (hotkey == defaultHotkey) ? nil : hotkey
+            preservedEffortDownShortcut = nil
         }
     }
 

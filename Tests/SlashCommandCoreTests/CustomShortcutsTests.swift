@@ -118,20 +118,111 @@ final class CustomShortcutsTests: XCTestCase {
         """
         let loaded = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
         XCTAssertNil(loaded.effortUpShortcut)
+        XCTAssertNotNil(loaded.preservedEffortUpShortcut)
         XCTAssertEqual(loaded.effectiveEffortUpShortcut, Hotkey(key: "=", modifiers: ["option", "command"]))
         XCTAssertNil(loaded.slots[0].shortcut)
+        XCTAssertNotNil(loaded.slots[0].preservedShortcut)
         XCTAssertEqual(loaded.effectiveShortcut(forSlot: 0), Hotkey(key: "1", modifiers: ["option", "command"]))
         XCTAssertEqual(loaded.slots[1].shortcut, Hotkey(key: "b", modifiers: ["option"]))
         XCTAssertEqual(loaded.invalidShortcuts, ["effortUpShortcut", "slots[1]", "slots[2]"])
         XCTAssertEqual(loaded.shortcutWarning,
                        "Some custom shortcuts in the presets file were invalid and fell back to the default: effortUpShortcut, slots[1], slots[2]")
 
-        let draft = SlashCommandConfig(version: loaded.version, keepDefaults: loaded.keepDefaults,
+        var draft = SlashCommandConfig(version: loaded.version, keepDefaults: loaded.keepDefaults,
                                        acceptSwitchPrompt: loaded.acceptSwitchPrompt, successNotice: loaded.successNotice,
                                        effortKeys: loaded.effortKeys,
                                        effortUpShortcut: loaded.effortUpShortcut, effortDownShortcut: loaded.effortDownShortcut,
                                        modifiers: loaded.modifiers, slots: loaded.slots)
+        draft.preservedEffortUpShortcut = loaded.preservedEffortUpShortcut
+        draft.preservedEffortDownShortcut = loaded.preservedEffortDownShortcut
         XCTAssertEqual(draft, loaded)
+    }
+
+    func testUnsupportedAndMalformedShortcutsArePreservedAndDoNotBreakLoad() throws {
+        let json = """
+        {
+          "modifiers": ["option", "command"],
+          "effortUpShortcut": {},
+          "effortDownShortcut": { "key": "enter", "modifiers": ["option", "command"], "future": true },
+          "slots": [
+            { "shortcut": 123, "claude": { "model": "opus", "effort": "high" } },
+            { "shortcut": { "key": "tab", "futureFlag": 42 } }
+          ]
+        }
+        """
+        var loaded = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
+        XCTAssertNil(loaded.effortUpShortcut)
+        XCTAssertNil(loaded.effortDownShortcut)
+        XCTAssertNil(loaded.slots[0].shortcut)
+        XCTAssertNil(loaded.slots[1].shortcut)
+        XCTAssertEqual(loaded.invalidShortcuts, ["effortUpShortcut", "effortDownShortcut", "slots[1]", "slots[2]"])
+        XCTAssertEqual(loaded.unknownKeys, ["effortDownShortcut.future", "slots[2].shortcut.futureFlag"])
+        XCTAssertEqual(loaded.effectiveShortcut(forSlot: 0), Hotkey(key: "1", modifiers: ["option", "command"]))
+
+        // Saving an unrelated setting keeps all preserved shortcut fields intact.
+        loaded.successNotice = true
+        let encoded = try JSONEncoder().encode(loaded)
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let down = try XCTUnwrap(obj["effortDownShortcut"] as? [String: Any])
+        XCTAssertEqual(down["key"] as? String, "enter")
+        XCTAssertEqual(down["future"] as? Bool, true)
+        let slots = try XCTUnwrap(obj["slots"] as? [[String: Any]])
+        XCTAssertEqual(slots[0]["shortcut"] as? Int, 123)
+        let slot1Shortcut = try XCTUnwrap(slots[1]["shortcut"] as? [String: Any])
+        XCTAssertEqual(slot1Shortcut["futureFlag"] as? Int, 42)
+    }
+
+    func testInheritedModifiersStayDynamicAcrossTopLevelEditsAndRoundTrip() throws {
+        let json = """
+        {
+          "modifiers": ["control", "option"],
+          "effortUpShortcut": { "key": "f2" },
+          "slots": [
+            { "shortcut": { "key": "q" } }
+          ]
+        }
+        """
+        var config = try JSONDecoder().decode(SlashCommandConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.effortUpShortcut?.inheritsModifiers, true)
+        XCTAssertEqual(config.slots[0].shortcut?.inheritsModifiers, true)
+        XCTAssertEqual(config.effectiveEffortUpShortcut, Hotkey(key: "f2", modifiers: ["control", "option"]))
+        XCTAssertEqual(config.effectiveShortcut(forSlot: 0), Hotkey(key: "q", modifiers: ["control", "option"]))
+
+        // Changing top-level modifiers dynamically updates inherited shortcuts.
+        config.modifiers = ["option", "command"]
+        XCTAssertEqual(config.effectiveEffortUpShortcut, Hotkey(key: "f2", modifiers: ["option", "command"]))
+        XCTAssertEqual(config.effectiveShortcut(forSlot: 0), Hotkey(key: "q", modifiers: ["option", "command"]))
+
+        // Re-encoding omits `modifiers` on inherited shortcuts instead of freezing the old value.
+        let encoded = try JSONEncoder().encode(config)
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let up = try XCTUnwrap(obj["effortUpShortcut"] as? [String: Any])
+        XCTAssertEqual(up["key"] as? String, "f2")
+        XCTAssertNil(up["modifiers"])
+        let slots = try XCTUnwrap(obj["slots"] as? [[String: Any]])
+        let s0 = try XCTUnwrap(slots[0]["shortcut"] as? [String: Any])
+        XCTAssertEqual(s0["key"] as? String, "q")
+        XCTAssertNil(s0["modifiers"])
+    }
+
+    func testWindowsMenuHandlesEmptySlotsWithFailedEffortHotkeysAndShowsCustomEffort() {
+        // Empty slots + failed default effort hotkeys must not trap creating an invalid range `1...0`.
+        let empty = SlashCommandConfig(effortKeys: true, modifiers: ["option", "shift"], slots: [])
+        let emptyLines = WindowsAppModel.menu(config: empty, supported: true, agent: .claude, failures: [WindowsAppModel.effortUp, WindowsAppModel.effortDown])
+        XCTAssertTrue(emptyLines.contains { $0.contains("Another app is using these shortcut keys: =, -") })
+
+        // Custom effort shortcuts are displayed in the Windows tray menu.
+        let customEffort = SlashCommandConfig(
+            effortKeys: true,
+            effortUpShortcut: Hotkey(key: "f2", modifiers: ["control"]),
+            effortDownShortcut: Hotkey(key: "f3", modifiers: ["option"], inheritsModifiers: true),
+            modifiers: ["option", "shift"],
+            slots: []
+        )
+        let customLines = WindowsAppModel.menu(config: customEffort, supported: true, agent: .claude, failures: [WindowsAppModel.effortUp])
+        XCTAssertTrue(customLines.contains("Raise Effort  [Ctrl+F2]"))
+        XCTAssertTrue(customLines.contains("Lower Effort  [Alt+Shift+F3]"))
+        XCTAssertTrue(customLines.contains { $0.contains("Another app is using these shortcut keys: Ctrl+F2") })
     }
 
     func testDuplicateShortcutDetectionRespectsEffortKeysFlag() {

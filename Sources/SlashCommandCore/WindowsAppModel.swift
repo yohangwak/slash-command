@@ -227,8 +227,16 @@ public enum WindowsAppModel {
             for number in 1...9 {
                 let slot = number <= config.slots.count ? config.slots[number - 1] : nil
                 let title = slot?.menuTitle(for: agent)
-                let custom = slot?.shortcut.map { "  [\(shortcutLabel($0))]" } ?? ""
+                let custom = slot?.shortcut != nil ? "  [\(shortcutLabel(config.effectiveShortcut(forSlot: number - 1)))]" : ""
                 lines.append("\(number)  \(title ?? loc("Not set"))\(custom)")
+            }
+            if config.effortKeys {
+                if config.effortUpShortcut != nil {
+                    lines.append("\(loc("Raise Effort"))  [\(shortcutLabel(config.effectiveEffortUpShortcut))]")
+                }
+                if config.effortDownShortcut != nil {
+                    lines.append("\(loc("Lower Effort"))  [\(shortcutLabel(config.effectiveEffortDownShortcut))]")
+                }
             }
         } else {
             lines.append(loc("The presets file could not be read — choose Open presets file to fix it."))
@@ -237,9 +245,14 @@ public enum WindowsAppModel {
         if !failures.isEmpty {
             let names = failures.map { id -> String in
                 if let config, let binding = config.resolvedBindings.first(where: { $0.id == id }) {
-                    let isCustom = (id == effortUp && config.effortUpShortcut != nil)
-                        || (id == effortDown && config.effortDownShortcut != nil)
-                        || ((1...config.slots.count).contains(id) && config.slots[id - 1].shortcut != nil)
+                    let isCustom: Bool
+                    if id == effortUp {
+                        isCustom = config.effortUpShortcut != nil
+                    } else if id == effortDown {
+                        isCustom = config.effortDownShortcut != nil
+                    } else {
+                        isCustom = config.slots.indices.contains(id - 1) && config.slots[id - 1].shortcut != nil
+                    }
                     if isCustom { return shortcutLabel(binding.hotkey) }
                 }
                 return keyName(id)
