@@ -2,6 +2,12 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.3
+
+- Grok Build (`keepDefaults` on): `GrokDefaults` now parses `~/.grok/config.toml` statement by statement (preserving CRLF, inline header comments, multi-line strings/arrays, and UTF-8 BOM) to restore only the `[models]` keys, and checks readability before sending any switch keys so unsupported TOML layouts are left untouched.
+- Orca terminal safety: the hotkey path passes the frontmost Orca PID into the tab-strip reader so keys are never sent when `orca-runtime.json` belongs to another Orca process, and `OrcaRuntime.call` enforces a single overall deadline across keepalives.
+- Reliability & UX fixes: `ClaudeScreen.promptText` reads from the bottom input box, `stepEffort` treats a cancelled "Change effort level?" prompt as unchanged, `AgentVersions` handles CRLF whitespace, `ModelLists` trims newlines in failure reasons, `probe-orca` preserves fractional `--seconds` values, and documentation clarifies Claude picker/command `keepDefaults` behavior and bundled CLI flags.
+
 ## 1.0.2
 
 - Cursor CLI removed as a separate agent now that Cursor CLI has merged into Grok Build. `cursor-agent` and `agent` commands installed by Grok Build (`~/.grok/…`) continue to be recognised and switched as Grok; any existing `"cursor"` entries in `presets.json` are preserved untouched as unknown keys so existing configs keep loading cleanly. **Refresh Model Lists** now runs only `agy models` for Antigravity.
