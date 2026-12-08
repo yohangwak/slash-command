@@ -17,7 +17,6 @@
 "%@: %@ models" = "%@：%@ 个模型";
 "%@: could not read its list (%@)" = "%@：无法读取列表（%@）";
 "%@: not installed" = "%@：未安装";
-"%@= and %@- raise and lower the effort only" = "%@= 和 %@- 只升高或降低 effort";
 "'%@' is not in the Antigravity model list. Available: %@" = "Antigravity 模型列表中没有“%@”。可用值：%@";
 "'%@' is not in the Antigravity model list." = "Antigravity 模型列表中没有“%@”。";
 "'%@' is not in the Grok model list." = "Grok 模型列表中没有“%@”。";
@@ -121,7 +120,6 @@
 "Grok %@ does not support effort '%@' (%@)." = "Grok %1$@ 不支持 effort“%2$@”（%3$@）。";
 "Grok did not accept '%@': %@" = "Grok 未接受“%1$@”：%2$@";
 "If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both)." = "如果现在确认，此模型也会成为新会话的默认值，且 effort 需另行设置（取消后再按一次可同时设置两者）。";
-"In a supported terminal, press %@ and a number. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "在支持的终端中，按 %@ 加数字。预设会应用到最前面会话中正在运行的代理；没有相应条目的代理不受该预设影响。";
 "Log file" = "日志文件";
 "Lower Effort" = "降低 effort";
 "Model" = "模型";
@@ -310,7 +308,6 @@
 "The settings file is not UTF-8" = "设置文件不是 UTF-8";
 "The settings file is not a JSON object" = "设置文件不是 JSON 对象";
 "The shortcut is not available right now." = "此快捷键当前不可用。";
-"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys." = "仅当支持的终端在最前面时才会占用快捷键。其他 App 中这些按键保持原有功能。";
 "The socket path is too long" = "套接字路径太长";
 "The target terminal is no longer in front" = "目标终端已不在最前面";
 "The target terminal is no longer in the front window" = "目标终端已不在最前面的窗口中";
@@ -354,3 +351,17 @@
 "⚠️           unverified version: %@ (verified: %@) — if the wording on screen has changed, switching stops instead of guessing" = "⚠️           未验证的版本：%1$@（已验证：%2$@）— 如果屏幕上的措辞已改变，将停止切换而不是猜测";
 "⚠️           version not readable for: %@ — cannot tell whether it is a verified version" = "⚠️           无法读取版本的有：%@ — 无法判断是否为已验证的版本";
 /* Windows tray app */
+"Change effort with shortcuts" = "使用快捷键更改 effort";
+"Click to change shortcut" = "点击更改快捷键";
+"Duplicate shortcuts in the presets file: %@" = "预设文件中存在重复的快捷键：%@";
+"In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for." = "在受支持的终端中按 %@ 加数字，或点击快捷键徽章自定义快捷键。预设会应用到最前面会话中运行的代理；未配置该代理的预设不会执行任何操作。";
+"Press keys…" = "请按键…";
+"Press the new shortcut, Esc to cancel, or Delete to reset." = "请按下新快捷键，按 Esc 取消，或按 Delete 恢复默认。";
+"Recording shortcut" = "正在录制快捷键";
+"Reset to default shortcut" = "恢复默认快捷键";
+"Shortcut %@ — click to change" = "快捷键 %@ — 点击更改";
+"Some custom shortcuts in the presets file were invalid and fell back to the default: %@" = "预设文件中的部分自定义快捷键无效，已回退为默认快捷键：%@";
+"That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12." = "该键不能用作快捷键。请使用字母、数字、符号或 F1–F12。";
+"The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "快捷键仅在受支持的终端位于最前面时生效，其他应用会保留原有按键。点击任意快捷键徽章即可修改；按 Esc 取消，按 Delete 恢复默认。";
+"Two shortcuts use the same keys (%@). Change one before saving." = "有两个快捷键使用了相同的按键（%@）。请先修改其中一个再保存。";
+"F12 is reserved by Windows and cannot be used as a shortcut." = "F12 被 Windows 保留，不能用作快捷键。";

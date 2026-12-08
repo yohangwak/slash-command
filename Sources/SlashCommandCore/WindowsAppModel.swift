@@ -26,9 +26,9 @@ public enum WindowsAppModel {
         return seen.pane
     }
 
-    public static let version = "1.0.3" // scripts/Info.plist
-    public static let effortUp = 101
-    public static let effortDown = 102
+    public static let version = "1.0.4" // scripts/Info.plist
+    public static let effortUp = SlashCommandConfig.effortUpID
+    public static let effortDown = SlashCommandConfig.effortDownID
 
     public struct Modifiers: Equatable {
         public let flags: UInt32
@@ -46,10 +46,29 @@ public enum WindowsAppModel {
         return Modifiers(flags: Set(names).compactMap { bits[$0] }.reduce(0x4000, |), warning: nil)
     }
 
+    /// F12 is reserved for the debugger by Win32 `RegisterHotKey` at all times.
+    public static func isKeyUnsupportedOnWindows(_ keyName: String) -> Bool {
+        HotkeyKey.named(keyName)?.name == "f12"
+    }
+
+    /// Warning when any active binding uses a Windows-reserved key (kept separate from `modifierWarning` so a modifier warning cannot hide it).
+    public static func reservedKeyWarning(for config: SlashCommandConfig) -> String? {
+        guard config.resolvedBindings.contains(where: { isKeyUnsupportedOnWindows($0.hotkey.key) }) else { return nil }
+        return loc("F12 is reserved by Windows and cannot be used as a shortcut.")
+    }
+
     /// The warning the tray shows: what was wrong in the presets file (naming the keys Windows actually uses), else a Windows-only limit.
     public static func modifierWarning(for config: SlashCommandConfig) -> String? {
         let platform = modifiers(config.modifiers)
-        return config.modifierWarning(using: modifierLabel(platform.flags)) ?? platform.warning
+        if let top = config.modifierWarning(using: modifierLabel(platform.flags)) ?? platform.warning {
+            return top
+        }
+        for binding in config.resolvedBindings {
+            if let warn = modifiers(binding.hotkey.modifiers).warning {
+                return warn
+            }
+        }
+        return nil
     }
 
     /// `Ctrl+Alt+Shift` style names for RegisterHotKey flags.
@@ -57,11 +76,57 @@ public enum WindowsAppModel {
         [(2, "Ctrl"), (1, "Alt"), (4, "Shift")].filter { flags & $0.0 != 0 }.map(\.1).joined(separator: "+")
     }
 
+    /// Full Windows shortcut label after applying Windows modifier fallback (e.g. `Alt+Shift+Q`).
+    /// Pass `keyLabel` to resolve the physical key under the active keyboard layout (e.g. QWERTZ / AZERTY / Russian).
+    public static func shortcutLabel(_ hotkey: Hotkey, keyLabel: ((HotkeyKey) -> String)? = nil) -> String {
+        let mod = modifierLabel(modifiers(hotkey.modifiers).flags)
+        let keyText = hotkey.resolvedKey.map { keyLabel?($0) ?? $0.display } ?? hotkey.key.uppercased()
+        return "\(mod)+\(keyText)"
+    }
+
+    private struct WindowsRegistrationKey: Hashable {
+        let flags: UInt32
+        let keyID: UInt32
+    }
+
+    /// Duplicate active shortcuts grouped by the actual `(modifierFlags, virtualKey)` registered with Win32,
+    /// then formatted with `keyLabel` so distinct virtual keys are never conflated by display fallbacks.
+    public static func duplicateShortcutWarning(for config: SlashCommandConfig,
+                                                virtualKey: ((HotkeyKey) -> UInt32)? = nil,
+                                                keyLabel: ((HotkeyKey) -> String)? = nil) -> String? {
+        var order: [WindowsRegistrationKey] = []
+        var counts: [WindowsRegistrationKey: Int] = [:]
+        var sample: [WindowsRegistrationKey: Hotkey] = [:]
+        for binding in config.resolvedBindings {
+            guard !isKeyUnsupportedOnWindows(binding.hotkey.key),
+                  let resolved = binding.hotkey.resolvedKey else { continue }
+            let flags = modifiers(binding.hotkey.modifiers).flags
+            let vk = virtualKey?(resolved) ?? resolved.windowsVirtualKey ?? resolved.windowsScanCode
+            let reg = WindowsRegistrationKey(flags: flags, keyID: vk)
+            if counts[reg] == nil {
+                order.append(reg)
+                sample[reg] = binding.hotkey
+            }
+            counts[reg, default: 0] += 1
+        }
+        let dups = order.filter { (counts[$0] ?? 0) > 1 }.compactMap { sample[$0].map { shortcutLabel($0, keyLabel: keyLabel) } }
+        guard !dups.isEmpty else { return nil }
+        return loc("Duplicate shortcuts in the presets file: %@", dups.joined(separator: ", "))
+    }
+
     public static func scanCode(for id: Int) -> UInt32? {
         if (1...9).contains(id) { return UInt32(id + 1) }
         if id == effortUp { return 0x0D }
         if id == effortDown { return 0x0C }
         return nil
+    }
+
+    public static func scanCode(forKey name: String) -> UInt32? {
+        HotkeyKey.named(name)?.windowsScanCode
+    }
+
+    public static func virtualKey(forKey name: String) -> UInt32? {
+        HotkeyKey.named(name)?.windowsVirtualKey
     }
 
     public static func supports(image: String) -> Bool {
@@ -182,21 +247,46 @@ public enum WindowsAppModel {
     }
 
     public static func menu(config: SlashCommandConfig?, supported: Bool, agent: Agent?, terminal: String? = nil,
-                            failures: [Int] = [], warning: String? = nil, appName: String = "Orca") -> [String] {
+                            failures: [Int] = [], warning: String? = nil, appName: String = "Orca",
+                            keyLabel: ((HotkeyKey) -> String)? = nil) -> [String] {
         let status = supported ? "\(appName) · \(agent?.displayName ?? loc("Checking…"))\(terminal.map { " · " + displayLabel($0) } ?? "")"
             : loc("No supported terminal in front")
         var lines = [status]
         if let config {
             for number in 1...9 {
-                let title = number <= config.slots.count ? config.slots[number - 1].menuTitle(for: agent) : nil
-                lines.append("\(number)  \(title ?? loc("Not set"))")
+                let slot = number <= config.slots.count ? config.slots[number - 1] : nil
+                let title = slot?.menuTitle(for: agent)
+                let custom = slot?.shortcut != nil ? "  [\(shortcutLabel(config.effectiveShortcut(forSlot: number - 1), keyLabel: keyLabel))]" : ""
+                lines.append("\(number)  \(title ?? loc("Not set"))\(custom)")
+            }
+            if config.effortKeys {
+                if config.effortUpShortcut != nil {
+                    lines.append("\(loc("Raise Effort"))  [\(shortcutLabel(config.effectiveEffortUpShortcut, keyLabel: keyLabel))]")
+                }
+                if config.effortDownShortcut != nil {
+                    lines.append("\(loc("Lower Effort"))  [\(shortcutLabel(config.effectiveEffortDownShortcut, keyLabel: keyLabel))]")
+                }
             }
         } else {
             lines.append(loc("The presets file could not be read — choose Open presets file to fix it."))
         }
         if let warning { lines.append(warning) }
         if !failures.isEmpty {
-            lines.append(loc("Another app is using these shortcut keys: %@", failures.map(keyName).joined(separator: ", ")))
+            let names = failures.map { id -> String in
+                if let config, let binding = config.resolvedBindings.first(where: { $0.id == id }) {
+                    let isCustom: Bool
+                    if id == effortUp {
+                        isCustom = config.effortUpShortcut != nil
+                    } else if id == effortDown {
+                        isCustom = config.effortDownShortcut != nil
+                    } else {
+                        isCustom = config.slots.indices.contains(id - 1) && config.slots[id - 1].shortcut != nil
+                    }
+                    if isCustom { return shortcutLabel(binding.hotkey, keyLabel: keyLabel) }
+                }
+                return keyName(id)
+            }
+            lines.append(loc("Another app is using these shortcut keys: %@", names.joined(separator: ", ")))
         }
         lines += menuActions
         return lines

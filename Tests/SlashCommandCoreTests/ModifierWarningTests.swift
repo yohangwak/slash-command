@@ -11,7 +11,8 @@ final class ModifierWarningTests: KoreanMessagesTestCase {
         let config = try decode(["hyper", "meta"])
         XCTAssertEqual(config.modifiers, SlashCommandConfig.defaultModifiers)
         XCTAssertEqual(config.ignoredModifiers, ["hyper", "meta"])
-        XCTAssertEqual(config.modifierWarning, loc("The modifier keys in the presets file were not recognized (%@), so %@ is used. Use control, option, shift or command.", "hyper, meta", "⌥⇧"))
+        let defaultSymbols = SlashCommandConfig.modifierSymbols(for: SlashCommandConfig.defaultModifiers)
+        XCTAssertEqual(config.modifierWarning, loc("The modifier keys in the presets file were not recognized (%@), so %@ is used. Use control, option, shift or command.", "hyper, meta", defaultSymbols))
     }
 
     func testRecognizedModifiersDoNotWarn() throws {
@@ -33,7 +34,8 @@ final class ModifierWarningTests: KoreanMessagesTestCase {
             let config = try decode(names)
             XCTAssertEqual(config.modifiers, SlashCommandConfig.defaultModifiers)
             XCTAssertTrue(config.ignoredModifiers.isEmpty, "shift is a recognized name; the problem is that it cannot be used alone")
-            XCTAssertEqual(config.modifierWarning, loc("The modifier keys in the presets file cannot be used on their own, so %@ is used. Include control, option or command.", "⌥⇧"))
+            let defaultSymbols = SlashCommandConfig.modifierSymbols(for: SlashCommandConfig.defaultModifiers)
+            XCTAssertEqual(config.modifierWarning, loc("The modifier keys in the presets file cannot be used on their own, so %@ is used. Include control, option or command.", defaultSymbols))
         }
     }
 

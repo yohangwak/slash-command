@@ -9,7 +9,7 @@
 
 ![Pressing a hotkey switches Claude Code between Sonnet, Fable and Opus and raises the effort, with a notice for each change](docs/assets/demo.gif)
 
-Slash Command is a macOS menu bar app and a Windows tray app. Press **⇧⌥1 … ⇧⌥9** (**Shift+Alt+1 … 9** on Windows) in your terminal and the agent in the frontmost session switches to that preset's **model + effort**. **⇧⌥=** and **⇧⌥-** move the effort one level up or down.
+Slash Command is a macOS menu bar app and a Windows tray app. Press **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** on Windows) in your terminal and the agent in the frontmost session switches to that preset's **model + effort**. **⌥⌘=** and **⌥⌘-** move the effort one level up or down.
 
 It works with **Claude Code, Codex, Grok, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, Orca and WezTerm** on Windows.
 On macOS, it also supports Claude and Codex in Orca's Chat UI.
@@ -80,10 +80,10 @@ No permissions are needed. The command line tool `slashcommand.exe` is in the sa
 
 | Keys | What happens |
 |---|---|
-| `⇧⌥1` … `⇧⌥9` | Switch the frontmost agent to that preset's model and effort |
-| `⇧⌥=` / `⇧⌥-` | Keep the model, raise or lower the effort one level |
+| `⌥⌘1` … `⌥⌘9` | Switch the frontmost agent to that preset's model and effort |
+| `⌥⌘=` / `⌥⌘-` | Keep the model, raise or lower the effort one level |
 
-The agent shows the new model on its own screen. A small notice at the bottom of the screen appears when a switch is refused, fails, waits for your answer or comes with a warning; to see one after every switch too (what the agent answered, for example `Opus 5.5 · high`), turn on **Show a notice after each switch** in Settings (on Windows, set `"successNotice": true` with **Open presets file** in the tray menu). The hotkeys are active only while a supported terminal is in front, so the same keys keep their usual meaning in other apps. You can change the modifier keys in Settings.
+The agent shows the new model on its own screen. A small notice at the bottom of the screen appears when a switch is refused, fails, waits for your answer or comes with a warning; to see one after every switch too (what the agent answered, for example `Opus 5.5 · high`), turn on **Show a notice after each switch** in Settings (on Windows, set `"successNotice": true` with **Open presets file** in the tray menu). The hotkeys are active only while a supported terminal is in front, so the same keys keep their usual meaning in other apps. You can change the default modifier keys or click any preset or effort shortcut badge in Settings to record a custom shortcut.
 
 The menu bar icon shows the agent in the frontmost session and what each preset would do for it.
 

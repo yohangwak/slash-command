@@ -341,12 +341,44 @@ do {
     case "list":
         let config = try store.load()
         for (index, slot) in config.slots.enumerated() {
-            print("\(index + 1)  \(slot.listing)")
+            let custom: String
+            if slot.shortcut != nil {
+                let effective = config.effectiveShortcut(forSlot: index)
+                #if os(Windows)
+                custom = "  [\(WindowsAppModel.shortcutLabel(effective))]"
+                #else
+                custom = "  [\(effective.macDisplay)]"
+                #endif
+            } else {
+                custom = ""
+            }
+            print("\(index + 1)  \(slot.listing)\(custom)")
+        }
+        if config.effortKeys {
+            if config.effortUpShortcut != nil {
+                #if os(Windows)
+                print("effort up    [\(WindowsAppModel.shortcutLabel(config.effectiveEffortUpShortcut))]")
+                #else
+                print("effort up    [\(config.effectiveEffortUpShortcut.macDisplay)]")
+                #endif
+            }
+            if config.effortDownShortcut != nil {
+                #if os(Windows)
+                print("effort down  [\(WindowsAppModel.shortcutLabel(config.effectiveEffortDownShortcut))]")
+                #else
+                print("effort down  [\(config.effectiveEffortDownShortcut.macDisplay)]")
+                #endif
+            }
         }
         #if os(Windows)
         if let warning = WindowsAppModel.modifierWarning(for: config) { print("⚠️ \(warning)") }
+        if let warning = WindowsAppModel.reservedKeyWarning(for: config) { print("⚠️ \(warning)") }
+        if let warning = config.shortcutWarning { print("⚠️ \(warning)") }
+        if let warning = WindowsAppModel.duplicateShortcutWarning(for: config) { print("⚠️ \(warning)") }
         #else
         if let warning = config.modifierWarning { print("⚠️ \(warning)") }
+        if let warning = config.shortcutWarning { print("⚠️ \(warning)") }
+        if let warning = config.duplicateShortcutWarning { print("⚠️ \(warning)") }
         #endif
         if let warning = config.unknownKeyWarning { print("⚠️ \(warning)") }
     case "plan":
