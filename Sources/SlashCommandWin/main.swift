@@ -188,13 +188,16 @@ final class Resident {
     }
 }
 
-/// The tray's warning text: modifier, shortcut, duplicate-shortcut and unknown-key notes (one per line; nil when all are empty).
+/// The tray's warning text: modifier, reserved-key, shortcut, duplicate-shortcut and unknown-key notes (one per line; nil when all are empty).
 func trayWarning(_ modifierWarning: String?, _ config: SlashCommandConfig?, layout: HKL? = nil) -> String? {
-    let label = HotKeys.labeler(for: layout ?? GetKeyboardLayout(0))
+    let active = layout ?? GetKeyboardLayout(0)
+    let label = HotKeys.labeler(for: active)
+    let vkResolver = HotKeys.virtualKeyResolver(for: active)
     let text = [
         modifierWarning,
+        config.flatMap(WindowsAppModel.reservedKeyWarning(for:)),
         config?.shortcutWarning,
-        config.flatMap { WindowsAppModel.duplicateShortcutWarning(for: $0, keyLabel: label) },
+        config.flatMap { WindowsAppModel.duplicateShortcutWarning(for: $0, virtualKey: vkResolver, keyLabel: label) },
         config?.unknownKeyWarning,
     ].compactMap { $0 }.joined(separator: "\n")
     return text.isEmpty ? nil : text

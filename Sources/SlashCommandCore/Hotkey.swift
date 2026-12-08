@@ -22,6 +22,9 @@ public struct HotkeyKey: Equatable, Hashable, Sendable {
         self.windowsVirtualKey = windowsVirtualKey
     }
 
+    /// True for function keys `F1`–`F12` (never layout-translated; never matched by printable letter `"f"`).
+    public var isFunctionKey: Bool { windowsVirtualKey != nil }
+
     public static let all: [HotkeyKey] = [
         // Digits
         HotkeyKey(name: "1", display: "1", carbonKeyCode: 0x12, windowsScanCode: 0x02),

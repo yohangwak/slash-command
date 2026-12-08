@@ -51,6 +51,12 @@ public enum WindowsAppModel {
         HotkeyKey.named(keyName)?.name == "f12"
     }
 
+    /// Warning when any active binding uses a Windows-reserved key (kept separate from `modifierWarning` so a modifier warning cannot hide it).
+    public static func reservedKeyWarning(for config: SlashCommandConfig) -> String? {
+        guard config.resolvedBindings.contains(where: { isKeyUnsupportedOnWindows($0.hotkey.key) }) else { return nil }
+        return loc("F12 is reserved by Windows and cannot be used as a shortcut.")
+    }
+
     /// The warning the tray shows: what was wrong in the presets file (naming the keys Windows actually uses), else a Windows-only limit.
     public static func modifierWarning(for config: SlashCommandConfig) -> String? {
         let platform = modifiers(config.modifiers)
@@ -58,9 +64,6 @@ public enum WindowsAppModel {
             return top
         }
         for binding in config.resolvedBindings {
-            if isKeyUnsupportedOnWindows(binding.hotkey.key) {
-                return loc("F12 is reserved by Windows and cannot be used as a shortcut.")
-            }
             if let warn = modifiers(binding.hotkey.modifiers).warning {
                 return warn
             }
@@ -74,24 +77,39 @@ public enum WindowsAppModel {
     }
 
     /// Full Windows shortcut label after applying Windows modifier fallback (e.g. `Alt+Shift+Q`).
-    /// Pass `keyLabel` to resolve the physical key under the active keyboard layout (e.g. QWERTZ / AZERTY).
+    /// Pass `keyLabel` to resolve the physical key under the active keyboard layout (e.g. QWERTZ / AZERTY / Russian).
     public static func shortcutLabel(_ hotkey: Hotkey, keyLabel: ((HotkeyKey) -> String)? = nil) -> String {
         let mod = modifierLabel(modifiers(hotkey.modifiers).flags)
         let keyText = hotkey.resolvedKey.map { keyLabel?($0) ?? $0.display } ?? hotkey.key.uppercased()
         return "\(mod)+\(keyText)"
     }
 
-    /// Duplicate active shortcuts as Windows actually registers them (after applying Windows modifier fallback).
-    public static func duplicateShortcutWarning(for config: SlashCommandConfig, keyLabel: ((HotkeyKey) -> String)? = nil) -> String? {
-        var order: [String] = []
-        var counts: [String: Int] = [:]
+    private struct WindowsRegistrationKey: Hashable {
+        let flags: UInt32
+        let keyID: UInt32
+    }
+
+    /// Duplicate active shortcuts grouped by the actual `(modifierFlags, virtualKey)` registered with Win32,
+    /// then formatted with `keyLabel` so distinct virtual keys are never conflated by display fallbacks.
+    public static func duplicateShortcutWarning(for config: SlashCommandConfig,
+                                                virtualKey: ((HotkeyKey) -> UInt32)? = nil,
+                                                keyLabel: ((HotkeyKey) -> String)? = nil) -> String? {
+        var order: [WindowsRegistrationKey] = []
+        var counts: [WindowsRegistrationKey: Int] = [:]
+        var sample: [WindowsRegistrationKey: Hotkey] = [:]
         for binding in config.resolvedBindings {
-            guard !isKeyUnsupportedOnWindows(binding.hotkey.key) else { continue }
-            let label = shortcutLabel(binding.hotkey, keyLabel: keyLabel)
-            if counts[label] == nil { order.append(label) }
-            counts[label, default: 0] += 1
+            guard !isKeyUnsupportedOnWindows(binding.hotkey.key),
+                  let resolved = binding.hotkey.resolvedKey else { continue }
+            let flags = modifiers(binding.hotkey.modifiers).flags
+            let vk = virtualKey?(resolved) ?? resolved.windowsVirtualKey ?? resolved.windowsScanCode
+            let reg = WindowsRegistrationKey(flags: flags, keyID: vk)
+            if counts[reg] == nil {
+                order.append(reg)
+                sample[reg] = binding.hotkey
+            }
+            counts[reg, default: 0] += 1
         }
-        let dups = order.filter { (counts[$0] ?? 0) > 1 }
+        let dups = order.filter { (counts[$0] ?? 0) > 1 }.compactMap { sample[$0].map { shortcutLabel($0, keyLabel: keyLabel) } }
         guard !dups.isEmpty else { return nil }
         return loc("Duplicate shortcuts in the presets file: %@", dups.joined(separator: ", "))
     }

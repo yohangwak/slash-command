@@ -372,6 +372,7 @@ do {
         }
         #if os(Windows)
         if let warning = WindowsAppModel.modifierWarning(for: config) { print("⚠️ \(warning)") }
+        if let warning = WindowsAppModel.reservedKeyWarning(for: config) { print("⚠️ \(warning)") }
         if let warning = config.shortcutWarning { print("⚠️ \(warning)") }
         if let warning = WindowsAppModel.duplicateShortcutWarning(for: config) { print("⚠️ \(warning)") }
         #else

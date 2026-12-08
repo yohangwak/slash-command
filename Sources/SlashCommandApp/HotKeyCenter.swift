@@ -12,7 +12,7 @@ enum KeyboardLayoutLabel {
     }
 
     static func menuKeyEquivalent(for key: HotkeyKey) -> String {
-        if key.name.hasPrefix("f"), let number = Int(key.name.dropFirst()), (1...12).contains(number),
+        if key.isFunctionKey, let number = Int(key.name.dropFirst()), (1...12).contains(number),
            let scalar = UnicodeScalar(0xF704 + (number - 1)) { // NSF1FunctionKey == 0xF704
             return String(scalar)
         }
@@ -25,7 +25,7 @@ enum KeyboardLayoutLabel {
     }
 
     private static func translated(_ key: HotkeyKey) -> String? {
-        guard Thread.isMainThread, !key.name.hasPrefix("f") else { return nil }
+        guard Thread.isMainThread, !key.isFunctionKey else { return nil }
         guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
               let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
             return nil

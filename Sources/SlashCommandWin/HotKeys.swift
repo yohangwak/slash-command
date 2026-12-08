@@ -1,4 +1,5 @@
 #if os(Windows)
+import Foundation
 import WinSDK
 import SlashCommandCore
 
@@ -10,14 +11,32 @@ final class HotKeys {
     private(set) var warning: String?
     private(set) var activeLayout: HKL?
 
-    /// Resolves a physical `HotkeyKey` to the character printed on that key under `layout` (e.g. QWERTZ / AZERTY).
+    /// Resolves the Win32 virtual-key code registered for `key` under `layout`.
+    static func virtualKey(for key: HotkeyKey, layout: HKL?) -> UInt32 {
+        if let fixedVK = key.windowsVirtualKey { return fixedVK }
+        return MapVirtualKeyExW(key.windowsScanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
+    }
+
+    static func virtualKeyResolver(for layout: HKL?) -> (HotkeyKey) -> UInt32 {
+        { key in virtualKey(for: key, layout: layout) }
+    }
+
+    /// Resolves a physical `HotkeyKey` to the character printed on that key under `layout` (including non-Latin layouts like Russian)
+    /// using `ToUnicodeEx` with flag `1 << 2` (do not alter dead-key state).
     static func keyLabel(for key: HotkeyKey, layout: HKL?) -> String {
-        if key.windowsVirtualKey != nil { return key.display }
-        let vk = MapVirtualKeyExW(key.windowsScanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
+        if key.isFunctionKey { return key.display }
+        let vk = virtualKey(for: key, layout: layout)
         guard vk != 0 else { return key.display }
-        let raw = MapVirtualKeyExW(vk, UINT(MAPVK_VK_TO_CHAR), layout) & 0x7FFF
-        guard raw > 0x20, raw != 0x7F, raw < 0x0250, let scalar = UnicodeScalar(raw) else { return key.display }
-        return String(scalar).uppercased()
+        var state = [BYTE](repeating: 0, count: 256)
+        var buffer = [WCHAR](repeating: 0, count: 8)
+        let count = ToUnicodeEx(vk, key.windowsScanCode, &state, &buffer, Int32(buffer.count), UINT(1 << 2), layout)
+        guard count > 0 else { return key.display }
+        let text = String(decoding: buffer.prefix(Int(count)), as: UTF16.self)
+        guard !text.isEmpty,
+              text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }) else {
+            return key.display
+        }
+        return text.uppercased()
     }
 
     static func labeler(for layout: HKL?) -> (HotkeyKey) -> String {
@@ -28,7 +47,8 @@ final class HotKeys {
         let layout = GetKeyboardLayout(GetWindowThreadProcessId(foreground.window, nil))
         // The warning and resolved bindings are part of the signature: a presets-file edit that changes only a custom shortcut or warning must still refresh.
         let bindingSig = config?.resolvedBindings.map { "\($0.id)=\($0.hotkey.modifiers.joined(separator: "+"))+\($0.hotkey.key)" }.joined(separator: ",") ?? ""
-        let next = foreground.supported ? "\(bindingSig):\(config.flatMap(WindowsAppModel.modifierWarning(for:)) ?? ""):\(UInt(bitPattern: layout))" : "off"
+        let reservedSig = config.flatMap(WindowsAppModel.reservedKeyWarning(for:)) ?? ""
+        let next = foreground.supported ? "\(bindingSig):\(config.flatMap(WindowsAppModel.modifierWarning(for:)) ?? ""):\(reservedSig):\(UInt(bitPattern: layout))" : "off"
         guard retry || next != signature else { return }
         clear(window: window)
         signature = next
@@ -36,6 +56,7 @@ final class HotKeys {
         activeLayout = layout
         warning = WindowsAppModel.modifierWarning(for: config)
         if let warning { Log.write("hotkeys: \(warning)") }
+        if let reserved = WindowsAppModel.reservedKeyWarning(for: config) { Log.write("hotkeys: \(reserved)") }
         let label = HotKeys.labeler(for: layout)
         for binding in config.resolvedBindings {
             if WindowsAppModel.isKeyUnsupportedOnWindows(binding.hotkey.key) {
@@ -43,14 +64,7 @@ final class HotKeys {
                 continue
             }
             let modifiers = WindowsAppModel.modifiers(binding.hotkey.modifiers)
-            let vk: UInt32
-            if let fixedVK = WindowsAppModel.virtualKey(forKey: binding.hotkey.key) {
-                vk = fixedVK
-            } else if let scanCode = WindowsAppModel.scanCode(forKey: binding.hotkey.key) {
-                vk = MapVirtualKeyExW(scanCode, UINT(MAPVK_VSC_TO_VK_EX), layout)
-            } else {
-                vk = 0
-            }
+            let vk = binding.hotkey.resolvedKey.map { HotKeys.virtualKey(for: $0, layout: layout) } ?? 0
             if vk != 0, RegisterHotKey(window, Int32(binding.id), modifiers.flags, vk) {
                 registered.append(binding.id)
             } else {

@@ -272,15 +272,36 @@ final class CustomShortcutsTests: XCTestCase {
         XCTAssertTrue(WindowsAppModel.isKeyUnsupportedOnWindows("f12"))
         XCTAssertTrue(WindowsAppModel.isKeyUnsupportedOnWindows("F12"))
         XCTAssertFalse(WindowsAppModel.isKeyUnsupportedOnWindows("f11"))
+        XCTAssertFalse(HotkeyKey.named("f")!.isFunctionKey, "Printable letter 'f' must not be treated as a function key")
+        XCTAssertTrue(HotkeyKey.named("f1")!.isFunctionKey)
+        XCTAssertTrue(HotkeyKey.named("f12")!.isFunctionKey)
 
+        // Even when top-level modifiers emit a Command warning on Windows, reservedKeyWarning still surfaces F12.
         let config = SlashCommandConfig(
             effortKeys: false,
-            modifiers: ["option", "shift"],
+            modifiers: ["option", "command"],
             slots: [Slot(shortcut: Hotkey(key: "f12", modifiers: ["control", "option"]))]
         )
         XCTAssertEqual(config.effectiveShortcut(forSlot: 0).macDisplay, "⌃⌥F12")
-        XCTAssertEqual(WindowsAppModel.modifierWarning(for: config), "F12 is reserved by Windows and cannot be used as a shortcut.")
+        XCTAssertEqual(WindowsAppModel.modifierWarning(for: config), "Command is unavailable on Windows. Using Alt+Shift.")
+        XCTAssertEqual(WindowsAppModel.reservedKeyWarning(for: config), "F12 is reserved by Windows and cannot be used as a shortcut.")
         XCTAssertNil(WindowsAppModel.duplicateShortcutWarning(for: config))
+
+        // Distinct virtual keys must not be flagged as duplicates even if display labels collide.
+        let russianLike = SlashCommandConfig(
+            effortKeys: false,
+            modifiers: ["option", "shift"],
+            slots: [
+                Slot(shortcut: Hotkey(key: ".", modifiers: ["control"])),
+                Slot(shortcut: Hotkey(key: "/", modifiers: ["control"])),
+            ]
+        )
+        XCTAssertNil(WindowsAppModel.duplicateShortcutWarning(
+            for: russianLike,
+            virtualKey: { $0.name == "." ? 0xBE : 0xBF },
+            keyLabel: { _ in "." }
+        ))
+        XCTAssertEqual(WindowsAppModel.shortcutLabel(Hotkey(key: ".", modifiers: ["control"]), keyLabel: { $0.name == "." ? "Ю" : $0.display }), "Ctrl+Ю")
     }
 
     func testDuplicateShortcutDetectionRespectsEffortKeysFlag() {
