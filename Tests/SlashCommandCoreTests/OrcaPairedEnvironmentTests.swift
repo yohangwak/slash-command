@@ -83,9 +83,14 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
         let active = OrcaState.Active(worktreeID: "w", tabID: "tab")
         // The list still names grok after it is stopped with Ctrl+Z: on this computer the process decides, and none is in front.
         for host: Any? in ["local", nil] {
+            #if os(Windows)
+            // Windows has no foreground process group to check, so Orca's list still decides there.
+            XCTAssertEqual(try OrcaState.target(in: payload(host: host), active: active).agent, .grok)
+            #else
             XCTAssertThrowsError(try OrcaState.target(in: payload(host: host), active: active)) {
                 XCTAssertEqual(String(describing: $0), Switcher.notInFront(.grok))
             }
+            #endif
         }
         // Over SSH the processes are not visible from here, so the list is all there is.
         let remote = try OrcaState.target(in: payload(host: "ssh:box"), active: active)
