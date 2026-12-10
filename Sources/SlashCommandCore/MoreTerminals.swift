@@ -36,13 +36,13 @@ public struct TmuxIO: TerminalIO {
         let result = run(TmuxIO.sendArguments(pane: pane, bytes: bytes))
         guard result.ok else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not type into tmux: %@", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not type into tmux: %@", detail), reason: .ioFailed).quotingOutput([detail])
         }
         if result.out.contains(TmuxIO.inModeMark) {
-            throw SlashCommandError(loc("Not sent: this tmux pane is in copy mode, so the keys would not reach the agent. Press q to leave it, then press again."))
+            throw SlashCommandError(loc("Not sent: this tmux pane is in copy mode, so the keys would not reach the agent. Press q to leave it, then press again."), reason: .agentNotReady)
         }
         if result.out.contains(TmuxIO.synchronizedMark) {
-            throw SlashCommandError(loc("Not sent: tmux `synchronize-panes` is on in this window, so the keys would go to its other panes too. Turn it off, then press again."))
+            throw SlashCommandError(loc("Not sent: tmux `synchronize-panes` is on in this window, so the keys would go to its other panes too. Turn it off, then press again."), reason: .targetAmbiguous)
         }
     }
 
@@ -74,11 +74,11 @@ public struct KittyIO: TerminalIO {
     }
 
     private func write(_ bytes: String) throws {
-        guard exists else { throw SlashCommandError(loc("Could not find kitty window %@.", window)) }
+        guard exists else { throw SlashCommandError(loc("Could not find kitty window %@.", window), reason: .targetMoved) }
         let result = run(["send-text", "--match", "id:\(window)", "--", bytes])
         guard result.ok else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not type into kitty: %@", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not type into kitty: %@", detail), reason: .ioFailed).quotingOutput([detail])
         }
     }
 
@@ -112,7 +112,7 @@ public struct WezTermIO: TerminalIO {
         let result = run(["send-text", "--pane-id", pane, "--no-paste", "--", bytes])
         guard result.ok else {
             let detail = String(result.err.trimmingCharacters(in: .whitespacesAndNewlines).suffix(120))
-            throw SlashCommandError(loc("Could not type into WezTerm: %@", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not type into WezTerm: %@", detail), reason: .ioFailed).quotingOutput([detail])
         }
     }
 

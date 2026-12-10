@@ -82,21 +82,21 @@ public struct OrcaIO: TerminalIO {
         switch OrcaRuntime.call("terminal.send", params) {
         case .success(let result):
             guard (result["send"] as? [String: Any])?["accepted"] as? Bool == true else {
-                throw SlashCommandError(loc("The Orca terminal did not take the input."))
+                throw SlashCommandError(loc("The Orca terminal did not take the input."), reason: .ioFailed)
             }
             return
         case .failure(.failed(let message)):
             // It may already have gone in — do not send it again by another route.
-            throw SlashCommandError(loc("Could not type into the Orca terminal: %@", message)).quotingOutput([message])
+            throw SlashCommandError(loc("Could not type into the Orca terminal: %@", message), reason: .ioFailed).quotingOutput([message])
         case .failure(.unavailable):
             break
         }
-        guard let orca else { throw SlashCommandError(loc("Could not connect to the Orca app, and the orca command was not found either.")) }
+        guard let orca else { throw SlashCommandError(loc("Could not connect to the Orca app, and the orca command was not found either."), reason: .ioFailed) }
         let result = Proc.run(orca, ["terminal", "send", "--terminal", handle, "--text", text, "--json"],
                               env: OrcaIO.cleanEnv, cwd: OrcaIO.runtimeWorkingDirectory, timeout: 15)
         guard result.ok else {
             let summary = Self.errorSummary(result)
-            throw SlashCommandError(loc("Could not type into the Orca terminal: %@", summary)).quotingOutput(result.timedOut ? [] : [summary])
+            throw SlashCommandError(loc("Could not type into the Orca terminal: %@", summary), reason: .ioFailed).quotingOutput(result.timedOut ? [] : [summary])
         }
     }
 

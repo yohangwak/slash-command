@@ -166,25 +166,25 @@ public struct ITermIO: TerminalIO {
         // If input broadcast is on, this text also goes into other panes — those have never been checked, so nothing is sent.
         // Broadcast is turned on per window and the menu shows only the frontmost window's state — the session being written to must be inside the frontmost window for that state to be trusted.
         // Wrapped as check → read menu → «write only while in the frontmost window»: if the window changed while reading the menu, the writing script does not write.
-        let notFront = SlashCommandError(loc("Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked."))
+        let notFront = SlashCommandError(loc("Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked."), reason: .targetMoved)
         guard inFrontWindow() else { throw notFront }
         switch ITermBroadcast.state() {
         case .off: break
         case .on(let mode):
-            throw SlashCommandError(loc("Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again.", mode))
+            throw SlashCommandError(loc("Not sent: iTerm2 Broadcast Input is on (%@), so the keys would go to other panes too. Choose Shell ▸ Broadcast Input ▸ Send Input to Current Session Only, then press again.", mode), reason: .targetAmbiguous)
         case .notTrusted:
-            var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to check that iTerm2 Broadcast Input is off. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility))
+            var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to check that iTerm2 Broadcast Input is off. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility), reason: .needsAccessibility)
             error.needsAccessibility = true
             throw error
         case .unknown:
-            throw SlashCommandError(loc("Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off."))
+            throw SlashCommandError(loc("Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off."), reason: .ioFailed)
         }
         let body = "write text \(ITermIO.expression(for: bytes)) newline NO\nreturn \"true\""
         let result = GhosttyIO.osascript(ITermIO.script(sessionID: sessionID, frontWindowOnly: true, body: body))
         if result.ok, result.out == ITermIO.missing { throw notFront }
         guard result.ok, result.out == "true" else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not type into iTerm2: %@", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not type into iTerm2: %@", detail), reason: .ioFailed).quotingOutput([detail])
         }
     }
 
@@ -350,11 +350,11 @@ extension Detector {
         let result = GhosttyIO.osascript(script)
         guard result.ok else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "iTerm2", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "iTerm2", detail), reason: .ioFailed).quotingOutput([detail])
         }
-        guard let found = itermSession(from: result.out) else { throw SlashCommandError(loc("iTerm2 has no open window.")) }
+        guard let found = itermSession(from: result.out) else { throw SlashCommandError(loc("iTerm2 has no open window."), reason: .noAgent) }
         guard let device = TTYProcesses.device(ofTTY: found.tty) else {
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "iTerm2", found.name)).quoting([found.name])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", "iTerm2", found.name, Agents.displayList), reason: .noAgent).quoting([found.name])
         }
         return try session(host: .iterm(sessionID: found.id), appName: "iTerm2", label: found.name, table: ProcessTable.snapshot(), device: device)
     }

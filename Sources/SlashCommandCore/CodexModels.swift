@@ -64,7 +64,7 @@ public struct CodexModels: Sendable {
             let data = try Data(contentsOf: url)
             return CodexModels(models: try JSONDecoder().decode(Cache.self, from: data).models)
         } catch {
-            throw SlashCommandError(loc("Could not read the Codex model list: %@ — %@", url.path, error.localizedDescription))
+            throw SlashCommandError(loc("Could not read the Codex model list: %@ — %@", url.path, error.localizedDescription), reason: .presetInvalid)
         }
     }
 
@@ -86,16 +86,16 @@ public struct CodexModels: Sendable {
         let wantedModel = preset.model.trimmingCharacters(in: .whitespaces).lowercased()
         guard let offset = listed.firstIndex(where: { $0.slug.lowercased() == wantedModel }) else {
             let known = listed.map(\.slug).joined(separator: ", ")
-            throw SlashCommandError(loc("Codex model '%@' is not in the picker list. Available: %@", preset.model, known))
+            throw SlashCommandError(loc("Codex model '%@' is not in the picker list. Available: %@", preset.model, known), reason: .presetInvalid)
         }
         let modelIndex = offset + 1
         guard modelIndex <= 9 else {
-            throw SlashCommandError(loc("Codex model '%@' is number %@ in the picker, so it cannot be chosen with a number key.", preset.model, modelIndex))
+            throw SlashCommandError(loc("Codex model '%@' is number %@ in the picker, so it cannot be chosen with a number key.", preset.model, modelIndex), reason: .presetInvalid)
         }
         let efforts = listed[offset].efforts
         let wantedEffort = preset.effort.trimmingCharacters(in: .whitespaces).lowercased()
         guard let matchedEffort = efforts.first(where: { $0.lowercased() == wantedEffort }) else {
-            throw SlashCommandError(loc("Codex model '%@' does not support effort '%@'. Available: %@", preset.model, preset.effort, efforts.joined(separator: ", ")))
+            throw SlashCommandError(loc("Codex model '%@' does not support effort '%@'. Available: %@", preset.model, preset.effort, efforts.joined(separator: ", ")), reason: .presetInvalid)
         }
         let label = CodexModels.effortLabels[matchedEffort.lowercased()] ?? matchedEffort.prefix(1).uppercased() + matchedEffort.dropFirst()
         return Selection(modelIndex: modelIndex, displayName: listed[offset].displayName, effortLabel: label)

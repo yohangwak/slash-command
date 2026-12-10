@@ -577,19 +577,19 @@ public struct ConfigStore: Sendable {
         do {
             let config = try JSONDecoder().decode(SlashCommandConfig.self, from: data)
             guard config.slots.count <= SlashCommandConfig.maxSlots else {
-                throw SlashCommandError(loc("At most %@ presets are allowed (there are %@): %@", SlashCommandConfig.maxSlots, config.slots.count, url.path))
+                throw SlashCommandError(loc("At most %@ presets are allowed (there are %@): %@", SlashCommandConfig.maxSlots, config.slots.count, url.path), reason: .presetInvalid)
             }
             return config
         } catch let error as SlashCommandError {
             throw error
         } catch {
-            throw SlashCommandError(loc("Could not read the presets file: %@ — %@", url.path, error.localizedDescription))
+            throw SlashCommandError(loc("Could not read the presets file: %@ — %@", url.path, error.localizedDescription), reason: .presetInvalid)
         }
     }
 
     public func save(_ config: SlashCommandConfig) throws {
         guard config.slots.count <= SlashCommandConfig.maxSlots else {
-            throw SlashCommandError(loc("At most %@ presets are allowed (there are %@): %@", SlashCommandConfig.maxSlots, config.slots.count, url.path))
+            throw SlashCommandError(loc("At most %@ presets are allowed (there are %@): %@", SlashCommandConfig.maxSlots, config.slots.count, url.path), reason: .presetInvalid)
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
@@ -604,17 +604,112 @@ public struct ConfigStore: Sendable {
 }
 
 public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
+    /// What happened to the terminal: whether keys were sent, backed out, left midway, or waiting on the user.
+    /// For switches run through `Switcher`, this is computed from the actual write trace rather than guessed at the throw site.
+    public enum Disposition: String, Equatable, Sendable {
+        case nothingSent
+        case backedOut
+        case stoppedMidway
+        case awaitingUser
+        case nothingToDo
+
+        /// Command-line exit code for this disposition (`0` is reserved for switched; `1` for usage/other errors).
+        public var exitCode: Int32 {
+            switch self {
+            case .nothingToDo: return 2
+            case .awaitingUser: return 3
+            case .nothingSent: return 10
+            case .backedOut: return 11
+            case .stoppedMidway: return 12
+            }
+        }
+    }
+
+    /// Why the switch did not complete. Drives notice titles, CLI error headers, and log tags.
+    public enum Reason: String, Equatable, Sendable, CaseIterable {
+        case unsupportedApp
+        case noAgent
+        case targetAmbiguous
+        case needsAccessibility
+        case needsAutomation
+        case screenUnreadable
+        case agentNotReady
+        case draftBlocks
+        case presetInvalid
+        case agentRefused
+        case agentUIChanged
+        case targetMoved
+        case ioFailed
+        case defaultsAtRisk
+        case remoteHost
+        case appBusy
+        case unclassified
+    }
+
     public let message: String
+    public var disposition: Disposition
+    public var reason: Reason
+    /// Target that was being switched when the error occurred, if known.
+    public var target: Target? = nil
+    /// False when the user just clicked "Don't Allow" in the macOS Automation prompt (do not also pop open System Settings).
+    private var openSettingsForAutomation = true
+
     /// A failure confirmed after closing the picker and returning to the input box — nothing changed, so it is fine to try again another way.
-    public var cleanlyAborted = false
+    public var cleanlyAborted: Bool {
+        get { disposition == .backedOut }
+        set {
+            if newValue {
+                disposition = .backedOut
+            } else if disposition == .backedOut {
+                disposition = .stoppedMidway
+            }
+        }
+    }
     /// Not a failure but a state waiting for the user's confirmation (claude's "Switch model?" dialog is showing).
-    public var awaitingUser = false
+    public var awaitingUser: Bool {
+        get { disposition == .awaitingUser }
+        set {
+            if newValue {
+                disposition = .awaitingUser
+            } else if disposition == .awaitingUser {
+                disposition = .stoppedMidway
+            }
+        }
+    }
     /// Not a failure; there was nothing to change (already at the highest level, etc.).
-    public var nothingToDo = false
+    public var nothingToDo: Bool {
+        get { disposition == .nothingToDo }
+        set {
+            if newValue {
+                disposition = .nothingToDo
+            } else if disposition == .nothingToDo {
+                disposition = .nothingSent
+            }
+        }
+    }
     /// Not sent because the Accessibility permission is missing — the app opens the settings screen where it can be turned on.
-    public var needsAccessibility = false
+    public var needsAccessibility: Bool {
+        get { reason == .needsAccessibility }
+        set {
+            if newValue {
+                reason = .needsAccessibility
+            } else if reason == .needsAccessibility {
+                reason = .unclassified
+            }
+        }
+    }
     /// Not sent because the Automation permission is off — the app opens the settings screen where it can be turned on.
-    public var needsAutomation = false
+    public var needsAutomation: Bool {
+        get { reason == .needsAutomation && openSettingsForAutomation }
+        set {
+            if newValue {
+                reason = .needsAutomation
+                openSettingsForAutomation = true
+            } else if reason == .needsAutomation {
+                openSettingsForAutomation = false
+            }
+        }
+    }
 
     /// Pieces of `message` that came from the screen or a window title. The log file never gets them (see `logDescription`).
     public var quoted: [String] = []
@@ -633,11 +728,40 @@ public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
     /// The reader's conclusion in that line (`notATerminal`, `noMatch, with session list`…), for the app's check after an Orca start.
     public var diagnosticOutcome: String?
 
-    public init(_ message: String) {
+    public init(_ message: String, reason: Reason = .unclassified, disposition: Disposition = .nothingSent) {
         self.message = message
+        self.reason = reason
+        self.disposition = disposition
     }
 
     public var description: String { message }
+
+    /// A copy with a fixed note appended to `message` (and `logMessage`, when set), preserving all metadata and screen-text redaction lists.
+    public func appending(_ note: String) -> SlashCommandError {
+        var copy = SlashCommandError(message + " " + note, reason: reason, disposition: disposition)
+        copy.target = target
+        copy.openSettingsForAutomation = openSettingsForAutomation
+        copy.quoted = quoted
+        copy.quotedOutput = quotedOutput
+        copy.logMessage = logMessage.map { $0 + " " + note }
+        copy.diagnostic = diagnostic
+        copy.diagnosticOutcome = diagnosticOutcome
+        return copy
+    }
+
+    /// A copy with `reason` replaced.
+    public func with(reason: Reason) -> SlashCommandError {
+        var copy = self
+        copy.reason = reason
+        return copy
+    }
+
+    /// A copy with `target` set.
+    public func with(target: Target) -> SlashCommandError {
+        var copy = self
+        copy.target = target
+        return copy
+    }
 
     /// A copy with a count-only diagnostic line (see `diagnostic`).
     public func diagnosing(_ line: String, outcome: String? = nil) -> SlashCommandError {
@@ -694,9 +818,8 @@ public struct SlashCommandError: Error, CustomStringConvertible, Equatable {
     }
 
     public static func == (a: SlashCommandError, b: SlashCommandError) -> Bool {
-        a.message == b.message && a.cleanlyAborted == b.cleanlyAborted && a.awaitingUser == b.awaitingUser
-            && a.nothingToDo == b.nothingToDo && a.needsAccessibility == b.needsAccessibility
-            && a.needsAutomation == b.needsAutomation
+        a.message == b.message && a.disposition == b.disposition && a.reason == b.reason
+            && a.openSettingsForAutomation == b.openSettingsForAutomation
     }
 }
 

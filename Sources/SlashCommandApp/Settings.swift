@@ -182,6 +182,8 @@ final class SettingsModel: ObservableObject {
     @Published var recordingTarget: ShortcutTarget?
     @Published var message = ""
     @Published var messageIsError = false
+    /// Action IDs whose registered shortcut failed because another app holds it (`HotKeyCenter.lastFailed`).
+    @Published var externalConflictActionIDs: Set<Int> = []
     /// Why the preset file could not be read. Saving is blocked in that case: saving an empty screen would overwrite that file.
     @Published var loadError: String?
     @Published var launchAtLogin = false
@@ -290,6 +292,10 @@ final class SettingsModel: ObservableObject {
     private func say(_ text: String, error: Bool = false) {
         message = text
         messageIsError = error
+        if error, !text.isEmpty {
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
     }
 
     func toggleRecording(_ target: ShortcutTarget) {
@@ -350,6 +356,10 @@ final class SettingsModel: ObservableObject {
         }
         guard let key = HotkeyKey.carbon(UInt32(event.keyCode)) else {
             say(loc("That key cannot be used for a shortcut. Use a letter, number, symbol or F1–F12."), error: true)
+            return true
+        }
+        if Hotkey.isControlLetterOnly(key: key, modifiers: mods) {
+            say(loc("Control with a letter alone is reserved for terminal control keys (like ⌃C or ⌃Z). Add Option, Command or Shift."), error: true)
             return true
         }
         assignShortcut(Hotkey(key: key.name, modifiers: mods), to: target)
@@ -597,6 +607,7 @@ struct SettingsView: View {
                               isCustomShortcut: slot.shortcut != nil,
                               isRecordingShortcut: model.recordingTarget == .slot(slot.id),
                               hasShortcutConflict: model.conflictingActionIDs.contains(index + 1),
+                              isTakenByAnotherApp: model.externalConflictActionIDs.contains(index + 1),
                               onToggleRecordShortcut: { model.toggleRecording(.slot(slot.id)) },
                               onResetShortcut: { model.resetShortcut(for: .slot(slot.id)) },
                               slot: model.binding(for: slot.id, fallback: slot),
@@ -662,6 +673,7 @@ struct SettingsView: View {
                         isCustom: model.effortUpShortcut != nil,
                         isRecording: model.recordingTarget == .effortUp,
                         hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortUpID),
+                        isTakenByAnotherApp: model.externalConflictActionIDs.contains(SlashCommandConfig.effortUpID),
                         onToggleRecord: { model.toggleRecording(.effortUp) },
                         onReset: { model.resetShortcut(for: .effortUp) })
                 }
@@ -671,6 +683,7 @@ struct SettingsView: View {
                         isCustom: model.effortDownShortcut != nil,
                         isRecording: model.recordingTarget == .effortDown,
                         hasConflict: model.conflictingActionIDs.contains(SlashCommandConfig.effortDownID),
+                        isTakenByAnotherApp: model.externalConflictActionIDs.contains(SlashCommandConfig.effortDownID),
                         onToggleRecord: { model.toggleRecording(.effortDown) },
                         onReset: { model.resetShortcut(for: .effortDown) })
                 }
@@ -783,19 +796,20 @@ private struct ShortcutRecorderButton: View {
     let isCustom: Bool
     let isRecording: Bool
     let hasConflict: Bool
+    var isTakenByAnotherApp: Bool = false
     let onToggleRecord: () -> Void
     let onReset: () -> Void
 
     private var backgroundFill: Color {
         if isRecording { return Color.accentColor.opacity(0.16) }
-        if hasConflict { return Color.orange.opacity(0.16) }
+        if hasConflict || isTakenByAnotherApp { return Color.orange.opacity(0.16) }
         if isCustom { return Color.accentColor.opacity(0.08) }
         return Color.primary.opacity(0.08)
     }
 
     private var borderStroke: Color {
         if isRecording { return Color.accentColor }
-        if hasConflict { return Color.orange }
+        if hasConflict || isTakenByAnotherApp { return Color.orange }
         if isCustom { return Color.accentColor.opacity(0.45) }
         return Color.primary.opacity(0.15)
     }
@@ -810,11 +824,16 @@ private struct ShortcutRecorderButton: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(backgroundFill))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(borderStroke, lineWidth: isRecording || hasConflict ? 1.5 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(borderStroke, lineWidth: isRecording || hasConflict || isTakenByAnotherApp ? 1.5 : 1))
             }
             .buttonStyle(.plain)
             .help(isRecording ? loc("Press the new shortcut, Esc to cancel, or Delete to reset.") : loc("Click to change shortcut"))
             .accessibilityLabel(Text(isRecording ? loc("Recording shortcut") : loc("Shortcut %@ — click to change", text)))
+            if isTakenByAnotherApp && !isRecording {
+                Text(loc("In use by another app"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             if isCustom && !isRecording {
                 Button(action: onReset) {
                     Image(systemName: "arrow.counterclockwise")
@@ -835,6 +854,7 @@ private struct PresetRow: View {
     let isCustomShortcut: Bool
     let isRecordingShortcut: Bool
     let hasShortcutConflict: Bool
+    var isTakenByAnotherApp: Bool = false
     let onToggleRecordShortcut: () -> Void
     let onResetShortcut: () -> Void
     @Binding var slot: EditableSlot
@@ -910,6 +930,7 @@ private struct PresetRow: View {
                     isCustom: isCustomShortcut,
                     isRecording: isRecordingShortcut,
                     hasConflict: hasShortcutConflict,
+                    isTakenByAnotherApp: isTakenByAnotherApp,
                     onToggleRecord: onToggleRecordShortcut,
                     onReset: onResetShortcut)
                 HStack(spacing: 8) {
@@ -996,6 +1017,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     init(store: ConfigStore, onSaved: @escaping () -> Void, onRecordingChanged: @escaping (Bool) -> Void = { _ in }) {
         model = SettingsModel(store: store, onSaved: onSaved, onRecordingChanged: onRecordingChanged)
+    }
+
+    func updateExternalConflicts(_ ids: Set<Int>) {
+        model.externalConflictActionIDs = ids
     }
 
     /// When the window closes, stop re-reading the permission state and end any shortcut recording.

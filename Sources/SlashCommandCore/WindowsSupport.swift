@@ -9,7 +9,7 @@ enum WindowsPaths {
     #if os(Windows)
     static func requiredEnvironment(_ name: String, in values: [String: String] = ProcessInfo.processInfo.environment) throws -> String {
         guard let value = values.first(where: { $0.key.caseInsensitiveCompare(name) == .orderedSame })?.value,
-              !value.isEmpty else { throw SlashCommandError(loc("Could not read Orca's runtime information")) }
+              !value.isEmpty else { throw SlashCommandError(loc("Could not read Orca's runtime information"), reason: .ioFailed) }
         return value
     }
     #endif

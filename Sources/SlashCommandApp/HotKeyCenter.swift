@@ -59,9 +59,21 @@ enum KeyboardLayoutLabel {
 /// Global hotkeys for presets (1 … 9) and effort up/down (`=` · `-`, or user-customized keys).
 /// Carbon hotkeys are matched by physical key position, so they work regardless of the Korean input state and need no Accessibility permission.
 final class HotKeyCenter {
+    enum FailureKind: Equatable {
+        case takenByAnotherApp
+        case unsupportedKey
+    }
+
+    struct FailedBinding: Equatable {
+        let binding: HotkeyBinding
+        let kind: FailureKind
+    }
+
     var onPress: ((Int) -> Void)?
-    /// Bindings that could not be registered because another app already holds them (or a key was unsupported).
+    /// Bindings that could not be registered during the currently active session.
     private(set) var failed: [HotkeyBinding] = []
+    /// Last known registration failures (preserved across `unregister()` so Settings and the menu still show conflicts when switching out of a terminal).
+    private(set) var lastFailed: [FailedBinding] = []
 
     private var refs: [EventHotKeyRef] = []
     private(set) var registeredBindings: [HotkeyBinding] = []
@@ -93,10 +105,12 @@ final class HotKeyCenter {
         guard retry || bindings != registeredBindings else { return }
         unregister()
         let masks = ["shift": shiftKey, "option": optionKey, "control": controlKey, "command": cmdKey]
+        var currentFailed: [FailedBinding] = []
         for binding in bindings {
             guard let key = binding.hotkey.resolvedKey,
                   SlashCommandConfig.modifiersAreUsable(binding.hotkey.modifiers) else {
                 failed.append(binding)
+                currentFailed.append(FailedBinding(binding: binding, kind: .unsupportedKey))
                 continue
             }
             let mask = binding.hotkey.modifiers.compactMap { masks[$0] }.reduce(0, |)
@@ -107,8 +121,10 @@ final class HotKeyCenter {
                 refs.append(ref)
             } else {
                 failed.append(binding)
+                currentFailed.append(FailedBinding(binding: binding, kind: .takenByAnotherApp))
             }
         }
+        lastFailed = currentFailed
         registeredBindings = bindings
     }
 

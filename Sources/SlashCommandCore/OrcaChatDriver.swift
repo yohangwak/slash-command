@@ -35,9 +35,9 @@ struct OrcaChatDriver {
             case .found(let offered):
                 model = offered
             case .missing:
-                throw SlashCommandError(loc("Not switched: this Orca chat does not offer the model %@.", preset.model))
+                throw SlashCommandError(loc("Not switched: this Orca chat does not offer the model %@.", preset.model), reason: .presetInvalid)
             case .ambiguous:
-                throw SlashCommandError(loc("Not switched: this Orca chat has more than one model matching %@.", preset.model))
+                throw SlashCommandError(loc("Not switched: this Orca chat has more than one model matching %@.", preset.model), reason: .presetInvalid)
             }
         } else {
             model = try currentModel(in: initial)
@@ -46,7 +46,7 @@ struct OrcaChatDriver {
         if !preset.effort.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let value = OrcaChatOptions.effort(preset.effort, in: model),
                   let offered = model.efforts.first(where: { $0.value == value }) else {
-                throw SlashCommandError(loc("Not switched: this Orca chat model does not offer the effort %@.", preset.effort))
+                throw SlashCommandError(loc("Not switched: this Orca chat model does not offer the effort %@.", preset.effort), reason: .presetInvalid)
             }
             effort = offered
         }
@@ -62,7 +62,8 @@ struct OrcaChatDriver {
         guard matches.count == 1, let current = matches.first else { throw unknownEffort }
         guard let next = OrcaChatOptions.neighbor(of: value, up: up, in: model) else {
             var error = SlashCommandError(up ? loc("Already at the highest level (%@).", current.label)
-                                             : loc("Already at the lowest level (%@).", current.label))
+                                             : loc("Already at the lowest level (%@).", current.label),
+                                          reason: .agentRefused, disposition: .nothingToDo)
             error.nothingToDo = true
             throw error.quotingOutput([current.label])
         }
@@ -78,7 +79,7 @@ struct OrcaChatDriver {
 
     private func readOptions() throws -> OrcaChatOptions.Options {
         guard let options = options() else {
-            throw SlashCommandError(loc("Not switched: could not read this Orca chat's options."))
+            throw SlashCommandError(loc("Not switched: could not read this Orca chat's options."), reason: .screenUnreadable)
         }
         return options
     }
@@ -86,21 +87,21 @@ struct OrcaChatDriver {
     private func currentModel(in options: OrcaChatOptions.Options) throws -> OrcaChatOptions.Model {
         let matches = options.models.filter { $0.id == options.currentModel }
         guard matches.count == 1, let model = matches.first else {
-            throw SlashCommandError(loc("Not switched: the current model of this Orca chat is unknown."))
+            throw SlashCommandError(loc("Not switched: the current model of this Orca chat is unknown."), reason: .agentNotReady)
         }
         return model
     }
 
     private var unknownEffort: SlashCommandError {
-        SlashCommandError(loc("Not switched: this Orca chat needs a saved model and effort. Choose both in the chat first."))
+        SlashCommandError(loc("Not switched: this Orca chat needs a saved model and effort. Choose both in the chat first."), reason: .agentNotReady)
     }
 
     private func change(_ initial: OrcaChatOptions.Options, model: OrcaChatOptions.Model,
                         changeModel: Bool, effort: OrcaChatOptions.Effort?) throws -> Outcome {
         let writeModel = changeModel && !initial.holds(key: "model", value: model.id)
         let writeEffort = effort.map { writeModel || !initial.holds(key: "effort", value: $0.value) } ?? false
-        let unconfirmed = SlashCommandError(loc("Could not confirm the change to this Orca chat."))
-        let partial = SlashCommandError(loc("Orca set the chat model. The effort change could not be confirmed."))
+        let unconfirmed = SlashCommandError(loc("Could not confirm the change to this Orca chat."), reason: .ioFailed, disposition: .stoppedMidway)
+        let partial = SlashCommandError(loc("Orca set the chat model. The effort change could not be confirmed."), reason: .ioFailed, disposition: .stoppedMidway)
         if writeModel, try !set("model", to: model.id) { throw unconfirmed }
         if writeEffort, let effort, try !set("effort", to: effort.value) {
             throw writeModel ? partial : unconfirmed
@@ -112,7 +113,7 @@ struct OrcaChatDriver {
             let effortVerified = effort.map { readback?.holds(key: "effort", value: $0.value) == true } ?? true
             guard modelVerified, effortVerified else {
                 if writeModel, modelVerified { throw partial }
-                throw SlashCommandError(loc("Orca accepted the chat changes. The saved values could not be verified."))
+                throw SlashCommandError(loc("Orca accepted the chat changes. The saved values could not be verified."), reason: .ioFailed, disposition: .stoppedMidway)
             }
         }
         return Outcome(modelLabel: model.label, effortLabel: effort?.label)
@@ -125,7 +126,7 @@ struct OrcaChatDriver {
         guard case .success(let result) = call("agentSession.setOption", params) else { return false }
         return OrcaChatOptions.accepted(result)
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         #endif
     }
 }

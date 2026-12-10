@@ -7,6 +7,8 @@ struct SimOutcome {
     /// `logDescription` of the thrown error.
     var errorLog: String?
     var cleanlyAborted = false
+    /// Disposition of the thrown error, when the run did not end switched.
+    var disposition: SlashCommandError.Disposition?
     /// `SwitchResult.summary` when the run ended switched.
     var summary: String?
     var startDraft: String?
@@ -82,6 +84,16 @@ enum TraceInvariants {
             if end != start { add("I6") }
         }
         if outcome.keepDefaults, outcome.defaultsBefore != outcome.defaultsAfter { add("I7") }
+        if let disposition = outcome.disposition {
+            switch disposition {
+            case .nothingSent:
+                if writes != 0 { add("I8") }
+            case .backedOut, .stoppedMidway:
+                if writes == 0 { add("I8") }
+            case .awaitingUser, .nothingToDo:
+                break
+            }
+        }
         return found.sorted()
     }
 }

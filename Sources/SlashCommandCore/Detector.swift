@@ -120,7 +120,7 @@ public enum Detector {
         #if os(Windows)
         switch OrcaRuntime.call("terminal.list", ["includeVisualLayouts": true]) {
         case .success(let payload): return payload
-        case .failure(.failed(let message)): throw SlashCommandError(message).quotingOutput([message])
+        case .failure(.failed(let message)): throw SlashCommandError(message, reason: .ioFailed).quotingOutput([message])
         case .failure(.unavailable): break
         }
         #else
@@ -134,7 +134,7 @@ public enum Detector {
         let orcaCommand = Proc.locate("orca")
         #endif
         guard let orca = orcaCommand else {
-            throw SlashCommandError(loc("Could not connect to the Orca app, and the orca command was not found either."))
+            throw SlashCommandError(loc("Could not connect to the Orca app, and the orca command was not found either."), reason: .ioFailed)
         }
         let result = Proc.run(orca, ["terminal", "list", "--include-visual-layouts", "--json"],
                               env: OrcaIO.cleanEnv, cwd: OrcaIO.runtimeWorkingDirectory, timeout: 10)
@@ -142,7 +142,7 @@ public enum Detector {
               let json = OrcaJSON.object(result.out),
               let payload = json["result"] as? [String: Any] else {
             let summary = OrcaIO.errorSummary(result)
-            throw SlashCommandError(loc("Could not read the Orca terminal list: %@", summary)).quotingOutput(result.timedOut ? [] : [summary])
+            throw SlashCommandError(loc("Could not read the Orca terminal list: %@", summary), reason: .ioFailed).quotingOutput(result.timedOut ? [] : [summary])
         }
         return payload
     }
@@ -209,7 +209,7 @@ public enum OrcaState {
         let result = Proc.run("/usr/bin/sqlite3", ["-readonly", "file:\(database.path)?mode=ro", query], timeout: 5)
         #endif
         guard result.ok else {
-            throw SlashCommandError(loc("Could not work out which Orca workspace is on screen (an Orca update may have changed how it stores its state)."))
+            throw SlashCommandError(loc("Could not work out which Orca workspace is on screen (an Orca update may have changed how it stores its state)."), reason: .targetAmbiguous)
         }
         return try active(queryOutput: result.out)
     }
@@ -218,15 +218,15 @@ public enum OrcaState {
     static func active(queryOutput: String) throws -> Active {
         guard let json = try? JSONSerialization.jsonObject(with: Data(queryOutput.utf8)) as? [String: Any],
               let worktree = json["worktree"] as? String, !worktree.isEmpty else {
-            throw SlashCommandError(loc("Could not work out which Orca workspace is on screen (an Orca update may have changed how it stores its state)."))
+            throw SlashCommandError(loc("Could not work out which Orca workspace is on screen (an Orca update may have changed how it stores its state)."), reason: .targetAmbiguous)
         }
         // Orca saves the active workspace's host too (`activeWorkspaceExecutionHostId`, seen 2026-11-25 on Orca 1.4.272 with a paired
         // environment's workspace open). Such a workspace is not in this Orca's lists.
         if OrcaView.isPairedEnvironment(host: json["host"] as? String) {
-            throw SlashCommandError(Detector.pairedEnvironmentRefusal)
+            throw SlashCommandError(Detector.pairedEnvironmentRefusal, reason: .remoteHost)
         }
         guard let tab = json["tab"] as? String, !tab.isEmpty else {
-            throw SlashCommandError(loc("The frontmost Orca tab is not a terminal."))
+            throw SlashCommandError(loc("The frontmost Orca tab is not a terminal."), reason: .noAgent)
         }
         return Active(worktreeID: worktree, tabID: tab)
     }
@@ -248,9 +248,9 @@ public enum OrcaState {
         #endif
         guard let agent = found?.agent ?? listed else {
             if pane.defaultsAreLocal, let named = pane.listedAgent {
-                throw SlashCommandError(Switcher.notInFront(named))
+                throw SlashCommandError(Switcher.notInFront(named), reason: .noAgent)
             }
-            throw SlashCommandError(loc("The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", pane.label)).quoting([pane.label])
+            throw SlashCommandError(loc("The frontmost Orca terminal (%@) is not a supported agent session (%@).", pane.label, Agents.displayList), reason: .noAgent).quoting([pane.label])
         }
         var target = Target(host: .orca(handle: pane.handle), agent: agent, label: pane.label)
         target.defaultsAreLocal = pane.defaultsAreLocal
@@ -287,10 +287,10 @@ public enum OrcaState {
             return $0["worktreeId"] as? String == active.worktreeID
             #endif
         }) else {
-            throw SlashCommandError(loc("The frontmost Orca workspace has no open terminal."))
+            throw SlashCommandError(loc("The frontmost Orca workspace has no open terminal."), reason: .noAgent)
         }
         guard let tab = tabs(in: layout["root"]).first(where: { $0["tabId"] as? String == active.tabID }) else {
-            throw SlashCommandError(loc("The frontmost Orca tab is not a terminal."))
+            throw SlashCommandError(loc("The frontmost Orca tab is not a terminal."), reason: .noAgent)
         }
         let leaves = terminals(in: tab["panes"])
         let activeLeaf = tab["activeLeafId"] as? String
@@ -298,7 +298,7 @@ public enum OrcaState {
                 ?? leaves.first(where: { $0["active"] as? Bool == true }),
               let handle = pane["handle"] as? String,
               let listed = listedTerminal(in: payload, handle: handle) else {
-            throw SlashCommandError(loc("Could not find the active terminal in the frontmost Orca tab."))
+            throw SlashCommandError(loc("Could not find the active terminal in the frontmost Orca tab."), reason: .noAgent)
         }
         let title = (listed["title"] as? String) ?? (pane["title"] as? String) ?? handle
         let folder = (layout["worktreePath"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent }
@@ -432,12 +432,7 @@ enum AgentProcesses {
         #if os(Windows)
         return windowsAgent(forCommandLine: entry.arguments.joined(separator: " "), executable: entry.executable)
         #else
-        if let first = entry.arguments.first,
-           ["cursor-agent", "agent"].contains(first.split(separator: "/").last.map(String.init) ?? ""),
-           !entry.executable.isEmpty {
-            return isGrokHost(entry.executable) ? .grok : nil
-        }
-        return agent(forCommandLine: entry.arguments.joined(separator: " "))
+        return Agents.all.first { $0.matches(arguments: entry.arguments, executable: entry.executable) }?.agent
         #endif
     }
 
@@ -453,18 +448,7 @@ enum AgentProcesses {
     }
 
     static func nonWindowsAgent(forCommandLine commandLine: String) -> Agent? {
-        guard let first = commandLine.split(separator: " ").first else { return nil }
-        let name = first.split(separator: "/").last.map(String.init) ?? ""
-        if name == "claude" || first.contains("/claude/versions/") { return .claude }
-        if name == "codex" { return .codex }
-        if name == "grok" { return .grok }
-        if name == "cursor-agent" || name == "agent" { return cursorAgentIsGrok(String(first)) ? .grok : nil }
-        if name == "agy" { return .antigravity }
-        // Homebrew's `antigravity-cli` cask installs `agy` as a wrapper that execs `…/Caskroom/antigravity-cli/<version>/antigravity`
-        // (measured 2026-12-03, 1.5.20). The Antigravity editor's own executable lives inside its .app bundle.
-        if name == "antigravity" && !first.contains(".app/") { return .antigravity }
-        if name == "opencode" { return .opencode }
-        return nil
+        Agents.all.first { $0.matches(commandLine: commandLine) }?.agent
     }
 
     /// Grok Build 2.0's installer creates a `cursor-agent` command that starts Grok when that name is free (Grok 2.0.8 changelog;
@@ -487,11 +471,11 @@ enum AgentProcesses {
 #if !os(macOS) && !os(Windows)
 extension Detector {
     public static func frontmost(willAskAutomation: @escaping () -> Void = {}) throws -> Target {
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
     }
 
     public static func target(bundleID: String, appName: String, frontPID: Int32? = nil) throws -> Target {
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
     }
 }
 #endif

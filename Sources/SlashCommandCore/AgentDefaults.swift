@@ -127,7 +127,7 @@ enum DefaultsFile {
         default: reason = nil
         }
         if let reason {
-            throw SlashCommandError(loc("Not switched: the %@ settings file could not be read (%@), so the default for new sessions could not be protected.", name, reason))
+            throw SlashCommandError(loc("Not switched: the %@ settings file could not be read (%@), so the default for new sessions could not be protected.", name, reason), reason: .defaultsAtRisk)
         }
     }
 }

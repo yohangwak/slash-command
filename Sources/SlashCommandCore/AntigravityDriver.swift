@@ -304,7 +304,10 @@ public struct AntigravityDriver {
         let started = DispatchTime.now()
         var simulated = 0
         while true {
-            guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the Antigravity terminal screen.")) }
+            guard let screen = io.freshSnapshot() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the Antigravity terminal screen."), reason: .screenUnreadable)
+            }
             if condition(screen.lines) { return screen.lines }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { return nil }
@@ -314,15 +317,22 @@ public struct AntigravityDriver {
     }
 
     /// If the picker is open, closes it with Esc, and if the text we typed remains in the input line, clears it.
-    private func back(clearing leftover: String? = nil) {
-        guard io.lastFailure == nil else { return }
+    /// Returns true if we verified the picker is closed and the input box is back and idle.
+    @discardableResult
+    private func back(clearing leftover: String? = nil) -> Bool {
+        guard io.lastFailure == nil else { return false }
+        var closedPicker = false
         for _ in 0..<2 {
             guard let lines = io.freshSnapshot()?.lines, AntigravityDriverHelper.pickerOpen(lines) else { break }
-            try? io.press(.escape)
+            try? io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try? poll(timeoutMs: 1000) { !AntigravityDriverHelper.pickerOpen($0) }
+            closedPicker = true
         }
-        guard let leftover, let lines = io.freshSnapshot()?.lines, let now = AgyScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) else { return }
-        for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+        if let leftover, let lines = io.freshSnapshot()?.lines, let now = AgyScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) {
+            for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+        }
+        guard closedPicker, let after = io.freshSnapshot()?.lines else { return false }
+        return !AntigravityDriverHelper.pickerOpen(after) && AgyScreen.idle(after)
     }
 
     public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
@@ -343,24 +353,26 @@ public struct AntigravityDriver {
                 sleep(250)
                 _ = defaults.restore(to: before)
             }
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             throw error
         }
     }
 
     private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
-            back(clearing: leftover)
-            return SlashCommandError(message)
+        func fail(_ message: String, leftover: String? = nil, reason: SlashCommandError.Reason = .agentUIChanged) -> SlashCommandError {
+            let backedOut = back(clearing: leftover)
+            var error = SlashCommandError(message, reason: reason)
+            error.cleanlyAborted = backedOut
+            return error
         }
-        try openPicker(failure: fail)
+        try openPicker(failure: { fail($0, leftover: $1) })
         guard let picker = AgyScreen.picker(try readScreen()) else { throw fail(loc("Could not read the Antigravity picker.")) }
         guard let target = picker.rows.first(where: { AgyScreen.key($0.name) == AgyScreen.key(preset.model) }) else {
             let available = picker.rows.map(\.name).joined(separator: ", ")
-            throw fail(loc("'%@' is not in the Antigravity model list. Available: %@", preset.model, available)).quoting([available])
+            throw fail(loc("'%@' is not in the Antigravity model list. Available: %@", preset.model, available), reason: .presetInvalid).quoting([available])
         }
-        try moveCursor(to: target.name, failure: fail)
+        try moveCursor(to: target.name, failure: { fail($0, leftover: $1) })
         let fresh = try readScreen()
         guard let movedPicker = AgyScreen.picker(fresh) else {
             throw fail(loc("Could not read the Antigravity picker."))
@@ -372,23 +384,25 @@ public struct AntigravityDriver {
             }
             guard let wanted = slider.labels.firstIndex(where: { effortKey($0) == effortKey(preset.effort) }) else {
                 let labels = slider.labels.joined(separator: ", ")
-                throw fail(loc("Antigravity '%@' has no effort '%@' (%@).", target.name, preset.effort, labels)).quoting([target.name, labels])
+                throw fail(loc("Antigravity '%@' has no effort '%@' (%@).", target.name, preset.effort, labels), reason: .presetInvalid).quoting([target.name, labels])
             }
-            try moveEffort(to: wanted, failure: fail)
+            try moveEffort(to: wanted, failure: { fail($0, leftover: $1) })
         } else if AgyScreen.hasEffortLine(fresh) {
             throw fail(loc("Could not read the Antigravity effort slider."))
         }
-        return try confirm(name: target.name, before: before, failure: fail)
+        return try confirm(name: target.name, before: before, failure: { fail($0, leftover: $1) })
     }
 
     /// Raises or lowers only the effort by one step, leaving the model as is. The picker's initial cursor and slider are the current model and effort.
     private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
-        func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
-            back(clearing: leftover)
-            return SlashCommandError(message)
+        func fail(_ message: String, leftover: String? = nil, reason: SlashCommandError.Reason = .agentUIChanged) -> SlashCommandError {
+            let backedOut = back(clearing: leftover)
+            var error = SlashCommandError(message, reason: reason)
+            error.cleanlyAborted = backedOut
+            return error
         }
-        try openPicker(failure: fail)
+        try openPicker(failure: { fail($0, leftover: $1) })
         let screen = try readScreen()
         guard let picker = AgyScreen.picker(screen),
               let current = picker.rows.first(where: \.current), picker.rows.first(where: \.cursor)?.name == current.name else {
@@ -396,38 +410,41 @@ public struct AntigravityDriver {
         }
         guard let slider = picker.slider else {
             if AgyScreen.hasEffortLine(screen) { throw fail(loc("Could not read the Antigravity effort slider.")) }
-            throw fail(loc("Antigravity '%@' has no effort to change.", current.name)).quoting([current.name])
+            throw fail(loc("Antigravity '%@' has no effort to change.", current.name), reason: .presetInvalid).quoting([current.name])
         }
         let next = slider.selected + (up ? 1 : -1)
         guard slider.labels.indices.contains(next) else {
-            var error = fail(up ? loc("Already at the highest level (%@).", slider.labels[slider.selected]) : loc("Already at the lowest level (%@).", slider.labels[slider.selected]))
+            var error = fail(up ? loc("Already at the highest level (%@).", slider.labels[slider.selected]) : loc("Already at the lowest level (%@).", slider.labels[slider.selected]), reason: .agentRefused)
                 .quoting([slider.labels[slider.selected]])
             error.nothingToDo = true
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             throw error
         }
-        try moveEffort(to: next, failure: fail)
-        return try confirm(name: current.name, before: before, failure: fail)
+        try moveEffort(to: next, failure: { fail($0, leftover: $1) })
+        return try confirm(name: current.name, before: before, failure: { fail($0, leftover: $1) })
     }
 
     // MARK: Steps
 
     private func start() throws {
-        guard let first = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Not switched: could not read the Antigravity terminal screen.")) }
+        guard let first = io.freshSnapshot() else {
+            if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+            throw SlashCommandError(loc("Not switched: could not read the Antigravity terminal screen."), reason: .screenUnreadable)
+        }
         guard AgyScreen.idle(first.lines) else {
             if let draft = AgyScreen.draft(first.lines), !draft.isEmpty {
-                throw SlashCommandError(loc("Not switched: there is text in the Antigravity input box. Send or clear it, then press again."))
+                throw SlashCommandError(loc("Not switched: there is text in the Antigravity input box. Send or clear it, then press again."), reason: .draftBlocks)
             }
-            throw SlashCommandError(loc("Not switched: the Antigravity input box is not visible, or it is working."))
+            throw SlashCommandError(loc("Not switched: the Antigravity input box is not visible, or it is working."), reason: .agentNotReady)
         }
     }
 
     private func openPicker(failure: (String, String?) -> SlashCommandError) throws {
-        try io.type("/model")
+        try io.sendText("/model")
         guard (try poll(timeoutMs: 1500) { AgyScreen.draft($0) == "/model" }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the Antigravity input box."), "/model")
         }
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isInput })
         guard (try poll(timeoutMs: 3000) { AgyScreen.picker($0) != nil }) != nil else {
             throw failure(loc("The Antigravity model picker did not open."), "/model")
         }
@@ -435,7 +452,10 @@ public struct AntigravityDriver {
 
     /// The screen now. A screen that cannot be read stops the switch here: it is never taken for an empty one, so no key follows it.
     private func readScreen() throws -> [String] {
-        guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the Antigravity terminal screen.")) }
+        guard let screen = io.freshSnapshot() else {
+            if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+            throw SlashCommandError(loc("Stopped: could not read the Antigravity terminal screen."), reason: .screenUnreadable)
+        }
         return screen.lines
     }
 
@@ -446,7 +466,7 @@ public struct AntigravityDriver {
                 throw failure(loc("Could not find the '%@' row in the Antigravity picker.", name), nil).quoting([name])
             }
             if from == to { return }
-            try io.press(to > from ? .down : .up)
+            try io.sendNavigate(to > from ? .down : .up)
             sleep(40)
         }
         throw failure(loc("Could not move the cursor to the '%@' row in the Antigravity picker.", name), nil).quoting([name])
@@ -457,7 +477,7 @@ public struct AntigravityDriver {
         for _ in 0..<8 {
             guard let slider = AgyScreen.picker(try readScreen())?.slider else { throw failure(loc("Could not read the Antigravity effort slider."), nil) }
             if slider.selected == target { return }
-            try io.press(target > slider.selected ? .right : .left)
+            try io.sendNavigate(target > slider.selected ? .right : .left)
             _ = try poll(timeoutMs: 800) { AgyScreen.picker($0)?.slider?.selected != slider.selected }
         }
         throw failure(loc("Could not set the Antigravity effort slider."), nil)
@@ -472,7 +492,7 @@ public struct AntigravityDriver {
             throw failure(loc("Could not move the cursor to the '%@' row in the Antigravity picker.", name), nil).quoting([name])
         }
         let repliesBefore = AgyScreen.replies(fresh)
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isPicker })
         guard let lines = try poll(timeoutMs: 4000, { lines in
             guard AgyScreen.idle(lines) else { return false }
             let replies = AgyScreen.replies(lines)

@@ -51,14 +51,14 @@ func explicitTarget(_ args: [String]) throws -> Target? {
         try AutomationConsent.ensure(bundleID: bundle, appName: bundle, willAsk: noteAutomationPrompt)
         return try Detector.target(bundleID: bundle, appName: bundle)
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         #endif
     }
     #if os(Windows)
     if let app = value(after: "--app", in: args) { return try Detector.target(app: app) }
     if let id = value(after: "--console", in: args) {
         guard let pid = Int32(id), pid > 0, let agent = value(after: "--agent", in: args).flatMap(Agent.init(rawValue:)) else {
-            throw SlashCommandError(loc("Use --console with a positive process ID and --agent <agent>."))
+            throw SlashCommandError(loc("Use --console with a positive process ID and --agent <agent>."), reason: .presetInvalid)
         }
         return try Detector.windowsConsoleExplicit(pid: pid, agent: agent)
     }
@@ -75,8 +75,8 @@ func explicitTarget(_ args: [String]) throws -> Target? {
     ]
     for (flag, make) in more {
         guard let id = value(after: flag, in: args) else { continue }
-        guard let host = make(id) else { throw SlashCommandError("--kitty needs --kitty-socket unix:/path.") }
-        guard let named else { throw SlashCommandError("\(flag) needs --agent <agent>.") }
+        guard let host = make(id) else { fail("--kitty needs --kitty-socket unix:/path.") }
+        guard let named else { fail("\(flag) needs --agent <agent>.") }
         #if os(Windows)
         if flag == "--wezterm" { return try Detector.windowsWezTermExplicit(pane: id, agent: named, socket: value(after: "--wezterm-socket", in: args)) }
         #endif
@@ -86,7 +86,7 @@ func explicitTarget(_ args: [String]) throws -> Target? {
     if let orca {
         #if os(macOS) || os(Windows)
         guard let local = OrcaState.runsHere(payload: try Detector.orcaTerminals(), handle: orca) else {
-            throw SlashCommandError("Could not identify the requested Orca terminal in the terminal list.")
+            throw SlashCommandError("Could not identify the requested Orca terminal in the terminal list.", reason: .noAgent)
         }
         #if os(macOS)
         if local, let inside = try Detector.orcaTmux(handle: orca) { return inside }
@@ -94,17 +94,17 @@ func explicitTarget(_ args: [String]) throws -> Target? {
         _ = try Detector.orcaTmux(handle: orca)
         #endif
         guard let agent = named ?? (local ? Detector.orcaAgent(handle: orca) : nil) else {
-            throw SlashCommandError("Cannot tell which agent the target runs. Add --agent <agent>.")
+            throw SlashCommandError("Cannot tell which agent the target runs. Add --agent <agent>.", reason: .noAgent)
         }
         var target = Target(host: .orca(handle: orca), agent: agent, label: orca)
         target.defaultsAreLocal = local
         return target
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         #endif
     }
     guard let ghostty, let agent = named else {
-        throw SlashCommandError("Cannot tell which agent the target runs. Add --agent <agent>.")
+        throw SlashCommandError("Cannot tell which agent the target runs. Add --agent <agent>.", reason: .noAgent)
     }
     return Target(host: .ghostty(terminalID: ghostty), agent: agent, label: ghostty)
 }
@@ -112,7 +112,7 @@ func explicitTarget(_ args: [String]) throws -> Target? {
 /// Starts this program separately with those arguments. With `wait`, it is started with `--detach` and waited on: that process starts the real worker again and
 /// exits right away, so the worker does not remain a child of us (the process that will turn into the agent).
 func spawnDetached(_ arguments: [String], wait: Bool = true) throws {
-    guard let executable = Bundle.main.executableURL else { throw SlashCommandError("could not find this program's own path") }
+    guard let executable = Bundle.main.executableURL else { throw SlashCommandError("could not find this program's own path", reason: .ioFailed) }
     let process = Process()
     process.executableURL = executable
     process.arguments = arguments + (wait ? ["--detach"] : [])
@@ -129,7 +129,7 @@ func describe(_ step: Step) -> String {
     case .key(let key): return "key     \(key)"
     case .wait(let ms): return "wait    \(ms)ms"
     case .expectDraft(let text, let timeoutMs, _): return "expect  the input box shows \(text.debugDescription) before Enter (up to \(timeoutMs)ms)"
-    case .expect(let needle, let bottom, let timeoutMs, _, _):
+    case .expect(let needle, let bottom, let timeoutMs, _, _, _):
         return "expect  \(needle.debugDescription) on screen\(bottom.map { " (bottom \($0) lines)" } ?? "") (up to \(timeoutMs)ms)"
     case .expectPicker(let header, let footer, let timeoutMs, _, _):
         return "expect  a picker at the bottom\(header.map { " \($0.debugDescription)" } ?? "")\(footer.map { ", hint \($0.debugDescription)" } ?? "") (up to \(timeoutMs)ms)"
@@ -257,7 +257,7 @@ do {
             fail("could not run \(command[0]): \(String(cString: strerror(errno)))")
         }
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         #endif
     case "follow":
         // Internal: called by `run`. Waits for the input box of the just-opened session to appear in that terminal, then applies the preset.
@@ -303,7 +303,8 @@ do {
             if case .orca = target.host { print("runtime       \(OrcaRuntime.windowsTransportStatus())") }
             #endif
             print("screen read   ok (\(screen.count) lines)")
-            print("input box     \(Readiness.inputVisible(agent: target.agent, screen: screen) ? "visible — can switch" : "not visible — will not switch")")
+            let ready = Readiness.inputVisible(agent: target.agent, screen: screen)
+            print("input box     \(ready ? "visible — can switch" : "not visible — will not switch")")
             // When making a test sample: save the screen exactly as the product reads it to a file (the tail of `orca terminal read` can drop the bottom lines).
             if let path = value(after: "--dump", in: args), let snapshot = io.snapshot() {
                 let object: [String: Any] = ["draft": snapshot.draft as Any, "tail": snapshot.lines]
@@ -330,14 +331,20 @@ do {
                 let count = value(after: "--lines", in: args).flatMap(Int.init) ?? 8
                 screen.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(count).forEach { print("  | " + $0.prefix(140)) }
             }
+            if !ready {
+                print("reason        \(SlashCommandError.Reason.agentNotReady.rawValue)")
+                exit(SlashCommandError.Disposition.nothingSent.exitCode)
+            }
         } else {
             print("screen read   failed — will not switch")
+            print("reason        \(SlashCommandError.Reason.screenUnreadable.rawValue)")
+            exit(SlashCommandError.Disposition.nothingSent.exitCode)
         }
     case "probe-orca":
         #if os(macOS)
         OrcaProbe.run(seconds: value(after: "--seconds", in: args).flatMap(Double.init) ?? 30)
         #else
-        throw SlashCommandError(loc("This is not supported on this operating system yet."))
+        throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         #endif
     case "list":
         let config = try store.load()
@@ -423,11 +430,14 @@ do {
         #endif
         exit(args.isEmpty || args.first == "help" || args.first == "--help" || args.first == "-h" ? 0 : 1)
     }
-} catch {
+} catch let error as SlashCommandError {
+    var out = "\(error.disposition.rawValue) \(error.reason.rawValue)\nslashcommand: \(error)\n"
     // A refused Orca read also says, in counts only, what the reader saw (the same line the app writes to its log).
-    if let diagnostic = (error as? SlashCommandError)?.diagnostic {
-        FileHandle.standardError.write(Data("slashcommand: \(error)\norca read: \(diagnostic)\n".utf8))
-        exit(1)
+    if let diagnostic = error.diagnostic {
+        out += "orca read: \(diagnostic)\n"
     }
+    FileHandle.standardError.write(Data(out.utf8))
+    exit(error.disposition.exitCode)
+} catch {
     fail("\(error)")
 }

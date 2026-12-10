@@ -1,6 +1,11 @@
 import Foundation
 
 public struct SwitchResult: Equatable, Sendable {
+    public enum Disposition: String, Equatable, Sendable {
+        case switched
+        case switchedWithWarning
+    }
+
     public let target: Target
     public let slotName: String
     public let preset: AgentPreset
@@ -12,65 +17,26 @@ public struct SwitchResult: Equatable, Sendable {
     public let pendingRestore: DefaultsSnapshot?
     var chatOutcome: OrcaChatDriver.Outcome? = nil
 
+    public var disposition: Disposition {
+        (warning != nil || effortNote != nil) ? .switchedWithWarning : .switched
+    }
+
+    public func withWarning(_ warning: String) -> SwitchResult {
+        SwitchResult(target: target, slotName: slotName, preset: preset, warning: warning,
+                     confirmations: confirmations, pendingRestore: nil, chatOutcome: chatOutcome)
+    }
+
     /// The notification title, from the agent's confirmation or the preset's values.
     public var summary: String {
         if let chatOutcome { return chatOutcome.summary }
-        var model: String?
-        var effort: String?
-        var effortKnown = true
-        for line in confirmations {
-            if line.hasPrefix("Effort not supported") { effortKnown = false; continue }
-            // The notice line shown while working arrives cut to the width ("… Opus 5.5 and"); strip the tail wherever it was cut.
-            let text = line.trimmingCharacters(in: .whitespaces) + " "
-            func head(_ text: Substring, cuts: [String]) -> String {
-                var out = String(text)
-                for cut in cuts { if let range = out.range(of: cut) { out = String(out[..<range.lowerBound]) } }
-                return out.trimmingCharacters(in: .whitespaces)
-            }
-            if text.hasPrefix("Set model to ") {
-                // "Set model to Opus 5.5 for this session only with xhigh effort" (picker)
-                // "Set model to Opus 5.5 and saved as your default for new sessions" (command)
-                let rest = text.dropFirst("Set model to ".count)
-                model = head(rest, cuts: [" for this session", " and ", " with ", " ("])
-                // If effort is unchanged, claude does not mention effort; then the value set in the picker (the preset) is right.
-                if let with = rest.range(of: " with "), let end = rest[with.upperBound...].range(of: " effort") {
-                    effort = String(rest[with.upperBound..<end.lowerBound])
+        var (model, effort, effortKnown) = Agents.driver(for: target.agent).summarize(confirmations)
+        if model == nil && effort == nil && !confirmations.isEmpty {
+            for driver in Agents.all where driver.agent != target.agent {
+                let alt = driver.summarize(confirmations)
+                if alt.model != nil || alt.effort != nil || !alt.effortKnown {
+                    (model, effort, effortKnown) = alt
+                    break
                 }
-            } else if text.hasPrefix("Kept model as ") {
-                // Both the model and the effort were already those values.
-                model = head(text.dropFirst("Kept model as ".count), cuts: [" with ", " ("])
-            } else if text.hasPrefix("Set effort level to ") {
-                effort = head(text.dropFirst("Set effort level to ".count), cuts: [" (", ":"])
-                effortKnown = true
-            } else if text.hasPrefix("Using ") {
-                // grok: "Using Grok 4.7 (xhigh)" · opencode: "Using GLM-5.3-Flash OpenCode Go · high"
-                let label = String(text.dropFirst("Using ".count)).trimmingCharacters(in: .whitespaces)
-                let dotted = label.components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) }
-                let (name, level) = dotted.count == 2 ? (dotted[0], Optional(dotted[1])) : GrokScreen.parse(label: label)
-                model = name
-                effort = level
-                if level == nil { effortKnown = false }
-            } else if text.hasPrefix("Model set to "), !text.contains(" for this session"), !text.contains(" and saved") {
-                // antigravity: "Model set to Gemini 4 Neon (High)" or "Model set to Orchestrator (Neon)" or a model with no effort
-                let rest = String(text.dropFirst("Model set to ".count)).trimmingCharacters(in: .whitespaces)
-                let efforts: Set<String> = ["minimal", "low", "medium", "high", "xhigh", "extrahigh", "max", "none", "ultra"]
-                if let open = rest.lastIndex(of: "("), rest.hasSuffix(")") {
-                    let inside = String(rest[rest.index(after: open)..<rest.index(before: rest.endIndex)])
-                    if efforts.contains(Launch.key(inside)) {
-                        model = String(rest[..<open]).trimmingCharacters(in: .whitespaces)
-                        effort = inside
-                    } else {
-                        model = rest
-                        effortKnown = false
-                    }
-                } else {
-                    model = rest
-                    effortKnown = false
-                }
-            } else if text.hasPrefix("Model changed to ") {
-                // codex: "Model changed to gpt-6.1-sol high for this session only"
-                let words = head(text.dropFirst("Model changed to ".count), cuts: [" for this session"]).split(separator: " ")
-                if words.count == 2 { model = String(words[0]); effort = String(words[1]) }
             }
         }
         let name = nonEmpty(model) ?? preset.model
@@ -107,6 +73,7 @@ public struct SwitchResult: Equatable, Sendable {
 /// Collects the time of each step (`slashcommand apply --trace`, app log). Meant to avoid asserting a cause before measuring.
 public final class Trace: @unchecked Sendable {
     public private(set) var events: [(label: String, ms: Int)] = []
+    public private(set) var notes: [String] = []
     private let start = DispatchTime.now()
     private var last = DispatchTime.now()
 
@@ -119,10 +86,15 @@ public final class Trace: @unchecked Sendable {
         last = now
     }
 
+    /// Appends a structured timing note (e.g. `gap 12ms`) without resetting the step timer.
+    public func note(_ text: String) {
+        notes.append(text)
+    }
+
     public var totalMs: Int { Int((DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000) }
 
     public var report: String {
-        events.map { "\($0.label) \($0.ms)ms" }.joined(separator: " · ") + " · total \(totalMs)ms"
+        (events.map { "\($0.label) \($0.ms)ms" } + notes + ["total \(totalMs)ms"]).joined(separator: " · ")
     }
 }
 
@@ -140,6 +112,28 @@ struct TracingIO: TerminalIO {
     var screenLagMs: Int { base.screenLagMs }
     var lastFailure: String? { base.lastFailure }
     func freshSnapshot() -> ScreenSnapshot? { let r = base.freshSnapshot(); trace.mark("fresh read"); return r }
+}
+
+/// Counts writes submitted to the terminal so `Switcher` computes `SlashCommandError.Disposition` from the real trace rather than guessing at throw sites.
+final class WriteCountingIO: TerminalIO {
+    let base: TerminalIO
+    private(set) var writes = 0
+
+    init(base: TerminalIO) { self.base = base }
+
+    func type(_ text: String) throws { writes += 1; try base.type(text) }
+    func press(_ key: Key) throws { writes += 1; try base.press(key) }
+    func press(_ key: Key, count: Int) throws {
+        guard count > 0 else { return }
+        writes += 1
+        try base.press(key, count: count)
+    }
+    func screen() -> [String]? { base.screen() }
+    func draft() -> String? { base.draft() }
+    func snapshot() -> ScreenSnapshot? { base.snapshot() }
+    var screenLagMs: Int { base.screenLagMs }
+    var lastFailure: String? { base.lastFailure }
+    func freshSnapshot() -> ScreenSnapshot? { base.freshSnapshot() }
 }
 
 public struct Switcher {
@@ -160,6 +154,10 @@ public struct Switcher {
     /// Whether the agent found by its process (`AgentProof.process`) is still that process and still the terminal's foreground job.
     /// Checked after the first screen read and before keys follow a wait for the user.
     public var stillInFront: (Target) -> Bool
+    /// Running version outside `AgentVersions.tested` for `target`, appended on `.agentUIChanged` failures.
+    public var untestedVersion: (Target) -> String?
+    /// Called when `GuardedIO` (audit mode) records a gate violation. Never receives screen text.
+    public var onGateViolation: ((GateViolation) -> Void)?
 
     public init(config: SlashCommandConfig,
                 claudeDefaults: ClaudeDefaults = ClaudeDefaults(),
@@ -170,7 +168,8 @@ public struct Switcher {
                 opencodeDefaults: OpenCodeDefaults? = nil,
                 makeIO: @escaping (Target) throws -> TerminalIO = Switcher.terminalIO,
                 sleep: @escaping (Int) -> Void = { Thread.sleep(forTimeInterval: Double($0) / 1000) },
-                stillInFront: @escaping (Target) -> Bool = Switcher.isStillInFront) {
+                stillInFront: @escaping (Target) -> Bool = Switcher.isStillInFront,
+                untestedVersion: @escaping (Target) -> String? = AgentVersions.untestedRunningVersion(for:)) {
         self.config = config
         self.claudeDefaults = claudeDefaults
         self.codexModels = codexModels
@@ -181,6 +180,7 @@ public struct Switcher {
         self.makeIO = makeIO
         self.sleep = sleep
         self.stillInFront = stillInFront
+        self.untestedVersion = untestedVersion
     }
 
     /// The real check for `stillInFront`: the same pid with the same start time, in the foreground group of its terminal, and still that agent.
@@ -200,11 +200,31 @@ public struct Switcher {
         loc("Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again.", agent.displayName)
     }
 
-    private func requireInFront(_ target: Target) throws {
-        guard stillInFront(target) else { throw SlashCommandError(Switcher.notInFront(target.agent)) }
+    func requireInFront(_ target: Target) throws {
+        guard stillInFront(target) else { throw SlashCommandError(Switcher.notInFront(target.agent), reason: .noAgent) }
     }
 
-    private func openCodeDefaults(for target: Target) throws -> OpenCodeDefaults {
+    /// Computes `disposition` from the real write count, attaches `target`, and appends an unverified-version note on `.agentUIChanged`.
+    private func finalize(_ error: Error, target: Target, writes: Int, backedOutWrites: Int? = nil) -> Error {
+        guard var sc = error as? SlashCommandError else { return error }
+        if sc.disposition != .awaitingUser && sc.disposition != .nothingToDo {
+            if writes == 0 {
+                sc.disposition = .nothingSent
+            } else if sc.cleanlyAborted || (backedOutWrites != nil && writes == backedOutWrites) {
+                sc.disposition = .backedOut
+            } else {
+                sc.disposition = .stoppedMidway
+            }
+        }
+        if sc.target == nil { sc.target = target }
+        if sc.reason == .agentUIChanged, let version = untestedVersion(target) {
+            let note = loc("This %@ version (%@) is newer than the last one checked. Update Slash Command or report it.", target.agent.displayName, version)
+            sc = sc.appending(note)
+        }
+        return sc
+    }
+
+    func openCodeDefaults(for target: Target) throws -> OpenCodeDefaults {
         if let opencodeDefaults { return opencodeDefaults }
         // If we are not protecting the defaults, we do not need to know which file it is.
         guard config.keepDefaults else { return OpenCodeDefaults() }
@@ -214,7 +234,7 @@ public struct Switcher {
         let processes = ProcessTable.snapshot().entries.map { (arguments: $0.arguments, environment: $0.environment) }
         return try OpenCodeDefaults.resolve(processes: processes, orcaHandle: handle)
         #else
-        throw SlashCommandError(loc("Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set \"keepDefaults\": false in presets.json to switch OpenCode on Windows."))
+        throw SlashCommandError(loc("Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set \"keepDefaults\": false in presets.json to switch OpenCode on Windows."), reason: .defaultsAtRisk)
         #endif
     }
 
@@ -227,7 +247,7 @@ public struct Switcher {
             #if os(macOS)
             return GhosttyIO(terminalID: terminalID)
             #else
-            throw SlashCommandError(loc("This is not supported on this operating system yet."))
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
             #endif
         case .orca(let handle):
             let io = OrcaIO(orca: Proc.locate("orca"), handle: handle)
@@ -237,13 +257,13 @@ public struct Switcher {
             }
             return io
         case .orcaChat:
-            throw SlashCommandError(unreadable(target.host))
+            throw SlashCommandError(unreadable(target.host), reason: .unsupportedApp)
         case .tmux(let socket, let pane):
-            guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found.")) }
+            guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found."), reason: .ioFailed) }
             return TmuxIO(tmux: tmux, socket: socket, pane: pane)
         case .kitty(let socket, let window):
             guard let kitty = Proc.locate("kitty", extra: ["/Applications/kitty.app/Contents/MacOS"]) else {
-                throw SlashCommandError(loc("The kitty command was not found."))
+                throw SlashCommandError(loc("The kitty command was not found."), reason: .ioFailed)
             }
             return KittyIO(kitty: kitty, socket: socket, window: window)
         case .wezterm(let socket, let pane):
@@ -253,7 +273,7 @@ public struct Switcher {
             let directories = ["/Applications/WezTerm.app/Contents/MacOS"]
             #endif
             guard let wezterm = Proc.locate("wezterm", extra: directories) else {
-                throw SlashCommandError(loc("The wezterm command was not found."))
+                throw SlashCommandError(loc("The wezterm command was not found."), reason: .ioFailed)
             }
             #if os(Windows)
             let pinned = try socket ?? Detector.windowsWezTermSocket(frontPID: target.windowsFrontPID)
@@ -265,7 +285,7 @@ public struct Switcher {
             #if os(macOS)
             return ITermIO(sessionID: sessionID)
             #else
-            throw SlashCommandError(loc("This is not supported on this operating system yet."))
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
             #endif
         }
     }
@@ -301,21 +321,21 @@ public struct Switcher {
 
     private func preset(slot: Int, agent: Agent, requiresModel: Bool) throws -> AgentPreset {
         guard slot >= 1, slot <= config.slots.count else {
-            throw SlashCommandError(loc("There is no preset %@ (there are %@).", slot, config.slots.count))
+            throw SlashCommandError(loc("There is no preset %@ (there are %@).", slot, config.slots.count), reason: .presetInvalid)
         }
         guard let preset = config.slots[slot - 1].preset(for: agent) else {
-            throw SlashCommandError(loc("Preset %@ has no %@ entry.", slot, agent.displayName))
+            throw SlashCommandError(loc("Preset %@ has no %@ entry.", slot, agent.displayName), reason: .presetInvalid)
         }
         // Shared by switching and launching: reject terminal control bytes before either path can send them.
         guard ![preset.model, preset.effort].contains(where: { value in
             value.unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F || (0x80...0x9F).contains($0.value) || $0 == "\\" }
         }) else {
-            throw SlashCommandError(loc("Not switched: preset %@ for %@ contains a control character or a backslash. Fix it in Settings or the presets file.", slot, agent.displayName))
+            throw SlashCommandError(loc("Not switched: preset %@ for %@ contains a control character or a backslash. Fix it in Settings or the presets file.", slot, agent.displayName), reason: .presetInvalid)
         }
         // A chat may take an effort alone, but a preset with neither value would change nothing and still be reported as done.
         if preset.model.trimmingCharacters(in: .whitespaces).isEmpty,
            requiresModel || preset.effort.trimmingCharacters(in: .whitespaces).isEmpty {
-            throw SlashCommandError(loc("Preset %@: enter a model for %@.", slot, agent.displayName))
+            throw SlashCommandError(loc("Preset %@: enter a model for %@.", slot, agent.displayName), reason: .presetInvalid)
         }
         return preset
     }
@@ -344,13 +364,14 @@ public struct Switcher {
 
     /// Send only when the input box is visible: if something like a permission prompt is up, the Enter we send would approve it.
     /// The screen and the draft are read at once.
-    private func readyScreen(_ io: TerminalIO, target: Target) throws -> ScreenSnapshot {
+    func readyScreen(_ io: TerminalIO, target: Target) throws -> ScreenSnapshot {
         // Judging from a stale screen would miss a window that just appeared; always look at the screen as it is now.
         guard let screen = io.freshSnapshot() else {
-            throw SlashCommandError(io.lastFailure ?? Switcher.unreadable(target.host))
+            if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+            throw SlashCommandError(Switcher.unreadable(target.host), reason: .screenUnreadable)
         }
         guard Readiness.inputVisible(agent: target.agent, screen: screen.lines) else {
-            throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", target.agent.displayName))
+            throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", target.agent.displayName), reason: .agentNotReady)
         }
         // An input box on screen does not show whose it is: after Ctrl+Z the agent's last screen can stay above the shell prompt.
         try requireInFront(target)
@@ -359,151 +380,104 @@ public struct Switcher {
 
     /// If `deferFinalCheck` is true, puts the default back only once and returns; the caller shows the notification and then calls `verifyRestore`.
     /// A switch that writes the agent's defaults file, with keepDefaults on, needs that file to be the one this app restores.
-    private func requireRestorableDefaults(_ target: Target) throws {
+    func requireRestorableDefaults(_ target: Target) throws {
         guard config.keepDefaults, !target.defaultsAreLocal else { return }
         if case .orca = target.host {
-            throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Orca terminal runs on another computer, so that default could not be put back. Turn keepDefaults off to switch it there."))
+            throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Orca terminal runs on another computer, so that default could not be put back. Turn keepDefaults off to switch it there."), reason: .defaultsAtRisk)
         }
         if case .ghostty = target.host {
-            throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off."))
+            throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off."), reason: .defaultsAtRisk)
         }
-        throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and WezTerm does not show whether this pane runs on this computer, so that default could not be put back. Use Windows Terminal or Orca, or turn keepDefaults off."))
+        throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and WezTerm does not show whether this pane runs on this computer, so that default could not be put back. Use Windows Terminal or Orca, or turn keepDefaults off."), reason: .defaultsAtRisk)
     }
 
     public func apply(slot: Int, to target: Target, deferFinalCheck: Bool = false) throws -> SwitchResult {
         trace?.mark("ready")
         if case .orcaChat(let sessionID) = target.host {
-            let preset = try preset(slot: slot, agent: target.agent, requiresModel: false)
-            let outcome = try OrcaChatDriver(sessionID: sessionID).apply(preset)
-            return SwitchResult(target: target, slotName: config.slots[slot - 1].name, preset: preset,
-                                warning: nil, confirmations: outcome.confirmations, pendingRestore: nil, chatOutcome: outcome)
-        }
-        let planned = try plan(slot: slot, agent: target.agent)
-        trace?.mark("plan")
-        let raw = try makeIO(target)
-        let io: TerminalIO = trace.map { TracingIO(base: raw, trace: $0) } ?? raw
-
-        if target.agent.usesDriver {
-            try requireRestorableDefaults(target)
-            try requireInFront(target)
-            let traced = trace
-            let timed: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
-            let warning: String?
-            let confirmations: [String]
-            if target.agent == .grok {
-                let outcome = try GrokDriver(io: io, sleep: timed, models: grokModels(), defaults: grokDefaults, keepDefaults: config.keepDefaults).apply(planned.preset)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else if target.agent == .antigravity {
-                let outcome = try AntigravityDriver(io: io, sleep: timed, defaults: antigravityDefaults, keepDefaults: config.keepDefaults).apply(planned.preset)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else {
-                let outcome = try OpenCodeDriver(io: io, sleep: timed, defaults: try openCodeDefaults(for: target), keepDefaults: config.keepDefaults).apply(planned.preset)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
+            do {
+                let preset = try preset(slot: slot, agent: target.agent, requiresModel: false)
+                let outcome = try OrcaChatDriver(sessionID: sessionID).apply(preset)
+                return SwitchResult(target: target, slotName: config.slots[slot - 1].name, preset: preset,
+                                    warning: nil, confirmations: outcome.confirmations, pendingRestore: nil, chatOutcome: outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
             }
-            return SwitchResult(target: target, slotName: planned.slot.name, preset: planned.preset,
-                                warning: warning, confirmations: confirmations, pendingRestore: nil)
         }
-        let first = try readyScreen(io, target: target)
-        // codex can clear and restore the text being typed only up to one line. With several lines the remaining lines would mix with the command, so leave it alone.
-        if target.agent == .codex, let draft = first.draft, draft.contains("\n") {
-            throw SlashCommandError(loc("Not switched: there is a multi-line draft in the Codex input box. Send or clear it, then press again."))
-        }
-
-        let traced = trace
-        let timedSleep: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
-        // In a terminal whose screen lags behind (Ghostty), the claude picker takes 0.5 seconds per step (measured 2.4 to 3.8 seconds).
-        // There, the command approach, which uses the defaults file changing as the signal instead of the screen, is faster.
-        // Where the defaults file may not be the agent's own (Ghostty 1.3), the picker's "this session only" leaves it alone, so the picker is used.
-        if target.agent == .claude, io.screenLagMs > 0, planned.fallback != nil, target.defaultsAreLocal || !config.keepDefaults {
-            try requireRestorableDefaults(target)
-            return try applyCommands(planned, io: io, target: target, screen: first, sleep: timedSleep, deferFinalCheck: deferFinalCheck)
-        }
+        let chosenSlot: Slot
+        let chosenPreset: AgentPreset
+        let raw: TerminalIO
         do {
-            var asked = false
-            var runner = Runner(io: io, sleep: timedSleep, initial: first)
-            runner.onAwaitingUser = { model in asked = true; self.onAwaitingUser?(model) }
-            runner.stillInFront = { self.stillInFront(target) }
-            let confirmations = try runner.run(planned.steps)
-            // If "No, go back" is chosen in the confirmation dialog, claude leaves only "Kept model as …".
-            if asked, !confirmations.contains(where: { $0.hasPrefix("Set model to") }) { throw Runner.declined() }
-            return SwitchResult(target: target, slotName: planned.slot.name, preset: planned.preset,
-                                warning: nil, confirmations: confirmations, pendingRestore: nil)
-        } catch let error as SlashCommandError where error.cleanlyAborted && planned.fallback != nil {
-            // The picker closed and we are back at the input box. Nothing changed, so do it again with commands.
-            trace?.mark("command instead of picker (\(error.logDescription))")
+            let planned = try plan(slot: slot, agent: target.agent)
+            chosenSlot = planned.slot
+            chosenPreset = planned.preset
+            trace?.mark("plan")
+            raw = try makeIO(target)
+        } catch {
+            throw finalize(error, target: target, writes: 0)
         }
-        try requireRestorableDefaults(target)
-        return try applyCommands(planned, io: io, target: target, screen: try readyScreen(io, target: target),
-                                 sleep: timedSleep, deferFinalCheck: deferFinalCheck)
+        let tracedIO: TerminalIO = trace.map { TracingIO(base: raw, trace: $0) } ?? raw
+        let counter = WriteCountingIO(base: tracedIO)
+        let guarded = GuardedIO(base: counter, grammar: AgentGrammars.grammar(for: target.agent),
+                                mode: .audit, trace: trace, onViolation: onGateViolation)
+        let io: TerminalIO = guarded
+        var backedOutWrites: Int?
+
+        do {
+            let traced = trace
+            let timedSleep: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
+            let env = DriverEnv(switcher: self, target: target, slot: chosenSlot, sleep: timedSleep,
+                                deferFinalCheck: deferFinalCheck, onPickerBackout: { backedOutWrites = counter.writes })
+            let outcome = try Agents.driver(for: target.agent).apply(chosenPreset, io: io, env: env)
+            return SwitchResult(target: target, slotName: chosenSlot.name, preset: chosenPreset,
+                                warning: outcome.warning, confirmations: outcome.confirmations,
+                                pendingRestore: outcome.pendingRestore)
+        } catch {
+            throw finalize(error, target: target, writes: counter.writes, backedOutWrites: backedOutWrites)
+        }
     }
 
     /// Leaves the model alone and moves only effort up or down by one step.
     public func stepEffort(up: Bool, on target: Target) throws -> SwitchResult {
         trace?.mark("ready")
         if case .orcaChat(let sessionID) = target.host {
-            let outcome = try OrcaChatDriver(sessionID: sessionID).stepEffort(up: up)
-            let preset = AgentPreset(model: target.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
-            return SwitchResult(target: target, slotName: "", preset: preset,
-                                warning: nil, confirmations: outcome.confirmations, pendingRestore: nil, chatOutcome: outcome)
+            do {
+                let outcome = try OrcaChatDriver(sessionID: sessionID).stepEffort(up: up)
+                let preset = AgentPreset(model: target.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
+                return SwitchResult(target: target, slotName: "", preset: preset,
+                                    warning: nil, confirmations: outcome.confirmations, pendingRestore: nil, chatOutcome: outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
+            }
         }
-        let raw = try makeIO(target)
-        let io: TerminalIO = trace.map { TracingIO(base: raw, trace: $0) } ?? raw
+        let raw: TerminalIO
+        do {
+            raw = try makeIO(target)
+        } catch {
+            throw finalize(error, target: target, writes: 0)
+        }
+        let tracedIO: TerminalIO = trace.map { TracingIO(base: raw, trace: $0) } ?? raw
+        let counter = WriteCountingIO(base: tracedIO)
+        let guarded = GuardedIO(base: counter, grammar: AgentGrammars.grammar(for: target.agent),
+                                mode: .audit, trace: trace, onViolation: onGateViolation)
+        let io: TerminalIO = guarded
         let traced = trace
         let timedSleep: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
-        if target.agent.usesDriver {
-            try requireRestorableDefaults(target)
-            try requireInFront(target)
-            let warning: String?
-            let confirmations: [String]
-            if target.agent == .grok {
-                let outcome = try GrokDriver(io: io, sleep: timedSleep, models: grokModels(), defaults: grokDefaults, keepDefaults: config.keepDefaults).stepEffort(up: up)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else if target.agent == .antigravity {
-                let outcome = try AntigravityDriver(io: io, sleep: timedSleep, defaults: antigravityDefaults, keepDefaults: config.keepDefaults).stepEffort(up: up)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            } else {
-                let outcome = try OpenCodeDriver(io: io, sleep: timedSleep, defaults: try openCodeDefaults(for: target), keepDefaults: config.keepDefaults).stepEffort(up: up)
-                (warning, confirmations) = (outcome.warning, outcome.confirmations)
-            }
-            return SwitchResult(target: target, slotName: "", preset: AgentPreset(model: target.agent.rawValue, effort: up ? loc("one level up") : loc("one level down")),
-                                warning: warning, confirmations: confirmations, pendingRestore: nil)
+        do {
+            let env = DriverEnv(switcher: self, target: target, slot: nil, sleep: timedSleep,
+                                deferFinalCheck: false, onPickerBackout: {})
+            let outcome = try Agents.driver(for: target.agent).stepEffort(up: up, io: io, env: env)
+            let preset = AgentPreset(model: target.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
+            return SwitchResult(target: target, slotName: "", preset: preset,
+                                warning: outcome.warning, confirmations: outcome.confirmations,
+                                pendingRestore: outcome.pendingRestore)
+        } catch {
+            throw finalize(error, target: target, writes: counter.writes)
         }
-        let first = try readyScreen(io, target: target)
-
-        let steps: [Step]
-        let preset: AgentPreset
-        switch target.agent {
-        case .claude:
-            // The current model and effort are only known by opening the picker: open it, move one step, and confirm with "this session only".
-            steps = Plans.claudeEffortStep(up: up, saveAsDefault: !config.keepDefaults, acceptSwitch: config.acceptSwitchPrompt)
-            preset = AgentPreset(model: "claude", effort: up ? loc("one level up") : loc("one level down"))
-        case .codex:
-            if let draft = first.draft, draft.contains("\n") {
-                throw SlashCommandError(loc("Nothing was changed: there is a multi-line draft in the Codex input box. Send or clear it, then press again."))
-            }
-            steps = Plans.codexEffortStep(up: up)
-            preset = AgentPreset(model: "codex", effort: up ? loc("one level up") : loc("one level down"))
-        case .grok, .antigravity, .opencode:
-            preconditionFailure("driver agents are handled above")
-        }
-        var asked = false
-        var runner = Runner(io: io, sleep: timedSleep, initial: first)
-        runner.onAwaitingUser = { value in asked = true; self.onAwaitingUser?(value) }
-        runner.stillInFront = { self.stillInFront(target) }
-        let confirmations = try runner.run(steps)
-        // As in `apply`: when Claude Code's "Change effort level?" dialog was left to the user and "No, go back" was chosen, the
-        // input box comes back with only "Kept model as …". The "Set effort level to …" entry is the app's own record of the step,
-        // made before `s` was pressed, so it proves nothing; only Claude Code's own "Set model to …" answer does.
-        if target.agent == .claude, asked, !confirmations.contains(where: { $0.hasPrefix("Set model to") }) {
-            throw Runner.declined()
-        }
-        return SwitchResult(target: target, slotName: "", preset: preset,
-                            warning: nil, confirmations: confirmations, pendingRestore: nil)
     }
 
     /// Switches with claude's `/model X` and `/effort Y` commands. Both also change the new-session default, so it is put back to its pre-switch value.
-    private func applyCommands(_ planned: Planned, io: TerminalIO, target: Target, screen: ScreenSnapshot,
-                               sleep timedSleep: @escaping (Int) -> Void, deferFinalCheck: Bool) throws -> SwitchResult {
+    func applyClaudeCommands(_ steps: [Step], io: TerminalIO, target: Target, screen: ScreenSnapshot,
+                             sleep timedSleep: @escaping (Int) -> Void, deferFinalCheck: Bool) throws -> DriverOutcome {
         let before = config.keepDefaults ? claudeDefaults.snapshot() : nil
         // If the defaults file cannot be read, the value to put back is unknown; stop before sending anything.
         if let before { try DefaultsFile.refuseIfUnreadable(before, name: "claude") }
@@ -512,12 +486,12 @@ public struct Switcher {
         runner.stillInFront = { self.stillInFront(target) }
         let confirmations: [String]
         do {
-            confirmations = try runner.run(planned.fallback ?? [])
+            confirmations = try runner.run(steps)
         } catch let error as SlashCommandError where error.awaitingUser {
             // No reply came while waiting. If Yes is chosen later, claude writes the default then, and we have already let go; report it as it is.
             // Keep what the first error quoted from the screen (the model claude asks about), so the log still leaves it out.
             let advice = loc("If you confirm now, this model also becomes the default for new sessions and the effort has to be set separately (cancel and press again to get both).")
-            var wrapped = SlashCommandError(error.message + " " + advice).quoting(error.quoted).quotingOutput(error.quotedOutput)
+            var wrapped = SlashCommandError(error.message + " " + advice, reason: error.reason, disposition: .awaitingUser).quoting(error.quoted).quotingOutput(error.quotedOutput)
             wrapped.logMessage = error.logMessage.map { $0 + " " + advice }
             wrapped.awaitingUser = true
             throw wrapped
@@ -545,8 +519,7 @@ public struct Switcher {
                 warning = late
             }
         }
-        return SwitchResult(target: target, slotName: planned.slot.name, preset: planned.preset,
-                            warning: warning, confirmations: confirmations, pendingRestore: pending)
+        return DriverOutcome(confirmations: confirmations, warning: warning, pendingRestore: pending)
     }
 
     /// Waits a moment, checks again that the default is as it was, and puts it back if not. Returns the reason if it cannot be put back.
@@ -619,24 +592,38 @@ public struct Runner {
             values.compactMap { $0 == Step.steppedEffort ? stepped : $0 }
         }
         steps: for step in steps {
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             switch step {
             case .text(let text):
                 try requireInFrontAfterWait()
-                try io.type(text)
+                let isCommit = text == "\r" || text == "s" || (!text.isEmpty && text.allSatisfy { $0.isASCII && $0.isNumber })
+                if isCommit {
+                    try io.sendCommit(text, expect: { $0.isPicker })
+                } else {
+                    try io.sendText(text)
+                }
                 let line = text.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }.map(String.init).joined()
                 if line.hasPrefix("/") { typedCommand = line }
             case .key(let key):
                 try requireInFrontAfterWait()
-                try io.press(key)
+                switch key {
+                case .enter:
+                    try io.sendCommit(.enter, expect: { $0.isInput || $0.isPicker })
+                case .escape:
+                    try io.sendCancel(.escape, expect: { $0.isPicker })
+                case .up, .down, .left, .right:
+                    try io.sendNavigate(key)
+                default:
+                    try io.press(key)
+                }
             case .wait(let ms):
                 sleep(ms)
             case .expectDraft(let text, let timeoutMs, let failure):
                 try expectDraft(text, timeoutMs: timeoutMs, failure: failure)
-            case .expect(let needle, let bottom, let timeoutMs, let abort, let failure):
+            case .expect(let needle, let bottom, let timeoutMs, let abort, let failure, let reason):
                 if try !waitFor(needle, bottom: bottom, timeoutMs: timeoutMs) {
                     _ = try? run(abort)
-                    throw SlashCommandError(failure)
+                    throw SlashCommandError(failure, reason: reason)
                 }
             case .expectPicker(let header, let footer, let timeoutMs, let abort, let failure):
                 let shown = try poll(timeoutMs: timeoutMs) { lines in
@@ -647,9 +634,9 @@ public struct Runner {
                     // If the window is low, the picker's bottom hint line is cut off and we cannot recognize it although it is open. If the header and the cursor row are visible, it is that picker:
                     // close it instead of ending with it left open (before, it said "did not open" and left the picker; measured 2026-10-12).
                     if let header, let lines = io.screen(), Picker.clipped(lines, header: header) {
-                        try io.press(.escape)
+                        try io.sendCancel(.escape, expect: { $0.isPicker })
                         _ = try poll(timeoutMs: 1500) { !Picker.clipped($0, header: header) }
-                        var error = SlashCommandError(loc("Nothing was changed: the window is too low to show the whole model picker. Make it taller, then press again."))
+                        var error = SlashCommandError(loc("Nothing was changed: the window is too low to show the whole model picker. Make it taller, then press again."), reason: .agentUIChanged)
                         if let after = io.screen(), !Picker.clipped(after, header: header), !Picker.isOpen(after),
                            Readiness.claudePromptVisible(after) || Readiness.codexComposerVisible(after) {
                             error.cleanlyAborted = true
@@ -657,12 +644,15 @@ public struct Runner {
                         throw error
                     }
                     _ = try? run(abort)
-                    throw SlashCommandError(failure)
+                    throw SlashCommandError(failure, reason: .agentUIChanged)
                 }
             case .arm:
                 armedStamp = stamp?() ?? nil
                 // The baseline is read now; an older screen could hide a result line that is already there.
-                guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+                guard let lines = io.screen() else {
+                    if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                    throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+                }
                 armedLines = lines
             case .expectResult(let prefix, let command, let acceptSwitchTo, let timeoutMs, let failure):
                 if io.screenLagMs > 0, stamp != nil {
@@ -690,7 +680,10 @@ public struct Runner {
                 case .failed: throw try aborted(abort, failure)
                 }
             case .expectCurrentRow(let abort, let failure):
-                guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+                guard let lines = io.screen() else {
+                    if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                    throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+                }
                 let rows = Picker.rows(lines)
                 guard let cursor = rows.first(where: \.selected), cursor.current else {
                     throw try aborted(abort, failure)
@@ -702,14 +695,14 @@ public struct Runner {
                     // Record the value seen here, in case the result line after the picker closes does not show the effort.
                     confirmations.append("Set effort level to \(level)")
                 case .stopped(let reason, let atEdge, let log):
-                    var error = try aborted(abort, reason)
+                    var error = try aborted(abort, reason, reason: atEdge ? .agentRefused : .agentUIChanged)
                     if error.message == reason, let log { error.logMessage = log }
                     error.nothingToDo = atEdge
                     throw error
                 }
             case .stepRow(let up, let timeoutMs, let abort):
                 if case .stopped(let reason, let atEdge, let log) = try stepRow(up: up, timeoutMs: timeoutMs) {
-                    var error = try aborted(abort, reason)
+                    var error = try aborted(abort, reason, reason: atEdge ? .agentRefused : .agentUIChanged)
                     if error.message == reason, let log { error.logMessage = log }
                     error.nothingToDo = atEdge
                     throw error
@@ -724,9 +717,10 @@ public struct Runner {
                     throw Runner.declined()
                 case .timedOut:
                     if let asking = io.screen().flatMap(ClaudeScreen.switchPrompt) { throw Runner.awaitingSwitch(asking) }
-                    if let reason = io.lastFailure { throw SlashCommandError(reason) }
+                    if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
                     _ = try? run(abort)
-                    throw SlashCommandError(io.lastFailure ?? failure)
+                    if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
+                    throw SlashCommandError(failure, reason: .agentUIChanged)
                 }
             case .closePicker:
                 try closePicker()
@@ -747,7 +741,10 @@ public struct Runner {
         if !unseen.isEmpty {
             // Other claude sessions also write the defaults file, so the file changing alone does not prove «our command» ran.
             // Read a fresh screen once at the end and count it as success only if the result line made this time is «visible».
-            guard let snap = freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Could not read the terminal screen, so the result could not be checked.")) }
+            guard let snap = freshSnapshot() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Could not read the terminal screen, so the result could not be checked."), reason: .screenUnreadable)
+            }
             let before = initial?.lines ?? []
             for (prefix, command) in unseen {
                 let now = ClaudeScreen.results(snap.lines, prefix: prefix)
@@ -757,7 +754,7 @@ public struct Runner {
                     // Even if the same switch is repeated and the number of lines is unchanged, that reply is below the command we typed.
                     confirmations.append(reply)
                 } else {
-                    throw SlashCommandError(loc("The command was sent, but Claude Code's result line (%@ …) is not on screen. Check on screen whether it changed.", prefix))
+                    throw SlashCommandError(loc("The command was sent, but Claude Code's result line (%@ …) is not on screen. Check on screen whether it changed.", prefix), reason: .agentUIChanged)
                 }
             }
         }
@@ -789,7 +786,10 @@ public struct Runner {
             }
             let elapsed = max(Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000), simulated)
             if clock.elapsedMs() >= io.screenLagMs {
-                guard let snap = io.snapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+                guard let snap = io.snapshot() else {
+                    if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                    throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+                }
                 clock.reset()
                 // The file did not change, but this command's result newly appeared on screen.
                 let matched = ClaudeScreen.results(snap.lines, prefix: prefix)
@@ -811,7 +811,7 @@ public struct Runner {
                     goneAt = goneAt ?? elapsed
                 }
             }
-            if elapsed >= deadline { throw awaiting.map(Runner.awaitingSwitch) ?? SlashCommandError(failure) }
+            if elapsed >= deadline { throw awaiting.map(Runner.awaitingSwitch) ?? SlashCommandError(failure, reason: .agentUIChanged) }
             sleep(15)
             simulated += 15
             clock.slept += 15
@@ -828,7 +828,8 @@ public struct Runner {
         while true {
             // A terminal whose screen lags behind (Ghostty) could show the box from before the keys arrived.
             guard let snap = io.screenLagMs > 0 ? freshSnapshot() : io.snapshot() else {
-                throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen."))
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
             }
             if shown(snap) == text, ClaudeScreen.typedCommandVisible(snap.lines) { return }
             last = snap
@@ -841,13 +842,13 @@ public struct Runner {
         if let before = initial.flatMap(shown), !before.isEmpty, shown(last) == before + text, Readiness.claudePromptVisible(last.lines) {
             try io.press(.backspace, count: text.count)
         }
-        throw SlashCommandError(failure)
+        throw SlashCommandError(failure, reason: .agentUIChanged)
     }
 
     /// After waiting for the user, a key goes only to the same agent process still in front.
     private func requireInFrontAfterWait() throws {
         guard waitFlag.waited, !stillInFront() else { return }
-        throw SlashCommandError(loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent."))
+        throw SlashCommandError(loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent."), reason: .targetMoved)
     }
 
     /// A reply directly below the command that is not what we were waiting for.
@@ -855,19 +856,19 @@ public struct Runner {
         // Cancelling in the confirmation dialog makes claude leave "Kept model as …": that is the user's choice, not a refusal.
         if reply.hasPrefix("Kept model as") { return declined() }
         let shown = String(reply.prefix(120))
-        return SlashCommandError(loc("Claude Code did not accept it: %@", shown)).quoting([shown])
+        return SlashCommandError(loc("Claude Code did not accept it: %@", shown), reason: .agentRefused).quoting([shown])
     }
 
     /// The user chose "No, go back" in the confirmation dialog.
     static func declined() -> SlashCommandError {
-        var error = SlashCommandError(loc("Nothing was changed: the confirmation was cancelled."))
+        var error = SlashCommandError(loc("Nothing was changed: the confirmation was cancelled."), reason: .agentRefused, disposition: .nothingToDo)
         error.nothingToDo = true
         return error
     }
 
     /// claude is asking whether to change the model; we do not answer and hand it to the user.
     static func awaitingSwitch(_ model: String) -> SlashCommandError {
-        var error = SlashCommandError(loc("Claude Code is asking whether to switch to %@ (it re-reads the conversation). Press Enter to switch.", model)).quoting([model])
+        var error = SlashCommandError(loc("Claude Code is asking whether to switch to %@ (it re-reads the conversation). Press Enter to switch.", model), reason: .agentNotReady, disposition: .awaitingUser).quoting([model])
         error.awaitingUser = true
         return error
     }
@@ -885,7 +886,7 @@ public struct Runner {
             guard let fresh = io.freshSnapshot(), ClaudeScreen.switchPrompt(fresh.lines) == asked else { return false }
         }
         try requireInFrontAfterWait()
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isConfirm })
         return true
     }
 
@@ -906,7 +907,10 @@ public struct Runner {
         var goneAt: Int?
         var deadline = timeoutMs
         while true {
-            guard let snap = io.snapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+            guard let snap = io.snapshot() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+            }
             let elapsed = max(Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000), simulated)
 
             let stampChanged = stamp != nil && (stamp?() ?? nil) != armedStamp
@@ -940,7 +944,7 @@ public struct Runner {
                 let reply = command != nil ? ClaudeScreen.commandReply(snap.lines, command: command) : nil
                 let shown = reply.flatMap { $0 != repliedBefore ? String($0.prefix(80)) : nil }
                 let detail = shown.map { " (claude: \($0))" } ?? ""
-                throw SlashCommandError(failure + detail).quoting(shown.map { [$0] } ?? [])
+                throw SlashCommandError(failure + detail, reason: .agentUIChanged).quoting(shown.map { [$0] } ?? [])
             }
             sleep(40)
             simulated += 40
@@ -975,7 +979,10 @@ public struct Runner {
         let started = DispatchTime.now()
         var simulated = 0
         while true {
-            guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+            guard let lines = io.screen() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+            }
             if condition(lines) { return true }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { return false }
@@ -990,13 +997,13 @@ public struct Runner {
     // MARK: picker
 
     /// Runs the cleanup steps and, if the picker closed and we are back at the input box, marks the failure as one that «backed out cleanly».
-    private func aborted(_ abort: [Step], _ failure: String) throws -> SlashCommandError {
+    private func aborted(_ abort: [Step], _ failure: String, reason: SlashCommandError.Reason = .agentUIChanged) throws -> SlashCommandError {
         // A failed target check sends nothing more and is the real reason the step failed.
-        if let reason = io.lastFailure { return SlashCommandError(reason) }
+        if let ioFailure = io.lastFailure { return SlashCommandError(ioFailure, reason: .targetMoved) }
         // A cleanup step that failed (a screen it could not read) ends here: the screen after it is not taken as a clean way back.
-        do { try run(abort) } catch let stopped as SlashCommandError { return stopped } catch { return SlashCommandError(failure) }
-        if let reason = io.lastFailure { return SlashCommandError(reason) }
-        var error = SlashCommandError(failure)
+        do { try run(abort) } catch let stopped as SlashCommandError { return stopped } catch { return SlashCommandError(failure, reason: reason) }
+        if let ioFailure = io.lastFailure { return SlashCommandError(ioFailure, reason: .targetMoved) }
+        var error = SlashCommandError(failure, reason: reason)
         if let lines = io.screen(), !Picker.isOpen(lines),
            Readiness.claudePromptVisible(lines) || Readiness.codexComposerVisible(lines) {
             error.cleanlyAborted = true
@@ -1029,7 +1036,7 @@ public struct Runner {
         }
         if !found, let via {
             guard try moveCursor(to: via, timeoutMs: timeoutMs) else { return false }
-            try io.press(.enter)
+            try io.sendCommit(.enter, expect: { $0.isPicker })
             let entered = try poll(timeoutMs: timeoutMs) { Picker.index(of: label, in: Picker.rows($0)) != nil }
             guard entered else { return false }
         }
@@ -1043,11 +1050,14 @@ public struct Runner {
     private func scroll(to label: String, timeoutMs: Int) throws -> Bool {
         func cursor(_ lines: [String]) -> Int? { Picker.rows(lines).first(where: \.selected)?.number }
         func step(_ key: Key, from number: Int) throws -> Bool {
-            try io.press(key)
+            try io.sendNavigate(key)
             return try poll(timeoutMs: min(timeoutMs, 700)) { lines in cursor(lines).map { $0 != number } ?? false }
         }
         func read() throws -> [String] {
-            guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+            guard let lines = io.screen() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+            }
             return lines
         }
         for _ in 0..<40 {
@@ -1068,13 +1078,16 @@ public struct Runner {
     /// Until the cursor is on the `label` row: read the cursor row from the screen, send up or down by the difference, and see that the cursor «has arrived».
     private func moveCursor(to label: String, timeoutMs: Int) throws -> Bool {
         for _ in 0..<4 {
-            guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+            guard let lines = io.screen() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+            }
             let rows = Picker.rows(lines)
             guard let target = Picker.index(of: label, in: rows),
                   let cursor = rows.firstIndex(where: \.selected) else { return false }
             if target == cursor { return true }
             let key = target > cursor ? Key.down : Key.up
-            try io.press(key, count: abs(target - cursor))
+            try io.sendNavigate(key, count: abs(target - cursor))
             // Recalculating before the screen catches up would move twice; move on after seeing it arrive.
             let arrived = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
                 let now = Picker.rows(lines)
@@ -1114,7 +1127,7 @@ public struct Runner {
             var presses = 0
             while let now = current, now != wanted {
                 guard presses < 8 else { return .blocked }   // if it is not found after a full cycle, the model does not have that step
-                try io.press(key)
+                try io.sendNavigate(key)
                 presses += 1
                 var seen: String?
                 let moved = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
@@ -1159,7 +1172,7 @@ public struct Runner {
         let order = Picker.claudeEffortOrder
         let edge = up ? order.last : order.first
         if now == edge { let end = SlashCommandError.alreadyAtEnd(up: up, level: now); return .stopped(end.message, atEdge: true, log: end.log) }
-        try io.press(up ? .right : .left)
+        try io.sendNavigate(up ? .right : .left)
         var after: String?
         let moved = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
             after = Picker.claudeEffort(lines)
@@ -1175,7 +1188,7 @@ public struct Runner {
         }
         // In a model with few steps it wraps earlier than the end we know. If it crossed to the other side, put it back and report that it is the end.
         if let from = order.firstIndex(of: now), let to = order.firstIndex(of: after), (to > from) != up {
-            try io.press(up ? .left : .right)
+            try io.sendNavigate(up ? .left : .right)
             _ = try poll(timeoutMs: min(timeoutMs, 1000)) { Picker.claudeEffort($0) == now }
             let end = SlashCommandError.alreadyAtEnd(up: up, level: now)
             return .stopped(end.message, atEdge: true, log: end.log)
@@ -1214,7 +1227,7 @@ public struct Runner {
             // This is the last of this list; the next step is the first row below More reasoning….
             guard moreIndex != nil else { return edge(rows[current].label) }
             guard try moveCursor(to: more, timeoutMs: timeoutMs) else { return .stopped(loc("Could not move the cursor in the Codex effort list.")) }
-            try io.press(.enter)
+            try io.sendCommit(.enter, expect: { $0.isPicker })
             var inner: [Picker.Row] = []
             guard try poll(timeoutMs: timeoutMs, { lines in
                 inner = Picker.rows(lines)
@@ -1225,7 +1238,7 @@ public struct Runner {
 
         // The current value is below More reasoning… (Max · Ultra).
         guard try moveCursor(to: more, timeoutMs: timeoutMs) else { return .stopped(loc("Could not move the cursor in the Codex effort list.")) }
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isPicker })
         var inner: [Picker.Row] = []
         guard try poll(timeoutMs: timeoutMs, { lines in
             inner = Picker.rows(lines)
@@ -1240,7 +1253,7 @@ public struct Runner {
         }
         // This is the first row of the lower list; one step down is the last row of the outer list (Extra high).
         guard let last = plain.last else { return edge(inner[at].label) }
-        try io.press(.escape)
+        try io.sendCancel(.escape, expect: { $0.isPicker })
         guard try poll(timeoutMs: timeoutMs, { Picker.open($0)?.header.hasPrefix("Select Reasoning Level") == true }) else {
             return .stopped(loc("Could not get back to the Codex effort list."))
         }
@@ -1264,7 +1277,10 @@ public struct Runner {
         while true {
             let snapshot = firstRead && fresh ? freshSnapshot() : io.snapshot()
             firstRead = false
-            guard let snap = snapshot else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+            guard let snap = snapshot else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
+            }
             let draftBack = draftBefore.isEmpty || !draft(snap).isEmpty
             if !Picker.isOpen(snap.lines), Readiness.inputVisible(agent: agent, screen: snap.lines), draftBack { return .ready }
             if !accepted, try acceptSwitch(snap.lines, to: acceptSwitchTo) { accepted = true }
@@ -1288,20 +1304,21 @@ public struct Runner {
     /// Presses Esc only while the picker is visible. Re-reads the screen after each press.
     private func closePicker() throws {
         for _ in 0..<4 {
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             guard let lines = io.screen() else {
-                throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen."))
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
             }
             let before = Picker.rows(lines)
             if before.isEmpty {
                 // A picker with its bottom hint line cut off is also a picker: in a low window, when the effort description gets long (`Max` adds two more lines), the hint line
                 // is pushed off the screen (measured 2026-10-13: in a 16-line window we ended with a picker left open that way). If the header and cursor row are visible, close it.
                 guard let header = Picker.headers.first(where: { Picker.clipped(lines, header: $0) }) else { return }
-                try io.press(.escape)
+                try io.sendCancel(.escape, expect: { $0.isPicker })
                 _ = try poll(timeoutMs: 800) { !Picker.clipped($0, header: header) }
                 continue
             }
-            try io.press(.escape)
+            try io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try poll(timeoutMs: 800) { Picker.rows($0) != before }
         }
     }

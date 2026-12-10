@@ -87,8 +87,9 @@ public struct GhosttyIO: TerminalIO {
         let result = GhosttyIO.osascript(script)
         guard result.ok, result.out.trimmingCharacters(in: .whitespacesAndNewlines) == "true" else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
+            let moved = detail.isEmpty || detail.contains(gone)
             let reason = detail.isEmpty ? loc("The target terminal is no longer in the front window") : detail
-            throw SlashCommandError(loc("Could not type into Ghostty: %@", reason)).quotingOutput(detail.isEmpty ? [] : [detail])
+            throw SlashCommandError(loc("Could not type into Ghostty: %@", reason), reason: moved ? .targetMoved : .ioFailed).quotingOutput(detail.isEmpty ? [] : [detail])
         }
     }
 
