@@ -2,6 +2,10 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Windows Orca target safety**: refuse to send keys when Orca's state database has split `workspaceSession` into `profile_state_document_parts_meta` (Orca 1.4.255 and later, where the legacy `profile_state_documents` row is stale) or when that authority check cannot be read, reporting a clear message instead of targeting a hidden tab or misreporting a non-terminal tab. Earlier versions (1.4.254 and earlier) continue to use the legacy row.
+
 ## 1.0.5
 
 - **Orca 1.4.297+ pill tabs (macOS)**: tab strip detection now recognises Orca's pill-styled tabs (`h-pill` + `bg-pill-active-bg` / `bg-pill-bg`, fixing `could not tell which Orca tab is on screen` on Orca 1.4.297–1.4.302) while excluding sidebar rail buttons that reuse `bg-pill-*` without `h-pill`.

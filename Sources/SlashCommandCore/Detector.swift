@@ -191,23 +191,81 @@ public enum OrcaState {
         return supportDirectory.appendingPathComponent("profiles/\(profile)/profile-state.db")
     }
 
+    /// Refusal when Orca's state database does not authoritatively record the visible tab (Orca 1.4.255+ splits
+    /// `workspaceSession` into `profile_state_document_parts_meta`, leaving the legacy row stale).
+    public static var unreadableVisibleTabRefusal: String {
+        loc("Not sent: this version of Orca does not save the visible tab where Slash Command can read it. Use Windows Terminal or WezTerm instead.")
+    }
+
+    private struct PartsTableAnswer: Decodable { let table: Int }
+    private struct SessionPartsAnswer: Decodable { let parts: Int }
+
+    private static let partsTableQuery = """
+    select json_object('table', (select count(*) from sqlite_master where type = 'table' and name = 'profile_state_document_parts_meta'))
+    """
+
+    private static let workspaceSessionPartsQuery = """
+    select json_object('parts', count(*)) from profile_state_document_parts_meta where domain = 'workspaceSession'
+    """
+
+    private static func partsTableCount(from answer: String?) -> Int? {
+        guard let answer,
+              let parsed = try? JSONDecoder().decode(PartsTableAnswer.self, from: Data(answer.utf8)),
+              parsed.table == 0 || parsed.table == 1 else {
+            return nil
+        }
+        return parsed.table
+    }
+
+    /// Whether `profile_state_documents` (`workspaceSession`) is still authoritative.
+    /// Returns `true` when the split-parts metadata table is absent or has no `workspaceSession` row,
+    /// `false` when `workspaceSession` is split into parts (Orca 1.4.255+), and `nil` when either answer is unreadable.
+    static func legacyRowIsAuthoritative(tableAnswer: String?, partsAnswer: String? = nil) -> Bool? {
+        guard let tableCount = partsTableCount(from: tableAnswer) else { return nil }
+        if tableCount == 0 { return true }
+        guard let partsAnswer,
+              let parsed = try? JSONDecoder().decode(SessionPartsAnswer.self, from: Data(partsAnswer.utf8)),
+              parsed.parts >= 0 else {
+            return nil
+        }
+        return parsed.parts == 0
+    }
+
     public static func active() throws -> Active {
         #if os(Windows)
         let database = try databaseURL()
         #else
         let database = databaseURL()
         #endif
+        return try active { sql in
+            #if os(Windows)
+            return WindowsOrcaState.query(database: database.path, sql: sql)
+            #else
+            return Proc.run("/usr/bin/sqlite3", ["-readonly", "file:\(database.path)?mode=ro", sql], timeout: 5)
+            #endif
+        }
+    }
+
+    static func active(runQuery: (String) -> ProcResult) throws -> Active {
+        let tableResult = runQuery(partsTableQuery)
+        let tableAnswer = tableResult.ok ? tableResult.out : nil
+        let partsAnswer: String?
+        if partsTableCount(from: tableAnswer) == 1 {
+            let partsResult = runQuery(workspaceSessionPartsQuery)
+            partsAnswer = partsResult.ok ? partsResult.out : nil
+        } else {
+            partsAnswer = nil
+        }
+        guard legacyRowIsAuthoritative(tableAnswer: tableAnswer, partsAnswer: partsAnswer) == true else {
+            throw SlashCommandError(unreadableVisibleTabRefusal, reason: .targetAmbiguous)
+        }
         let query = """
         select json_object('worktree', json_extract(payload, '$.activeWorktreeId'), \
         'tab', json_extract(payload, '$.activeTabId'), \
         'host', json_extract(payload, '$.activeWorkspaceExecutionHostId')) \
         from profile_state_documents where domain = 'workspaceSession'
         """
-        #if os(Windows)
-        let result = WindowsOrcaState.query(database: database.path, sql: query)
-        #else
-        let result = Proc.run("/usr/bin/sqlite3", ["-readonly", "file:\(database.path)?mode=ro", query], timeout: 5)
-        #endif
+        let result = runQuery(query)
         guard result.ok else {
             throw SlashCommandError(loc("Could not work out which Orca workspace is on screen (an Orca update may have changed how it stores its state)."), reason: .targetAmbiguous)
         }

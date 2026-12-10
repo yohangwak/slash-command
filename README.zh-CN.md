@@ -11,7 +11,7 @@
 
 Slash Command 是一款 macOS 菜单栏应用,也是一款 Windows 托盘应用。在终端里按下 **⌥⌘1 … ⌥⌘9**(Windows 上为 **Shift+Alt+1 … 9**),最前面会话中的智能体就会切换到对应预设的 **模型 + effort**。**⌥⌘=** 和 **⌥⌘-** 可以把 effort 调高或调低一级。
 
-它支持 **Claude Code、Codex、Grok、Antigravity 和 OpenCode**,在 macOS 上可用于 **Ghostty、Orca、iTerm2、WezTerm 和 kitty**,在 Windows 上可用于 **Windows Terminal、Orca 和 WezTerm**。
+它支持 **Claude Code、Codex、Grok、Antigravity 和 OpenCode**,在 macOS 上可用于 **Ghostty、Orca、iTerm2、WezTerm 和 kitty**,在 Windows 上可用于 **Windows Terminal、WezTerm 和 Orca（1.4.254 及更早版本）**。
 在 macOS 上，它也支持 Orca 聊天界面中的全部五个代理（Claude Code、Codex、Grok、Antigravity 和 OpenCode）。
 
 - **一次按键**,不必再输入 `/model`、找到对应的选项、再设置 effort。
@@ -145,7 +145,7 @@ Windows:
 | 终端 | 说明 |
 |---|---|
 | Windows Terminal | 无需设置。不支持从 Windows Terminal 外部移交过来的窗格(例如从开始菜单打开、由 Windows 交给 Windows Terminal 的 shell) |
-| Orca | 无需设置 |
+| Orca | 无需设置。仅支持 Orca 1.4.254 及更早版本（1.4.255 及更高版本不再更新旧状态行，因此在 Windows 上会拒绝发送） |
 | WezTerm | 无需设置。不支持运行 WSL、tmux 或 SSH 的窗格。Grok、Antigravity 和 OpenCode 只有在关闭 `keepDefaults` 时才会在这里切换 |
 
 在 Windows 上,不支持以管理员身份运行的窗口、WSL、tmux、Warp 和 VS Code 终端。在 Windows 上,OpenCode 只有在关闭 `keepDefaults` 时才会切换。

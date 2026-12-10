@@ -11,7 +11,7 @@
 
 Slash Command は macOS のメニューバーアプリ、そして Windows のトレイアプリです。ターミナルで **⌥⌘1 … ⌥⌘9**(Windows では **Shift+Alt+1 … 9**)を押すと、最前面のセッションのエージェントがそのプリセットの **モデル + effort** に切り替わります。**⌥⌘=** と **⌥⌘-** は effort を一段階上げ下げします。
 
-**Claude Code、Codex、Grok、Antigravity、OpenCode** に対応し、macOS では **Ghostty、Orca、iTerm2、WezTerm、kitty**、Windows では **Windows Terminal、Orca、WezTerm** で動作します。
+**Claude Code、Codex、Grok、Antigravity、OpenCode** に対応し、macOS では **Ghostty、Orca、iTerm2、WezTerm、kitty**、Windows では **Windows Terminal、WezTerm、Orca（1.4.254 以前）** で動作します。
 macOS では、Orca のチャット UI でも 5 つのエージェント（Claude Code、Codex、Grok、Antigravity、OpenCode）すべてに対応します。
 
 - `/model` を入力して、該当の行を探し、effort を設定する代わりに、**キー一つ**で済みます。
@@ -145,7 +145,7 @@ Windows:
 | ターミナル | 備考 |
 |---|---|
 | Windows Terminal | 設定不要。Windows Terminal の外から引き渡されたペイン(スタートメニューから開いたシェルを Windows が Windows Terminal に渡した場合)には対応していません |
-| Orca | 設定不要 |
+| Orca | 設定不要。Orca 1.4.254 以前のみ対応します（1.4.255 以降は従来の状態行が更新されないため Windows では送信を拒否します） |
 | WezTerm | 設定不要。WSL・tmux・SSH を実行しているペインには対応していません。Grok、Antigravity、OpenCode は `keepDefaults` をオフにした場合のみ切り替えます |
 
 Windows では、管理者として実行したウィンドウ、WSL、tmux、Warp、VS Code のターミナルには対応していません。Windows で OpenCode を切り替えるには `keepDefaults` をオフにしてください。

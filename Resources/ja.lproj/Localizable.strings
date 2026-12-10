@@ -148,6 +148,7 @@
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "送信しませんでした: 画面上の Orca のタブが、Orca が示すこのワークスペースのタブ一覧と一致しないため、表示中のターミナルを特定できません。";
 "Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked." = "送信しませんでした: そのセッションが iTerm2 の最前面のウインドウにないため、入力ブロードキャスト(Broadcast Input)がオフかどうかを確認できません。";
 "Not sent: this Orca workspace runs on another computer that Orca is paired with. Slash Command switches agents only in workspaces that run on this computer." = "送信しませんでした: この Orca ワークスペースは、Orca とペアリングされた別のコンピューターで動いています。Slash Command がエージェントを切り替えるのは、このコンピューターで動くワークスペースだけです。";
+"Not sent: this version of Orca does not save the visible tab where Slash Command can read it. Use Windows Terminal or WezTerm instead." = "送信しませんでした: このバージョンの Orca は、表示中のタブを Slash Command が読み取れる場所に保存しません。代わりに Windows Terminal または WezTerm を使ってください。";
 "Not sent: this tmux pane is in copy mode, so the keys would not reach the agent. Press q to leave it, then press again." = "送信しませんでした：この tmux ペインはコピーモードのため、キーがエージェントに届きません。q を押して終了してから、もう一度押してください。";
 "Not sent: tmux `synchronize-panes` is on in this window, so the keys would go to its other panes too. Turn it off, then press again." = "送信しませんでした: この tmux ウィンドウで `synchronize-panes` がオンのため、ほかのペインにも同じ入力が届きます。オフにしてからもう一度押してください。";
 "Not set" = "未設定";

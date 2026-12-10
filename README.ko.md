@@ -11,7 +11,7 @@
 
 Slash Command 는 macOS 메뉴 막대 앱이자 Windows 트레이 앱입니다. 터미널에서 **⌥⌘1 … ⌥⌘9**(Windows 에서는 **Shift+Alt+1 … 9**) 를 누르면 맨 앞 세션의 에이전트가 그 번호 프리셋의 **모델 + effort** 로 바뀝니다. **⌥⌘=** 와 **⌥⌘-** 는 effort 만 한 단계 올리고 내립니다.
 
-**Claude Code, Codex, Grok, Antigravity, OpenCode** 를 macOS 에서는 **Ghostty, Orca, iTerm2, WezTerm, kitty**, Windows 에서는 **Windows Terminal, Orca, WezTerm** 에서 지원합니다.
+**Claude Code, Codex, Grok, Antigravity, OpenCode** 를 macOS 에서는 **Ghostty, Orca, iTerm2, WezTerm, kitty**, Windows 에서는 **Windows Terminal, WezTerm, Orca(1.4.254 이하)** 에서 지원합니다.
 macOS 에서는 Orca 의 채팅 UI 에서도 다섯 에이전트(Claude Code, Codex, Grok, Antigravity, OpenCode)를 모두 지원합니다.
 
 - **키 한 번.** `/model` 을 치고, 행을 찾고, effort 를 맞추는 일을 대신합니다.
@@ -145,7 +145,7 @@ Windows:
 | 터미널 | 참고 |
 |---|---|
 | Windows Terminal | 설정할 것 없음. Windows Terminal 밖에서 열어 넘겨받은 칸(시작 메뉴에서 연 셸을 Windows 가 Windows Terminal 에 넘긴 경우)은 지원하지 않습니다 |
-| Orca | 설정할 것 없음 |
+| Orca | 설정할 것 없음. Orca 1.4.254 이하만 지원합니다(1.4.255 이상에서는 Orca 가 기존 상태 행을 갱신하지 않아 Windows 에서 전송을 거부합니다) |
 | WezTerm | 설정할 것 없음. WSL·tmux·SSH 를 돌리는 칸은 지원하지 않습니다. Grok, Antigravity, OpenCode 는 `keepDefaults` 를 꺼야 전환합니다 |
 
 Windows 에서는 관리자 권한으로 띄운 창, WSL, tmux, Warp, VS Code 터미널을 지원하지 않습니다. Windows 에서 OpenCode 는 `keepDefaults` 를 꺼야 전환합니다.
