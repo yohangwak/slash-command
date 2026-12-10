@@ -468,8 +468,17 @@ public enum OrcaView {
         return Strip.Tab(title: title, truncated: truncated, active: isActive(classes))
     }
 
-    /// The class names Orca 1.4.256 and later put on every tab button: `bg-tab-active` on the visible tab, `bg-tab-inactive` on the others.
+    /// The class names Orca 1.4.256–1.4.296 put on every tab button: `bg-tab-active` on the visible tab, `bg-tab-inactive` on the others.
     static let tabClasses: Set<String> = ["bg-tab-active", "bg-tab-inactive"]
+    /// The class names Orca 1.4.297+ put on every pill-styled tab button alongside `h-pill`.
+    /// Requiring `h-pill` excludes sidebar/rail buttons that reuse `bg-pill-active-bg` / `bg-pill-bg` with `h-7` or `size-7`.
+    static let pillTabClasses: Set<String> = ["bg-pill-active-bg", "bg-pill-bg"]
+
+    /// Whether an element's DOM class list marks it as an Orca tab button (either legacy tab styling or 1.4.297+ pill tabs).
+    static func isTabElement(classes: [String]) -> Bool {
+        if !tabClasses.isDisjoint(with: classes) { return true }
+        return classes.contains("h-pill") && !pillTabClasses.isDisjoint(with: classes)
+    }
 
     /// A tab button read from its parts, in any interface language.
     ///
@@ -482,7 +491,7 @@ public enum OrcaView {
     ///   - texts: the texts directly inside the element (`AXStaticText` values).
     ///   - buttonLabels: the labels of the buttons directly inside it.
     static func tab(classes: [String], texts: [String], buttonLabels: [String]) -> Strip.Tab? {
-        guard !tabClasses.isDisjoint(with: classes) else { return nil }
+        guard isTabElement(classes: classes) else { return nil }
         let labels = buttonLabels.map { " \(normalized($0)) " }
         let named = texts.map(withoutEllipsis).filter { text in
             let words = normalized(text.title)
@@ -498,14 +507,19 @@ public enum OrcaView {
     /// (a pinned tab has no close button; a file tab's close button names no title). Leaving it out could let the other tabs match a
     /// workspace and pick a hidden terminal.
     static func tab(classes: [String], texts: [String], buttonLabels: [String], label: String) -> Strip.Tab? {
-        guard !tabClasses.isDisjoint(with: classes) else { return tab(fromLabel: label, classes: classes) }
+        if !isTabElement(classes: classes) {
+            guard pillTabClasses.isDisjoint(with: classes) else { return nil }
+            return tab(fromLabel: label, classes: classes)
+        }
         return tab(classes: classes, texts: texts, buttonLabels: buttonLabels)
             ?? tab(fromLabel: label, classes: classes)
             ?? Strip.Tab(title: "", truncated: false, active: isActive(classes), closeNamesTitle: false)
     }
 
     private static func isActive(_ classes: [String]) -> Bool {
-        classes.contains("text-foreground") || classes.contains("text-tab-active-foreground")
+        classes.contains("text-foreground")
+            || classes.contains("text-tab-active-foreground")
+            || (classes.contains("h-pill") && classes.contains("bg-pill-active-bg"))
     }
 
     private static func withoutEllipsis(_ text: String) -> (title: String, truncated: Bool) {

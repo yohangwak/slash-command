@@ -424,4 +424,78 @@ final class OrcaMixedTabsTests: XCTestCase {
         XCTAssertEqual(OrcaView.resolve(strip: shown, layouts: layouts([("t1", "Terminal 1")]), session: listed(session)),
                        .tab(.init(worktreeID: worktree, tabID: "t1")))
     }
+
+    func testReadsOrca14297PillTabsAndExcludesNonTabPillControls() {
+        let activeChat = OrcaView.tab(
+            classes: ["w-full", "group", "relative", "flex", "items-center", "h-pill", "px-2",
+                      "bg-pill-active-bg", "text-tab-active-foreground"],
+            texts: ["Release Chat"],
+            buttonLabels: ["탭 닫기 Release Chat"],
+            label: ""
+        )
+        XCTAssertEqual(activeChat, .init(title: "Release Chat", truncated: false, active: true, closeNamesTitle: true))
+
+        let inactiveTerminal = OrcaView.tab(
+            classes: ["w-full", "group", "relative", "flex", "items-center", "h-pill", "px-2",
+                      "bg-pill-bg", "text-tab-inactive-foreground", "hover:text-tab-active-foreground"],
+            texts: ["Terminal 1"],
+            buttonLabels: ["Close tab Terminal 1"],
+            label: ""
+        )
+        XCTAssertEqual(inactiveTerminal, .init(title: "Terminal 1", truncated: false, active: false, closeNamesTitle: true))
+
+        let pillActiveWithoutTextClass = OrcaView.tab(
+            classes: ["h-pill", "bg-pill-active-bg"],
+            texts: ["Chat A"],
+            buttonLabels: ["Close tab Chat A"],
+            label: ""
+        )
+        XCTAssertEqual(pillActiveWithoutTextClass?.active, true)
+
+        // Sidebar rail buttons reuse bg-pill-active-bg / bg-pill-bg with h-7 (no h-pill) and must not be read as tabs,
+        // even if their accessible label happens to include "Close tab ".
+        XCTAssertNil(OrcaView.tab(
+            classes: ["h-7", "rounded-md", "bg-pill-active-bg", "text-tab-active-foreground"],
+            texts: ["Explorer"],
+            buttonLabels: [],
+            label: "Explorer Close tab Explorer"
+        ))
+        // Tab bar controls (scroll / new tab buttons) carry h-pill without bg-pill-* and must not be read as tabs.
+        XCTAssertNil(OrcaView.tab(
+            classes: ["my-auto", "flex", "h-pill", "w-pill", "hover:bg-pill-hover-bg"],
+            texts: [],
+            buttonLabels: [],
+            label: "New tab"
+        ))
+
+        let session: [String: Any] = [
+            "worktree": worktree,
+            "activeGroupId": "g1",
+            "activeTabId": "chat-1",
+            "tabGroups": [["id": "g1", "tabOrder": ["t1", "chat-1"], "activeTabId": "chat-1"]],
+            "tabs": [
+                ["id": "t1::p1", "parentTabId": "t1", "type": "terminal", "title": "Terminal 1"],
+                ["id": "chat-1", "type": "agent-session", "sessionId": "agy-sess-1", "agent": "antigravity", "title": "Release Chat"],
+            ],
+        ]
+        let strip = OrcaView.Strip(tabs: [inactiveTerminal!, activeChat!], currentWorkspaces: [worktree])
+        XCTAssertEqual(
+            OrcaView.resolve(strip: strip, layouts: layouts([("t1", "Terminal 1")]), session: listed(session)),
+            .chat(worktreeID: worktree, sessionID: "agy-sess-1", agent: "antigravity")
+        )
+    }
+
+    #if os(macOS)
+    func testOrcaChatAgentMappingSupportsAllFiveAgentsAndOpenCode2() {
+        XCTAssertEqual(Detector.orcaChatAgent(named: "claude"), .claude)
+        XCTAssertEqual(Detector.orcaChatAgent(named: "codex"), .codex)
+        XCTAssertEqual(Detector.orcaChatAgent(named: "grok"), .grok)
+        XCTAssertEqual(Detector.orcaChatAgent(named: "antigravity"), .antigravity)
+        XCTAssertEqual(Detector.orcaChatAgent(named: "opencode"), .opencode)
+        XCTAssertEqual(Detector.orcaChatAgent(named: "opencode2"), .opencode)
+        XCTAssertNil(Detector.orcaChatAgent(named: "pi"))
+        XCTAssertNil(Detector.orcaChatAgent(named: "gemini"))
+        XCTAssertNil(Detector.orcaChatAgent(named: "cursor"))
+    }
+    #endif
 }

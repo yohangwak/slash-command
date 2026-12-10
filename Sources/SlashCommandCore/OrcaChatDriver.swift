@@ -56,11 +56,21 @@ struct OrcaChatDriver {
     func stepEffort(up: Bool) throws -> Outcome {
         let initial = try readOptions()
         let model = try currentModel(in: initial)
-        guard initial.holds(key: "model", value: model.id), let value = initial.currentEffort,
-              initial.holds(key: "effort", value: value) else { throw unknownEffort }
-        let matches = model.efforts.filter { $0.value == value }
-        guard matches.count == 1, let current = matches.first else { throw unknownEffort }
-        guard let next = OrcaChatOptions.neighbor(of: value, up: up, in: model) else {
+        guard initial.knows(key: "model", value: model.id) else { throw unknownEffort }
+        let current: OrcaChatOptions.Effort
+        if let value = initial.currentEffort {
+            guard initial.knows(key: "effort", value: value) else { throw unknownEffort }
+            let matches = model.efforts.filter { $0.value == value }
+            guard matches.count == 1, let match = matches.first else { throw unknownEffort }
+            current = match
+        } else {
+            // Orca's at-rest options omit `current.effort` until saved; when the model advertises an explicit
+            // `default` stop, that stop represents the unset state. Models without one still refuse.
+            let defaults = model.efforts.filter { OrcaChatOptions.isDefaultEffort($0.value) }
+            guard defaults.count == 1, let unset = defaults.first else { throw unknownEffort }
+            current = unset
+        }
+        guard let next = OrcaChatOptions.neighbor(of: current.value, up: up, in: model) else {
             var error = SlashCommandError(up ? loc("Already at the highest level (%@).", current.label)
                                              : loc("Already at the lowest level (%@).", current.label),
                                           reason: .agentRefused, disposition: .nothingToDo)

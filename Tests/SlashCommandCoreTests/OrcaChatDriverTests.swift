@@ -106,5 +106,92 @@ final class OrcaChatDriverTests: XCTestCase {
         }
         XCTAssertEqual(changes, ["effort=xhigh"])
     }
+
+    func testEffortStepWorksWhenModelIsDefaultedAndVerifiesSavedReadback() throws {
+        var effort = "high"
+        var effortSource = "default"
+        var changes: [String] = []
+        let driver = OrcaChatDriver(sessionID: "s-agy", call: { method, params in
+            if method == "agentSession.options" {
+                return .success([
+                    "models": [[
+                        "id": "gemini-4-neon", "label": "Gemini 4 Neon",
+                        "efforts": [["label": "High", "value": "high"], ["label": "Extra high", "value": "xhigh"]],
+                    ]],
+                    "current": [
+                        "model": "gemini-4-neon",
+                        "effort": effort,
+                        "defaulted": ["model"],
+                        "acceptedInputSources": ["effort": effortSource],
+                    ],
+                ])
+            }
+            effort = params["value"] as? String ?? ""
+            effortSource = "saved"
+            changes.append("\(params["key"] as? String ?? "")=\(effort)")
+            return .success(["ok": true])
+        })
+        let outcome = try driver.stepEffort(up: true)
+        XCTAssertEqual(outcome.modelLabel, "Gemini 4 Neon")
+        XCTAssertEqual(outcome.effortLabel, "Extra high")
+        XCTAssertEqual(changes, ["effort=xhigh"])
+    }
+
+    func testEffortStepRefusesWhenCurrentModelOrEffortSourceIsUnknown() {
+        let driver = OrcaChatDriver(sessionID: "s-1", call: { _, _ in
+            .success(self.options(model: "claude-fable-5-1[1m]", effort: "high", sources: ["model": "policy"]))
+        })
+        XCTAssertThrowsError(try driver.stepEffort(up: true))
+    }
+
+    func testEffortStepStartsFromExplicitDefaultWhenCurrentEffortIsOmittedAtRest() throws {
+        var savedEffort: String? = nil
+        var changes: [String] = []
+        let driver = OrcaChatDriver(sessionID: "s-opencode", call: { method, params in
+            if method == "agentSession.options" {
+                var current: [String: Any] = ["model": "claude-opus", "defaulted": ["model"]]
+                if let savedEffort {
+                    current["effort"] = savedEffort
+                    current["acceptedInputSources"] = ["effort": "saved"]
+                }
+                return .success([
+                    "models": [[
+                        "id": "claude-opus", "label": "Claude Opus",
+                        "efforts": [
+                            ["label": "High", "value": "high"],
+                            ["label": "Max", "value": "max"],
+                            ["label": "Default", "value": "default"],
+                        ],
+                    ]],
+                    "current": current,
+                ])
+            }
+            savedEffort = params["value"] as? String
+            changes.append("\(params["key"] as? String ?? "")=\(savedEffort ?? "")")
+            return .success(["ok": true])
+        })
+        // Lowering from unset Default stops at the lowest level without writing.
+        XCTAssertThrowsError(try driver.stepEffort(up: false)) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.nothingToDo, true)
+        }
+        XCTAssertEqual(changes, [])
+        // Raising from unset Default writes `high` and verifies saved readback.
+        let outcome = try driver.stepEffort(up: true)
+        XCTAssertEqual(outcome.effortLabel, "High")
+        XCTAssertEqual(changes, ["effort=high"])
+    }
+
+    func testEffortStepStillRefusesOmittedEffortWhenModelHasNoDefaultStop() {
+        let driver = OrcaChatDriver(sessionID: "s-claude", call: { _, _ in
+            .success([
+                "models": [[
+                    "id": "opus", "label": "Opus",
+                    "efforts": [["label": "Low", "value": "low"], ["label": "High", "value": "high"]],
+                ]],
+                "current": ["model": "opus", "defaulted": ["model"]],
+            ])
+        })
+        XCTAssertThrowsError(try driver.stepEffort(up: true))
+    }
 }
 #endif

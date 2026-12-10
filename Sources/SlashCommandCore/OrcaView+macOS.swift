@@ -136,7 +136,7 @@ extension OrcaView {
     private static func tab(of node: Node, classes: [String]) -> Strip.Tab? {
         var texts: [String] = []
         var buttonLabels: [String] = []
-        if !tabClasses.isDisjoint(with: classes) {
+        if isTabElement(classes: classes) {
             for child in children(of: node.element) {
                 switch attribute(child, "AXRole") as? String {
                 case "AXStaticText": texts.append((attribute(child, "AXValue") as? String) ?? "")

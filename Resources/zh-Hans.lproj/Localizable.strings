@@ -153,7 +153,7 @@
 "Not set" = "未设置";
 "Not switched" = "未切换";
 "Not switched: Grok is working, or a picker or command list is showing." = "未切换：Grok 正在工作，或正显示选择器或命令列表。";
-"Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent." = "切换失败。Slash Command 只支持在 Orca 的 Claude 和 Codex 聊天中切换。请在终端标签页中使用此代理。";
+"Not switched: Slash Command does not support this agent's chats in Orca. Use a terminal tab for this agent." = "切换失败。Slash Command 不支持在 Orca 中切换此代理的聊天。请在终端标签页中使用此代理。";
 "Not switched: could not read the %@ screen. Check that the target is still there." = "未切换：无法读取 %@ 屏幕。请确认目标仍然存在。";
 "Not switched: could not read the Antigravity terminal screen." = "未切换：无法读取 Antigravity 终端屏幕。";
 "Not switched: could not read the Ghostty screen. Allow Slash Command in System Settings → Privacy & Security → %@." = "未切换：无法读取 Ghostty 屏幕。请在“系统设置”→“隐私与安全性”→“%@”中允许 Slash Command。";

@@ -88,6 +88,30 @@ final class OrcaChatOptionsTests: XCTestCase {
         XCTAssertNil(OrcaChatOptions.neighbor(of: "xhigh", up: true, in: model))
         XCTAssertNil(OrcaChatOptions.neighbor(of: "low", up: false, in: model))
         XCTAssertNil(OrcaChatOptions.neighbor(of: "medium", up: true, in: model))
+
+        // OpenCode chats in Orca 1.4.302 append `default` after `max`; stepping treats `default` as the lowest level.
+        let opencode = OrcaChatOptions.Model(id: "claude", label: "Claude", efforts: [
+            .init(value: "high", label: "High"),
+            .init(value: "max", label: "Max"),
+            .init(value: "default", label: "Default"),
+        ])
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "max", up: true, in: opencode))
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "max", up: false, in: opencode), "high")
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "high", up: false, in: opencode), "default")
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "default", up: true, in: opencode), "high")
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "default", up: false, in: opencode))
+
+        // Grok 4.7 reports efforts highest-first (`xhigh, high, medium, low`); stepping must follow strength order.
+        let grok = OrcaChatOptions.Model(id: "grok-4.7", label: "Grok 4.7", efforts: [
+            .init(value: "xhigh", label: "Extra high"),
+            .init(value: "high", label: "High"),
+            .init(value: "medium", label: "Medium"),
+            .init(value: "low", label: "Low"),
+        ])
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "high", up: true, in: grok), "xhigh")
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "high", up: false, in: grok), "medium")
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "xhigh", up: true, in: grok))
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "low", up: false, in: grok))
     }
 
     func testBuildsSetOptionParamsWithCanonicalFingerprint() throws {

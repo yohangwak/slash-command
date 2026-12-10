@@ -31,12 +31,30 @@ public enum OrcaChatOptions {
         public let models: [Model]
         public let current: [String: String]
         public let acceptedSources: [String: String]
+        /// Option keys Orca reports as currently using their default (`current.defaulted`).
+        public let defaulted: Set<String>
+
+        public init(models: [Model], current: [String: String], acceptedSources: [String: String], defaulted: Set<String> = []) {
+            self.models = models
+            self.current = current
+            self.acceptedSources = acceptedSources
+            self.defaulted = defaulted
+        }
 
         public var currentModel: String? { current["model"] }
         public var currentEffort: String? { current["effort"] }
 
         public func holds(key: String, value: String) -> Bool {
             current[key] == value && acceptedSources[key] == "saved"
+        }
+
+        /// True when Orca reports `value` for `key` either as saved or as its active default.
+        /// Used before stepping effort so a fresh chat running on Orca's default model/effort can step
+        /// without requiring a manual dropdown click first; write verification still requires `holds` (`"saved"`).
+        public func knows(key: String, value: String) -> Bool {
+            guard current[key] == value else { return false }
+            if acceptedSources[key] == "saved" || acceptedSources[key] == "default" { return true }
+            return defaulted.contains(key)
         }
 
         /// Model IDs take precedence over display labels.
@@ -82,7 +100,8 @@ public enum OrcaChatOptions {
             if !text.isEmpty { selected[key] = text }
         }
         guard let sources = (current["acceptedInputSources"] ?? [:]) as? [String: Any] else { return nil }
-        return Options(models: models, current: selected, acceptedSources: sources.compactMapValues { $0 as? String })
+        let defaulted = Set((current["defaulted"] as? [Any] ?? []).compactMap { $0 as? String })
+        return Options(models: models, current: selected, acceptedSources: sources.compactMapValues { $0 as? String }, defaulted: defaulted)
     }
 
     /// Effort values take precedence over display labels.
@@ -102,10 +121,53 @@ public enum OrcaChatOptions {
     }
 
     /// Steps through the reported efforts from lower to higher, without wrapping.
+    /// Known effort strengths are ordered weakest-first (matching Orca's native slider, since providers such as
+    /// Grok report efforts highest-first), and an explicit `default` entry is placed at the lowest stop so raising
+    /// from the top level stops instead of stepping into `default`.
     public static func neighbor(of current: String, up: Bool, in model: Model) -> String? {
-        guard let index = model.efforts.firstIndex(where: { $0.value == current }) else { return nil }
+        let ordered = orderedEfforts(in: model)
+        guard let index = ordered.firstIndex(where: { $0.value == current }) else { return nil }
         let next = index + (up ? 1 : -1)
-        return model.efforts.indices.contains(next) ? model.efforts[next].value : nil
+        return ordered.indices.contains(next) ? ordered[next].value : nil
+    }
+
+    static func isDefaultEffort(_ value: String) -> Bool {
+        OrcaView.normalized(value) == "default"
+    }
+
+    private static let effortRanks: [String: Int] = [
+        "none": 0, "off": 0,
+        "minimal": 1,
+        "low": 2,
+        "medium": 3,
+        "high": 4,
+        "xhigh": 5, "extrahigh": 5,
+        "max": 6,
+        "ultra": 7,
+    ]
+
+    private static func effortRank(_ value: String) -> Int? {
+        let compact = OrcaView.normalized(value).replacingOccurrences(of: " ", with: "")
+        return effortRanks[compact]
+    }
+
+    static func orderedEfforts(in model: Model) -> [Effort] {
+        let defaults = model.efforts.filter { isDefaultEffort($0.value) }
+        let levels = model.efforts.filter { !isDefaultEffort($0.value) }
+        let ranked = levels.enumerated()
+            .compactMap { entry -> (offset: Int, rank: Int, effort: Effort)? in
+                guard let rank = effortRank(entry.element.value) else { return nil }
+                return (entry.offset, rank, entry.element)
+            }
+            .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.offset < $1.offset }
+            .map(\.effort)
+        var next = 0
+        let orderedLevels = levels.map { choice -> Effort in
+            guard effortRank(choice.value) != nil else { return choice }
+            defer { next += 1 }
+            return ranked[next]
+        }
+        return defaults + orderedLevels
     }
 
     public static func operationID(now: Date, entropy: UUID) -> String {
