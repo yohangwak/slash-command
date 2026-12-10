@@ -121,8 +121,9 @@ public enum OrcaChatOptions {
     }
 
     /// Steps through the reported efforts from lower to higher, without wrapping.
-    /// If Orca places a single `default` entry after higher levels (as OpenCode chats do in Orca 1.4.302),
-    /// treat `default` as the lowest level so raising from the top level stops instead of stepping into `default`.
+    /// Known effort strengths are ordered weakest-first (matching Orca's native slider, since providers such as
+    /// Grok report efforts highest-first), and an explicit `default` entry is placed at the lowest stop so raising
+    /// from the top level stops instead of stepping into `default`.
     public static func neighbor(of current: String, up: Bool, in model: Model) -> String? {
         let ordered = orderedEfforts(in: model)
         guard let index = ordered.firstIndex(where: { $0.value == current }) else { return nil }
@@ -130,10 +131,43 @@ public enum OrcaChatOptions {
         return ordered.indices.contains(next) ? ordered[next].value : nil
     }
 
+    static func isDefaultEffort(_ value: String) -> Bool {
+        OrcaView.normalized(value) == "default"
+    }
+
+    private static let effortRanks: [String: Int] = [
+        "none": 0, "off": 0,
+        "minimal": 1,
+        "low": 2,
+        "medium": 3,
+        "high": 4,
+        "xhigh": 5, "extrahigh": 5,
+        "max": 6,
+        "ultra": 7,
+    ]
+
+    private static func effortRank(_ value: String) -> Int? {
+        let compact = OrcaView.normalized(value).replacingOccurrences(of: " ", with: "")
+        return effortRanks[compact]
+    }
+
     static func orderedEfforts(in model: Model) -> [Effort] {
-        let defaults = model.efforts.filter { OrcaView.normalized($0.value) == "default" }
-        guard defaults.count == 1, defaults[0].value != model.efforts.first?.value else { return model.efforts }
-        return defaults + model.efforts.filter { OrcaView.normalized($0.value) != "default" }
+        let defaults = model.efforts.filter { isDefaultEffort($0.value) }
+        let levels = model.efforts.filter { !isDefaultEffort($0.value) }
+        let ranked = levels.enumerated()
+            .compactMap { entry -> (offset: Int, rank: Int, effort: Effort)? in
+                guard let rank = effortRank(entry.element.value) else { return nil }
+                return (entry.offset, rank, entry.element)
+            }
+            .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.offset < $1.offset }
+            .map(\.effort)
+        var next = 0
+        let orderedLevels = levels.map { choice -> Effort in
+            guard effortRank(choice.value) != nil else { return choice }
+            defer { next += 1 }
+            return ranked[next]
+        }
+        return defaults + orderedLevels
     }
 
     public static func operationID(now: Date, entropy: UUID) -> String {

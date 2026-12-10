@@ -143,5 +143,55 @@ final class OrcaChatDriverTests: XCTestCase {
         })
         XCTAssertThrowsError(try driver.stepEffort(up: true))
     }
+
+    func testEffortStepStartsFromExplicitDefaultWhenCurrentEffortIsOmittedAtRest() throws {
+        var savedEffort: String? = nil
+        var changes: [String] = []
+        let driver = OrcaChatDriver(sessionID: "s-opencode", call: { method, params in
+            if method == "agentSession.options" {
+                var current: [String: Any] = ["model": "claude-opus", "defaulted": ["model"]]
+                if let savedEffort {
+                    current["effort"] = savedEffort
+                    current["acceptedInputSources"] = ["effort": "saved"]
+                }
+                return .success([
+                    "models": [[
+                        "id": "claude-opus", "label": "Claude Opus",
+                        "efforts": [
+                            ["label": "High", "value": "high"],
+                            ["label": "Max", "value": "max"],
+                            ["label": "Default", "value": "default"],
+                        ],
+                    ]],
+                    "current": current,
+                ])
+            }
+            savedEffort = params["value"] as? String
+            changes.append("\(params["key"] as? String ?? "")=\(savedEffort ?? "")")
+            return .success(["ok": true])
+        })
+        // Lowering from unset Default stops at the lowest level without writing.
+        XCTAssertThrowsError(try driver.stepEffort(up: false)) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.nothingToDo, true)
+        }
+        XCTAssertEqual(changes, [])
+        // Raising from unset Default writes `high` and verifies saved readback.
+        let outcome = try driver.stepEffort(up: true)
+        XCTAssertEqual(outcome.effortLabel, "High")
+        XCTAssertEqual(changes, ["effort=high"])
+    }
+
+    func testEffortStepStillRefusesOmittedEffortWhenModelHasNoDefaultStop() {
+        let driver = OrcaChatDriver(sessionID: "s-claude", call: { _, _ in
+            .success([
+                "models": [[
+                    "id": "opus", "label": "Opus",
+                    "efforts": [["label": "Low", "value": "low"], ["label": "High", "value": "high"]],
+                ]],
+                "current": ["model": "opus", "defaulted": ["model"]],
+            ])
+        })
+        XCTAssertThrowsError(try driver.stepEffort(up: true))
+    }
 }
 #endif
