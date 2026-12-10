@@ -51,6 +51,41 @@ final class EchoBeforeEnterTests: KoreanMessagesTestCase {
         XCTAssertEqual(claude.sent.last, String(repeating: "\u{7F}", count: "/model".count))
     }
 
+    /// A Claude screen whose input box shows `❯ /model` on its first line, with `more` below it inside the box.
+    private final class BoxIO: TerminalIO {
+        let more: [String]
+        private(set) var sent: [String] = []
+        init(more: [String]) { self.more = more }
+        func type(_ text: String) throws { sent.append(text) }
+        func press(_ key: Key) throws { sent.append(key.bytes) }
+        func screen() -> [String]? {
+            let rule = String(repeating: "─", count: 30)
+            return ["❯ 이전 질문", "  ⎿  답", rule, "❯ /model"] + more + [rule, "  /model   Set the AI model for Claude Code"]
+        }
+    }
+
+    private let expectModel: [Step] = [
+        .expectDraft(text: "/model", timeoutMs: 30, failure: "not shown"),
+        .key(.enter),
+    ]
+
+    func testCommandOnTheFirstLineOfAMultilineDraftGetsNoEnter() throws {
+        // Pullfrog on #86: the first line matched while the rest of a draft that was not stashed stayed in the box; Enter would send it all.
+        let io = BoxIO(more: ["  쓰던 글의 둘째 줄"])
+        XCTAssertThrowsError(try Runner(io: io, sleep: { _ in }).run(expectModel)) {
+            XCTAssertEqual(String(describing: $0), "not shown")
+        }
+        XCTAssertFalse(io.sent.contains { $0.contains("\r") })
+        XCTAssertFalse(ClaudeScreen.promptIsSingleLine(io.screen()!))
+    }
+
+    func testCommandAloneInTheBoxGetsEnter() throws {
+        let io = BoxIO(more: [])
+        XCTAssertTrue(ClaudeScreen.promptIsSingleLine(io.screen()!))
+        _ = try Runner(io: io, sleep: { _ in }).run(expectModel)
+        XCTAssertEqual(io.sent, ["\r"])
+    }
+
     func testCommandFormWaitsForEachCommandToShow() throws {
         let claude = FakeClaude()
         claude.asksBeforeSwitching = false

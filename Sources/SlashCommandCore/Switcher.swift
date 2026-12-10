@@ -822,7 +822,8 @@ public struct Runner {
     }
 
     /// Waits until the input box at the bottom shows exactly `text`, the command just typed. The Enter that follows then goes to that box:
-    /// an input box that is drawn but does not take the keys (an editing mode, a dialog that came up) never gets it.
+    /// an input box that is drawn but does not take the keys (an editing mode, a dialog that came up) never gets it,
+    /// and neither does a box that holds more lines below the command (a draft that was not stashed).
     private func expectDraft(_ text: String, timeoutMs: Int, failure: String) throws {
         func shown(_ snap: ScreenSnapshot) -> String? { snap.draft ?? ClaudeScreen.promptText(snap.lines) }
         let started = DispatchTime.now()
@@ -834,7 +835,7 @@ public struct Runner {
                 if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
                 throw SlashCommandError(loc("Stopped: could not read the terminal screen."), reason: .screenUnreadable)
             }
-            if shown(snap) == text, ClaudeScreen.typedCommandVisible(snap.lines) { return }
+            if shown(snap) == text, ClaudeScreen.typedCommandVisible(snap.lines), ClaudeScreen.promptIsSingleLine(snap.lines) { return }
             last = snap
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
             if max(real, simulated) >= timeoutMs { break }
