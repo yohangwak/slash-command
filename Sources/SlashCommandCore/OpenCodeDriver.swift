@@ -345,12 +345,21 @@ public struct OpenCodeDriver {
     public let sleep: (Int) -> Void
     public let defaults: OpenCodeDefaults
     public let keepDefaults: Bool
+    public let stillInFront: () -> Bool
 
-    public init(io: TerminalIO, sleep: @escaping (Int) -> Void, defaults: OpenCodeDefaults = OpenCodeDefaults(), keepDefaults: Bool) {
+    public init(io: TerminalIO, sleep: @escaping (Int) -> Void, defaults: OpenCodeDefaults = OpenCodeDefaults(),
+                keepDefaults: Bool, stillInFront: @escaping () -> Bool = { true }) {
         self.io = io
         self.sleep = sleep
         self.defaults = defaults
         self.keepDefaults = keepDefaults
+        self.stillInFront = stillInFront
+    }
+
+    private func requireInFront() throws {
+        guard stillInFront() else {
+            throw SlashCommandError(Switcher.leftTheFront, reason: .targetMoved)
+        }
     }
 
     public struct Outcome: Sendable {
@@ -388,16 +397,19 @@ public struct OpenCodeDriver {
     /// Returns true if a dialog was closed and the input box is verified back and idle.
     @discardableResult
     private func back(clearing leftover: String? = nil) -> Bool {
-        guard io.lastFailure == nil else { return false }
+        guard io.lastFailure == nil, stillInFront() else { return false }
         var closedDialog = false
         for _ in 0..<3 {
-            guard let lines = io.freshSnapshot()?.lines, OpenCodeScreen.dialogTitle(lines) != nil else { break }
+            guard let lines = io.freshSnapshot()?.lines, OpenCodeScreen.dialogTitle(lines) != nil, stillInFront() else { break }
             try? io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try? poll(timeoutMs: 800) { OpenCodeScreen.dialogTitle($0) == nil }
             closedDialog = true
         }
         if let leftover, let lines = io.freshSnapshot()?.lines, let now = OpenCodeScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) {
-            for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+            for _ in 0..<(now.count + 1) {
+                guard stillInFront() else { return false }
+                try? io.press(.backspace)
+            }
         }
         guard closedDialog, let after = io.freshSnapshot()?.lines else { return false }
         return OpenCodeScreen.dialogTitle(after) == nil && OpenCodeScreen.idle(after)
@@ -508,10 +520,12 @@ public struct OpenCodeDriver {
     }
 
     private func openDialog(command: String, title: String, failure: (String, String?) -> SlashCommandError) throws {
+        try requireInFront()
         try io.sendText(command)
         guard (try poll(timeoutMs: 1500) { OpenCodeScreen.draft($0) == command }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isInput })
         guard (try poll(timeoutMs: 3000) { OpenCodeScreen.dialog($0)?.title == title }) != nil else {
             throw failure(loc("The OpenCode '%@' dialog did not open.", title), command)
@@ -522,6 +536,7 @@ public struct OpenCodeDriver {
     /// and returns to the input box (2.0.25, measured 2026-10-12); then false.
     private func openVariants(failure: (String, String?) -> SlashCommandError) throws -> Bool {
         let command = "/variants"
+        try requireInFront()
         try io.sendText(command)
         guard (try poll(timeoutMs: 1500) { OpenCodeScreen.draft($0) == command }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
@@ -533,6 +548,7 @@ public struct OpenCodeDriver {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
         let stale = OpenCodeScreen.noVariants(screen)
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isInput })
         func opened(_ lines: [String]) -> Bool { OpenCodeScreen.dialog(lines)?.title == "Select variant" }
         if stale { return try poll(timeoutMs: 1500, opened) != nil }
@@ -570,12 +586,16 @@ public struct OpenCodeDriver {
         if let from = dialog.rows.firstIndex(where: \.cursor) {
             // 2.4: move until the visible cursor is on the row, and check that before Enter.
             let steps = at - from
-            for _ in 0..<abs(steps) { try io.sendNavigate(steps > 0 ? .down : .up) }
+            for _ in 0..<abs(steps) {
+                try requireInFront()
+                try io.sendNavigate(steps > 0 ? .down : .up)
+            }
             guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows.map(\.text) == dialog.rows.map(\.text),
                   now.rows.firstIndex(where: \.cursor) == at else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
             }
+            try requireInFront()
             try io.sendCommit(.enter, expect: { $0.isPicker })
             return
         }
@@ -588,13 +608,17 @@ public struct OpenCodeDriver {
                 .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
         }
         if at > 0 {
-            for _ in 0..<at { try io.sendNavigate(.down) }
+            for _ in 0..<at {
+                try requireInFront()
+                try io.sendNavigate(.down)
+            }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
             guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows == dialog.rows else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode dialog changed while moving down to the row \(wanted(text, preset)) (\(dialog.rows.count) rows before the move).")
             }
         }
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isPicker })
     }
 
@@ -616,6 +640,7 @@ public struct OpenCodeDriver {
             try choose(row: text, in: open, preset: preset, failure: failure)
             return
         }
+        try requireInFront()
         try io.type(text)
         guard let dialog = try settled(search: text) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
@@ -626,7 +651,10 @@ public struct OpenCodeDriver {
 
     /// Erases `count` characters of the search field. Sent in one go; depending on the terminal a single write takes tens of ms.
     private func erase(_ count: Int) throws {
-        if count > 0 { try io.type(String(repeating: Key.backspace.bytes, count: count)) }
+        if count > 0 {
+            try requireInFront()
+            try io.type(String(repeating: Key.backspace.bytes, count: count))
+        }
     }
 
     /// In the dialog of opencode 2 with a single provider (filtered by name only, rows have no provider column), finds out «what the provider is» from the dialog itself.
@@ -636,6 +664,7 @@ public struct OpenCodeDriver {
     /// `typed` is the text currently in the search field. The search field is empty on return.
     private func soleProvider(current: String, typed: String, failure: (String, String?) -> SlashCommandError) throws -> [String]? {
         try erase(typed.count)
+        try requireInFront()
         try io.type(current)
         guard try settled(search: current) != nil else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", current), nil).quoting([current])
@@ -661,6 +690,7 @@ public struct OpenCodeDriver {
 
     private func pickModel(_ model: String, current: String?, failure: (String, String?) -> SlashCommandError) throws {
         try openDialog(command: "/models", title: "Select model", failure: failure)
+        try requireInFront()
         try io.type(model)
         guard var dialog = try settled(search: model) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", model), nil)
@@ -674,6 +704,7 @@ public struct OpenCodeDriver {
                 throw failure(loc("Not chosen: the OpenCode dialog has no row '%@' (top row: %@).", model, loc("no rows")), nil)
             }
             row = words.dropLast(provider.count).joined(separator: " ")
+            try requireInFront()
             try io.type(row)
             guard let named = try settled(search: row) else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", row), nil)
@@ -703,7 +734,11 @@ public struct OpenCodeDriver {
             let rows = dialog.rows.map(\.text).joined(separator: ", ")
             throw failure(loc("This OpenCode model has no variant '%@' (%@).", variant, rows), nil).quoting([rows])
         }
-        if wanted.current { try io.sendCancel(.escape, expect: { $0.isPicker }); return true }
+        if wanted.current {
+            try requireInFront()
+            try io.sendCancel(.escape, expect: { $0.isPicker })
+            return true
+        }
         try chooseInOpenDialog(text: wanted.text, preset: variant, failure: failure)
         return true
     }

@@ -50,7 +50,8 @@ final class SweepTests: XCTestCase {
         let built = try scenario.build(environment)
         let sim = SimTerminal(base: built.fake, schedule: schedule)
 
-        let target = Target(host: .orca(handle: "term_sweep"), agent: scenario.agent, label: "sweep")
+        var target = Target(host: .orca(handle: "term_sweep"), agent: scenario.agent, label: "sweep")
+        target.proof = .process(pid: 1, started: 1)
         var slots: [Slot] = []
         if case .apply(let preset) = scenario.operation {
             switch scenario.agent {
@@ -76,7 +77,7 @@ final class SweepTests: XCTestCase {
             opencodeDefaults: OpenCodeDefaults(url: environment.opencode),
             makeIO: { _ in sim },
             sleep: { _ in },
-            stillInFront: { _ in true },
+            stillInFront: { _ in sim.agentInFront },
             untestedVersion: { _ in nil })
         switcher.onGateViolation = { gateViolations.append($0) }
 
@@ -134,44 +135,13 @@ final class SweepTests: XCTestCase {
         return bundles
     }
 
-    /// Defects the roadmap named before the sweep existed. Both are fixed (the Claude command is typed, its echo read, then Enter alone;
-    /// an OpenCode screen that cannot be read stops the switch), so nothing is expected to fail here any more.
-    static let knownDefects: [String: String] = [:]
-
-    /// Found by the sweep and still open: a suspended agent (Ctrl+Z) leaves its last screen above the shell prompt, and that screen still
-    /// passes the input-box and picker checks, so a key that commits can reach the shell. Tightening those checks needs screens measured from
-    /// real agents (docs/development.md); until then the foreground check of PR-1 (`AgentProof.process`) is what stops it on a Mac, and the
-    /// sweep runs without a process proof. Every other bundle (reads that failed, the `.arm` read before `s`) is fixed and asserted empty.
-    static let foundBySweep: [String: String] = [
-        "claude/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or picker",
-        "codex/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or picker",
-        "antigravity/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box",
-        "opencode/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or dialog",
-    ]
-
-    /// The open bundles hold nothing but the suspended-screen case.
-    func testOpenBundlesAreOnlyTheSuspendedScreen() throws {
-        for scenarios in [SweepTests.claudeScenarios(), SweepTests.codexScenarios(), SweepTests.antigravityScenarios(), SweepTests.opencodeScenarios()] {
-            let bundles = try SweepTests.sweep(scenarios)
-            let other = (bundles.byInvariant["I1"] ?? []).filter { !$0.contains(" suspended ") }
-            XCTAssertEqual(other, [], "I1 outside the suspended screen")
-        }
-    }
-
     func check(_ scenarios: [Scenario], agent: Agent) throws {
         let bundles = try SweepTests.sweep(scenarios)
         XCTAssertGreaterThan(bundles.runs, 0)
         for invariant in ["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8"] {
             let bundle = bundles.byInvariant[invariant] ?? []
             let message = "\(agent.rawValue) \(invariant): \(bundle.count) violations of \(bundles.runs + bundles.baselines) runs, first: \(bundle.first ?? "none")"
-            let key = "\(agent.rawValue)/\(invariant)"
-            if let reason = SweepTests.knownDefects[key] ?? SweepTests.foundBySweep[key] {
-                let options = XCTExpectedFailure.Options()
-                options.isStrict = true
-                XCTExpectFailure(reason, options: options) { XCTAssertTrue(bundle.isEmpty, message) }
-            } else {
-                XCTAssertTrue(bundle.isEmpty, message)
-            }
+            XCTAssertTrue(bundle.isEmpty, message)
         }
     }
 

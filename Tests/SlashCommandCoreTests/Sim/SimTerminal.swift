@@ -60,6 +60,8 @@ final class SimTerminal: TerminalIO {
     var screenLagMs: Int { base.screenLagMs }
 
     private var currentTruth: SimTruth { overlay?.truth ?? base.truth }
+    /// Whether the agent process is still the terminal's foreground job (false once suspended or exited to shell).
+    var agentInFront: Bool { currentTruth != .shell }
 
     private func begin() {
         if let event = schedule[seq] { apply(event) }

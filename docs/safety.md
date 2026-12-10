@@ -4,7 +4,7 @@ Slash Command types into a terminal where an agent may be holding a permission p
 
 ## Rules
 
-- **Only the agent in front.** The agent must be the terminal's foreground job. An agent stopped with Ctrl+Z or started with `&` keeps its terminal, and its last screen can stay above the shell prompt, so it is never the target. Where the app knows the agent's process (every terminal except Ghostty 1.3 and Orca workspaces on another computer), it checks before the first key, and again before any key that follows a wait for you, that the same process is still in front. Ghostty 1.3 does not tell the terminal's tty: the title and folder only name a candidate, and the terminal's own screen has to show that agent's input box.
+- **Only the agent in front.** The agent must be the terminal's foreground job. An agent stopped with Ctrl+Z or started with `&` keeps its terminal, and its last screen can stay above the shell prompt, so it is never the target. Where the app knows the agent's process (every terminal except Ghostty 1.3 and Orca workspaces on another computer), it checks before each write that the same process is still in front. Ghostty 1.3 does not tell the terminal's tty: the title and folder only name a candidate, and the terminal's own screen has to show that agent's input box.
 - **No visible input box, nothing sent.** The test is "the input box is visible", not "no dialog is open". An Enter sent while a permission or approval dialog is up would press that dialog's default choice.
 - **Cannot read the screen, nothing sent.** There is no path that sends without checking first.
 - **No decisions on a stale screen.** In Ghostty the first decision is made only on a screen newer than Ghostty's half-second cache.
@@ -33,6 +33,6 @@ Narrow windows are handled: rows whose description wraps to the next line are re
 - **iTerm2 Broadcast Input.** A few tens of milliseconds pass between the check and the write. Turning broadcasting on in that gap is not caught.
 - **Claude Code, command form.** Claude Code answers `Set effort level to high` even for a model without effort levels (Haiku). The notice repeats what Claude Code said.
 - **Several displays.** The notice appears on the main screen. Whether that is always the screen holding the terminal has not been checked.
-- **Not supported:** Terminal.app, the VS Code terminal, Orca's floating terminal, workspaces in a paired Orca environment (another computer), tmux inside Ghostty 1.3, iTerm2's tmux integration mode.
+- **Not supported:** Terminal.app, the VS Code terminal, Orca's floating terminal, workspaces in a paired Orca environment (another computer), tmux inside Ghostty 1.3, iTerm2's tmux integration mode, and agents inside GNU screen, zellij, or another nested pty in Orca (only tmux is followed).
 
 Per-terminal and per-agent limits are in [Terminals](terminals.md) and [Agents](agents.md).

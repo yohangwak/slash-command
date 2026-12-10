@@ -45,6 +45,8 @@ Each of those three marks "working" differently, and the app reads that marker:
 
 After typing a command, the app checks that the text is visible in the input box before it sends Enter. If the text did not arrive, it stops.
 
+In Orca, only foreground agents on that terminal's own tty (or inside tmux) are targeted; agents running inside GNU screen, zellij, or another nested pty are refused.
+
 ## Versions
 
 Slash Command reads each agent's screen, so a new agent version can change what it sees. These versions have been checked on a real session:

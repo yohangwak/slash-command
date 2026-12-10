@@ -152,7 +152,7 @@ public struct Switcher {
     public var makeIO: (Target) throws -> TerminalIO
     public var sleep: (Int) -> Void
     /// Whether the agent found by its process (`AgentProof.process`) is still that process and still the terminal's foreground job.
-    /// Checked after the first screen read and before keys follow a wait for the user.
+    /// Checked after the first screen read and before each write during the switch.
     public var stillInFront: (Target) -> Bool
     /// Running version outside `AgentVersions.tested` for `target`, appended on `.agentUIChanged` failures.
     public var untestedVersion: (Target) -> String?
@@ -183,13 +183,12 @@ public struct Switcher {
         self.untestedVersion = untestedVersion
     }
 
-    /// The real check for `stillInFront`: the same pid with the same start time, in the foreground group of its terminal, and still that agent.
+    /// The real check for `stillInFront`: the same pid with the same start time, still in the foreground group of its terminal (`pbi_pgid == e_tpgid`), and still that agent.
     /// A target without a process proof (a terminal on another computer, Ghostty 1.3, a target named on the command line) has nothing to check here.
     public static func isStillInFront(_ target: Target) -> Bool {
         guard case .process(let pid, let started) = target.proof else { return true }
         #if os(macOS)
-        return Follow.Launched(pid: pid, started: started)
-            .isRunning(target.agent, entries: ProcessTable.snapshot().entries, startTime: ProcessTable.startTime(of:))
+        return ProcessTable.isForeground(pid: pid, started: started, agent: target.agent)
         #else
         return true
         #endif
@@ -198,6 +197,11 @@ public struct Switcher {
     /// The refusal when the agent found in a terminal is not its foreground job.
     static func notInFront(_ agent: Agent) -> String {
         loc("Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again.", agent.displayName)
+    }
+
+    /// The refusal when the agent left the foreground midway through a switch.
+    static var leftTheFront: String {
+        loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent.")
     }
 
     func requireInFront(_ target: Target) throws {
@@ -545,11 +549,9 @@ public struct Runner {
     /// Called when we do not answer claude's "Switch model?" dialog. Waits for `awaitUserMs` for the user to choose.
     public var onAwaitingUser: ((String) -> Void)?
     static let awaitUserMs = 20_000
-    /// Whether the agent is still the terminal's foreground job. Checked before each key that follows a wait for the user (up to `awaitUserMs`),
-    /// since the agent can be quit or stopped while the app waits.
+    /// Whether the agent is still the terminal's foreground job. Checked before every write during the switch,
+    /// since the agent can be quit or suspended at any point.
     public var stillInFront: () -> Bool = { true }
-    private final class WaitFlag { var waited = false }
-    private let waitFlag = WaitFlag()
 
     /// Time elapsed since the screen was last read. Used to know whether "reading now gives a fresh screen" in terminals whose screen lags behind.
     private final class ReadClock {
@@ -595,7 +597,7 @@ public struct Runner {
             if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             switch step {
             case .text(let text):
-                try requireInFrontAfterWait()
+                try requireInFront()
                 let isCommit = text == "\r" || text == "s" || (!text.isEmpty && text.allSatisfy { $0.isASCII && $0.isNumber })
                 if isCommit {
                     try io.sendCommit(text, expect: { $0.isPicker })
@@ -605,7 +607,7 @@ public struct Runner {
                 let line = text.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }.map(String.init).joined()
                 if line.hasPrefix("/") { typedCommand = line }
             case .key(let key):
-                try requireInFrontAfterWait()
+                try requireInFront()
                 switch key {
                 case .enter:
                     try io.sendCommit(.enter, expect: { $0.isInput || $0.isPicker })
@@ -634,6 +636,7 @@ public struct Runner {
                     // If the window is low, the picker's bottom hint line is cut off and we cannot recognize it although it is open. If the header and the cursor row are visible, it is that picker:
                     // close it instead of ending with it left open (before, it said "did not open" and left the picker; measured 2026-10-12).
                     if let header, let lines = io.screen(), Picker.clipped(lines, header: header) {
+                        try requireInFront()
                         try io.sendCancel(.escape, expect: { $0.isPicker })
                         _ = try poll(timeoutMs: 1500) { !Picker.clipped($0, header: header) }
                         var error = SlashCommandError(loc("Nothing was changed: the window is too low to show the whole model picker. Make it taller, then press again."), reason: .agentUIChanged)
@@ -802,7 +805,7 @@ public struct Runner {
                 }
                 if !accepted, try acceptSwitch(snap.lines, to: acceptSwitchTo) { accepted = true }
                 if !accepted, let asking = ClaudeScreen.switchPrompt(snap.lines) {
-                    if awaiting == nil { waitFlag.waited = true; onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
+                    if awaiting == nil { onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
                     awaiting = asking
                     goneAt = nil
                 } else if awaiting != nil {
@@ -840,15 +843,17 @@ public struct Runner {
         }
         // Ctrl+S did not stash the draft, so the command was typed after it: take back only the command's characters, nothing else.
         if let before = initial.flatMap(shown), !before.isEmpty, shown(last) == before + text, Readiness.claudePromptVisible(last.lines) {
+            try requireInFront()
             try io.press(.backspace, count: text.count)
         }
         throw SlashCommandError(failure, reason: .agentUIChanged)
     }
 
-    /// After waiting for the user, a key goes only to the same agent process still in front.
-    private func requireInFrontAfterWait() throws {
-        guard waitFlag.waited, !stillInFront() else { return }
-        throw SlashCommandError(loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent."), reason: .targetMoved)
+    /// Before sending a key, confirm the agent process is still the terminal's foreground job.
+    private func requireInFront() throws {
+        guard stillInFront() else {
+            throw SlashCommandError(Switcher.leftTheFront, reason: .targetMoved)
+        }
     }
 
     /// A reply directly below the command that is not what we were waiting for.
@@ -885,7 +890,7 @@ public struct Runner {
             defer { clock.reset() }
             guard let fresh = io.freshSnapshot(), ClaudeScreen.switchPrompt(fresh.lines) == asked else { return false }
         }
-        try requireInFrontAfterWait()
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isConfirm })
         return true
     }
@@ -930,7 +935,7 @@ public struct Runner {
             }
             if !accepted, try acceptSwitch(snap.lines, to: acceptSwitchTo) { accepted = true }
             if !accepted, let asking = ClaudeScreen.switchPrompt(snap.lines) {
-                if awaiting == nil { waitFlag.waited = true; onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
+                if awaiting == nil { onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
                 awaiting = asking
                 goneAt = nil
             } else if awaiting != nil {
@@ -1036,6 +1041,7 @@ public struct Runner {
         }
         if !found, let via {
             guard try moveCursor(to: via, timeoutMs: timeoutMs) else { return false }
+            try requireInFront()
             try io.sendCommit(.enter, expect: { $0.isPicker })
             let entered = try poll(timeoutMs: timeoutMs) { Picker.index(of: label, in: Picker.rows($0)) != nil }
             guard entered else { return false }
@@ -1050,6 +1056,7 @@ public struct Runner {
     private func scroll(to label: String, timeoutMs: Int) throws -> Bool {
         func cursor(_ lines: [String]) -> Int? { Picker.rows(lines).first(where: \.selected)?.number }
         func step(_ key: Key, from number: Int) throws -> Bool {
+            try requireInFront()
             try io.sendNavigate(key)
             return try poll(timeoutMs: min(timeoutMs, 700)) { lines in cursor(lines).map { $0 != number } ?? false }
         }
@@ -1087,6 +1094,7 @@ public struct Runner {
                   let cursor = rows.firstIndex(where: \.selected) else { return false }
             if target == cursor { return true }
             let key = target > cursor ? Key.down : Key.up
+            try requireInFront()
             try io.sendNavigate(key, count: abs(target - cursor))
             // Recalculating before the screen catches up would move twice; move on after seeing it arrive.
             let arrived = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
@@ -1127,6 +1135,7 @@ public struct Runner {
             var presses = 0
             while let now = current, now != wanted {
                 guard presses < 8 else { return .blocked }   // if it is not found after a full cycle, the model does not have that step
+                try requireInFront()
                 try io.sendNavigate(key)
                 presses += 1
                 var seen: String?
@@ -1172,6 +1181,7 @@ public struct Runner {
         let order = Picker.claudeEffortOrder
         let edge = up ? order.last : order.first
         if now == edge { let end = SlashCommandError.alreadyAtEnd(up: up, level: now); return .stopped(end.message, atEdge: true, log: end.log) }
+        try requireInFront()
         try io.sendNavigate(up ? .right : .left)
         var after: String?
         let moved = try poll(timeoutMs: min(timeoutMs, 1000)) { lines in
@@ -1188,6 +1198,7 @@ public struct Runner {
         }
         // In a model with few steps it wraps earlier than the end we know. If it crossed to the other side, put it back and report that it is the end.
         if let from = order.firstIndex(of: now), let to = order.firstIndex(of: after), (to > from) != up {
+            try requireInFront()
             try io.sendNavigate(up ? .left : .right)
             _ = try poll(timeoutMs: min(timeoutMs, 1000)) { Picker.claudeEffort($0) == now }
             let end = SlashCommandError.alreadyAtEnd(up: up, level: now)
@@ -1227,6 +1238,7 @@ public struct Runner {
             // This is the last of this list; the next step is the first row below More reasoning….
             guard moreIndex != nil else { return edge(rows[current].label) }
             guard try moveCursor(to: more, timeoutMs: timeoutMs) else { return .stopped(loc("Could not move the cursor in the Codex effort list.")) }
+            try requireInFront()
             try io.sendCommit(.enter, expect: { $0.isPicker })
             var inner: [Picker.Row] = []
             guard try poll(timeoutMs: timeoutMs, { lines in
@@ -1238,6 +1250,7 @@ public struct Runner {
 
         // The current value is below More reasoning… (Max · Ultra).
         guard try moveCursor(to: more, timeoutMs: timeoutMs) else { return .stopped(loc("Could not move the cursor in the Codex effort list.")) }
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isPicker })
         var inner: [Picker.Row] = []
         guard try poll(timeoutMs: timeoutMs, { lines in
@@ -1253,6 +1266,7 @@ public struct Runner {
         }
         // This is the first row of the lower list; one step down is the last row of the outer list (Extra high).
         guard let last = plain.last else { return edge(inner[at].label) }
+        try requireInFront()
         try io.sendCancel(.escape, expect: { $0.isPicker })
         guard try poll(timeoutMs: timeoutMs, { Picker.open($0)?.header.hasPrefix("Select Reasoning Level") == true }) else {
             return .stopped(loc("Could not get back to the Codex effort list."))
@@ -1288,7 +1302,6 @@ public struct Runner {
             let asking = ClaudeScreen.switchPrompt(snap.lines)
             if !accepted, !awaiting, let asking {
                 awaiting = true
-                waitFlag.waited = true
                 onAwaitingUser?(asking)
                 deadline = Runner.awaitUserMs
             }
@@ -1314,10 +1327,12 @@ public struct Runner {
                 // A picker with its bottom hint line cut off is also a picker: in a low window, when the effort description gets long (`Max` adds two more lines), the hint line
                 // is pushed off the screen (measured 2026-10-13: in a 16-line window we ended with a picker left open that way). If the header and cursor row are visible, close it.
                 guard let header = Picker.headers.first(where: { Picker.clipped(lines, header: $0) }) else { return }
+                try requireInFront()
                 try io.sendCancel(.escape, expect: { $0.isPicker })
                 _ = try poll(timeoutMs: 800) { !Picker.clipped($0, header: header) }
                 continue
             }
+            try requireInFront()
             try io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try poll(timeoutMs: 800) { Picker.rows($0) != before }
         }
