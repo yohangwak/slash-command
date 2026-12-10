@@ -8,7 +8,7 @@ final class FrontTerminalsTests: XCTestCase {
     private func entry(_ pid: Int32, parent: Int32 = 1, device: UInt32, foreground: Bool = true, _ arguments: String...) -> ProcessTable.Entry {
         ProcessTable.Entry(pid: pid, parent: parent, hasTerminal: true, terminalDevice: device,
                            processGroup: pid, foregroundGroup: foreground ? pid : pid + 1000,
-                           arguments: arguments, environment: [], executable: "")
+                           arguments: arguments, environment: [], executable: "", started: UInt64(pid) + 1000)
     }
     #endif
 
@@ -160,7 +160,9 @@ final class FrontTerminalsTests: XCTestCase {
             [entry(10, device: 7, "-zsh"), entry(11, parent: 10, device: 7, "codex"), entry(30, device: 9, "-zsh"), entry(31, parent: 30, device: 9, "claude")],
             [10: 1, 11: 10, 30: 1, 31: 30])
         let target = try Detector.session(host: .wezterm(socket: nil, pane: "1"), appName: "WezTerm", label: "Repos", table: table, device: 7)
-        XCTAssertEqual(target, Target(host: .wezterm(socket: nil, pane: "1"), agent: .codex, label: "Repos"), "Agents in other terminals are ignored")
+        var expected = Target(host: .wezterm(socket: nil, pane: "1"), agent: .codex, label: "Repos")
+        expected.proof = .process(pid: 11, started: 1011)
+        XCTAssertEqual(target, expected, "Agents in other terminals are ignored")
         XCTAssertThrowsError(try Detector.session(host: .wezterm(socket: nil, pane: "2"), appName: "WezTerm", label: "zsh", table: table, device: 8))
     }
     #endif

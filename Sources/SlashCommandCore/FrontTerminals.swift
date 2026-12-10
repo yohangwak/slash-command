@@ -42,15 +42,22 @@ enum TTYProcesses {
     #if os(macOS)
     /// The agent of that terminal (agents launched by an agent are not counted). nil if they do not converge on one kind.
     static func agent(in entries: [ProcessTable.Entry], parents: [Int32: Int32]) -> Agent? {
-        // An agent stopped with Ctrl-Z stays on the same tty. When an agent is the terminal's foreground job, only foreground agents count,
-        // so a stopped Codex does not make the Claude in front ambiguous.
-        func agents(_ entries: [ProcessTable.Entry]) -> [(pid: String, agent: Agent)] {
-            entries.compactMap { entry in AgentProcesses.agent(of: entry).map { (String(entry.pid), $0) } }
-        }
-        let foreground = agents(entries.filter(\.isForeground))
-        let candidates = foreground.isEmpty ? agents(entries) : foreground
+        agentProcess(in: entries, parents: parents)?.agent
+    }
+
+    /// The agent that is the terminal's foreground job. An agent stopped with Ctrl-Z or started with `&` stays on the same tty, but the
+    /// screen shows the shell or whatever runs in front, so it is never the target; with no agent in front there is none.
+    static func agentProcess(in entries: [ProcessTable.Entry], parents: [Int32: Int32]) -> AgentProcess? {
+        outermost(entries.filter(\.isForeground), parents: parents)
+    }
+
+    /// Of these processes, the agent that was not started by another of them. nil if they do not converge on one kind.
+    static func outermost(_ entries: [ProcessTable.Entry], parents: [Int32: Int32]) -> AgentProcess? {
+        let candidates = entries.compactMap { entry in AgentProcesses.agent(of: entry).map { (pid: String(entry.pid), agent: $0) } }
         let table = Dictionary(uniqueKeysWithValues: parents.map { (String($0.key), String($0.value)) })
-        return AgentProcesses.outermostAgent(candidates, parents: table)
+        guard let found = AgentProcesses.outermost(candidates, parents: table),
+              let entry = entries.first(where: { String($0.pid) == found.pid }) else { return nil }
+        return AgentProcess(agent: found.agent, pid: entry.pid, started: entry.started)
     }
     #endif
 
@@ -221,10 +228,12 @@ public enum TmuxFront {
     static func target(_ client: Client, socket: String?, table: (entries: [ProcessTable.Entry], parents: [Int32: Int32]), outer: String) throws -> Target {
         let label = "\(client.name) · \(outer)"
         guard let device = TTYProcesses.device(ofTTY: client.paneTTY),
-              let agent = TTYProcesses.agent(in: table.entries.filter { $0.terminalDevice == device }, parents: table.parents) else {
+              let found = TTYProcesses.agentProcess(in: table.entries.filter { $0.terminalDevice == device }, parents: table.parents) else {
             throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "tmux", label)).quoting([label])
         }
-        return Target(host: .tmux(socket: socket, pane: client.pane), agent: agent, label: label)
+        var target = Target(host: .tmux(socket: socket, pane: client.pane), agent: found.agent, label: label)
+        target.proof = found.proof
+        return target
     }
     #endif
 
@@ -244,10 +253,12 @@ extension Detector {
         if let client = attached.first(where: { TTYProcesses.isTmuxClient($0) && $0.isForeground }) {
             return try TmuxFront.target(client: client, table: table, outer: appName)
         }
-        guard let agent = TTYProcesses.agent(in: attached, parents: table.parents) else {
+        guard let found = TTYProcesses.agentProcess(in: attached, parents: table.parents) else {
             throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", appName, label)).quoting([label])
         }
-        return Target(host: host, agent: agent, label: label)
+        var target = Target(host: host, agent: found.agent, label: label)
+        target.proof = found.proof
+        return target
     }
 
     /// `frontPID` is the pid of the frontmost WezTerm GUI.

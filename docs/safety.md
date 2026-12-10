@@ -4,6 +4,7 @@ Slash Command types into a terminal where an agent may be holding a permission p
 
 ## Rules
 
+- **Only the agent in front.** The agent must be the terminal's foreground job. An agent stopped with Ctrl+Z or started with `&` keeps its terminal, and its last screen can stay above the shell prompt, so it is never the target. Where the app knows the agent's process (every terminal except Ghostty 1.3 and Orca workspaces on another computer), it checks before the first key, and again before any key that follows a wait for you, that the same process is still in front. Ghostty 1.3 does not tell the terminal's tty: the title and folder only name a candidate, and the terminal's own screen has to show that agent's input box.
 - **No visible input box, nothing sent.** The test is "the input box is visible", not "no dialog is open". An Enter sent while a permission or approval dialog is up would press that dialog's default choice.
 - **Cannot read the screen, nothing sent.** There is no path that sends without checking first.
 - **No decisions on a stale screen.** In Ghostty the first decision is made only on a screen newer than Ghostty's half-second cache.

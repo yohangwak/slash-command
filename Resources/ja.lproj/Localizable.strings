@@ -365,3 +365,6 @@
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "ショートカットは対応ターミナルが最前面のときだけ有効です。他のアプリでは通常のキーとして機能します。ショートカットバッジをクリックして変更でき、Escでキャンセル、Deleteで初期値に戻せます。";
 "Two shortcuts use the same keys (%@). Change one before saving." = "2つのショートカットが同じキー（%@）を使っています。保存する前に変更してください。";
 "F12 is reserved by Windows and cannot be used as a shortcut." = "F12はWindowsで予約されているため、ショートカットには使えません。";
+"Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again." = "送信しませんでした: %@ はこのターミナルの前面で動いていません(停止中またはバックグラウンド)。fg で前面に戻してから、もう一度押してください。";
+"Stopped: the agent is no longer running in front in this terminal, so nothing more was sent." = "停止しました: エージェントがこのターミナルの前面で動いていないため、それ以上は何も送信しませんでした。";
+"Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off." = "切り替えませんでした: このエージェントは選択を新しいセッションの既定値として保存しますが、この Ghostty のバージョンではエージェントがこのコンピューターで動いているか分からないため、その既定値を元に戻せません。Ghostty を 1.4 以降に更新するか、keepDefaults をオフにしてください。";

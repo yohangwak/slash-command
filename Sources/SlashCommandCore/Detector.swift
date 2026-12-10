@@ -44,12 +44,40 @@ public struct Target: Equatable, Sendable {
     #endif
     /// Whether the defaults file this app reads and restores is the agent's own, that is, the agent is known to run on this computer.
     public var defaultsAreLocal = true
+    /// How the agent was found. `.process` is checked again before keys are sent (`Switcher.stillInFront`).
+    public var proof: AgentProof = .screenOnly
 
     public init(host: TerminalHost, agent: Agent, label: String) {
         self.host = host
         self.agent = agent
         self.label = label
     }
+}
+
+/// What shows that the agent is the one in front in that terminal.
+public enum AgentProof: Equatable, Sendable {
+    /// The agent's process on this computer is the terminal's foreground job: its pid and start time (`ProcessTable.startTime`), so a reused pid is told apart.
+    case process(pid: Int32, started: UInt64)
+    /// The terminal runs on another computer (an Orca SSH workspace): only Orca's list names the agent.
+    case listedRemote
+    /// No process is known (Ghostty 1.3 gives no tty, Windows): only the screen shows the agent.
+    case screenOnly
+}
+
+/// An agent process found in front in a terminal.
+public struct AgentProcess: Equatable, Sendable {
+    public let agent: Agent
+    public let pid: Int32
+    /// 0 when unknown; then the process cannot be checked again and the target carries no `.process` proof.
+    public let started: UInt64
+
+    public init(agent: Agent, pid: Int32, started: UInt64) {
+        self.agent = agent
+        self.pid = pid
+        self.started = started
+    }
+
+    var proof: AgentProof { started == 0 ? .screenOnly : .process(pid: pid, started: started) }
 }
 
 public enum Detector {
@@ -206,15 +234,27 @@ public enum OrcaState {
     /// Picks the active terminal of the tab visible on screen from the result of `orca terminal list --include-visual-layouts`.
     ///
     /// `agentIdentity` in the list comes back empty depending on state even for the same session (measured 2026-10-06: null while idle, claude while working).
-    /// So first look at the process actually running in that terminal (`processAgent`), and use `agentIdentity` only when it is not found.
+    /// So first look at the process actually running in front in that terminal (`processAgent`). `agentIdentity` stays as it was after
+    /// the agent is stopped (Ctrl+Z) or sent to the background, so on a Mac it is used only for a terminal on another computer, whose processes
+    /// cannot be seen from here. A local terminal without an agent in front sends nothing.
     static func target(in payload: [String: Any], active: Active,
-                       processAgent: (String) -> Agent? = { _ in nil }) throws -> Target {
+                       processAgent: (String) -> AgentProcess? = { _ in nil }) throws -> Target {
         let pane = try pane(in: payload, active: active)
-        guard let agent = processAgent(pane.handle) ?? pane.listedAgent else {
+        let found = processAgent(pane.handle)
+        #if os(Windows)
+        let listed = pane.listedAgent
+        #else
+        let listed = pane.defaultsAreLocal ? nil : pane.listedAgent
+        #endif
+        guard let agent = found?.agent ?? listed else {
+            if pane.defaultsAreLocal, let named = pane.listedAgent {
+                throw SlashCommandError(Switcher.notInFront(named))
+            }
             throw SlashCommandError(loc("The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", pane.label)).quoting([pane.label])
         }
         var target = Target(host: .orca(handle: pane.handle), agent: agent, label: pane.label)
         target.defaultsAreLocal = pane.defaultsAreLocal
+        target.proof = found?.proof ?? (pane.defaultsAreLocal ? .screenOnly : .listedRemote)
         return target
     }
 
@@ -288,15 +328,18 @@ public enum OrcaState {
 enum AgentProcesses {
     #if os(macOS)
     static func agent(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32], isTmux: (Int32) -> Bool) -> Agent? {
+        agentProcess(orcaHandle: handle, entries: entries, parents: parents, isTmux: isTmux)?.agent
+    }
+
+    /// The agent that is the foreground job of Orca terminal `handle`. An agent stopped with Ctrl+Z or started with `&` keeps the
+    /// terminal's handle but is not what the terminal shows, so it is not counted.
+    static func agentProcess(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32], isTmux: (Int32) -> Bool) -> AgentProcess? {
         let marker = "ORCA_TERMINAL_HANDLE=\(handle)"
-        let candidates = entries.compactMap { entry -> (pid: String, agent: Agent)? in
+        let candidates = entries.filter { entry in
             // A process inside a tmux pane has the same handle inherited from the server, but it is not on this terminal's screen (detach the client and only a shell shows).
-            guard entry.environment.contains(marker), !hasAncestor(of: entry.pid, parents: parents, where: isTmux),
-                  let agent = agent(of: entry) else { return nil }
-            return (String(entry.pid), agent)
+            entry.isForeground && entry.environment.contains(marker) && !hasAncestor(of: entry.pid, parents: parents, where: isTmux)
         }
-        let table = Dictionary(uniqueKeysWithValues: parents.map { (String($0.key), String($0.value)) })
-        return outermostAgent(candidates, parents: table)
+        return TTYProcesses.outermost(candidates, parents: parents)
     }
 
     /// The tmux client running as the «foreground job» in Orca terminal `handle`. nil if it cannot be narrowed to one.
@@ -326,26 +369,39 @@ enum AgentProcesses {
         return false
     }
 
+    /// Lines of `ps -axEww -o pid=,ppid=,pgid=,tpgid=,tty=,command=`. Only a process in its terminal's foreground group (`pgid == tpgid`) counts;
+    /// a line without those columns counts as nothing.
     static func agent(orcaHandle handle: String, psOutput: String) -> Agent? {
+        agentProcess(orcaHandle: handle, psOutput: psOutput, startTime: { _ in nil })?.agent
+    }
+
+    static func agentProcess(orcaHandle handle: String, psOutput: String, startTime: (Int32) -> UInt64?) -> AgentProcess? {
         var parents: [String: String] = [:]
         var candidates: [(pid: String, agent: Agent)] = []
         let marker = "ORCA_TERMINAL_HANDLE=\(handle)"
         for line in psOutput.split(separator: "\n") {
-            let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-            guard fields.count == 4 else { continue }
+            let fields = line.split(separator: " ", maxSplits: 5, omittingEmptySubsequences: true)
+            guard fields.count == 6 else { continue }
             let pid = String(fields[0])
             parents[pid] = String(fields[1])
-            let rest = String(fields[3])
-            guard fields[2] != "??", let range = rest.range(of: marker) else { continue }
+            let rest = String(fields[5])
+            guard fields[4] != "??", let group = Int32(fields[2]), group > 0, Int32(fields[3]) == group,
+                  let range = rest.range(of: marker) else { continue }
             let after = rest[range.upperBound...].first
             guard after == nil || after == " ", let agent = agent(forCommandLine: rest) else { continue }
             candidates.append((pid, agent))
         }
-        return outermostAgent(candidates, parents: parents)
+        guard let found = outermost(candidates, parents: parents), let pid = Int32(found.pid) else { return nil }
+        return AgentProcess(agent: found.agent, pid: pid, started: startTime(pid) ?? 0)
     }
 
     /// Of the candidates, the kind of those that are not descendants of another candidate (the outer ones). nil if they do not collapse to one kind.
     static func outermostAgent(_ candidates: [(pid: String, agent: Agent)], parents: [String: String]) -> Agent? {
+        outermost(candidates, parents: parents)?.agent
+    }
+
+    /// As `outermostAgent`, with the lowest pid among the outer ones of that kind.
+    static func outermost(_ candidates: [(pid: String, agent: Agent)], parents: [String: String]) -> (pid: String, agent: Agent)? {
         let pids = Set(candidates.map(\.pid))
         let outermost = candidates.filter { candidate in
             var current = parents[candidate.pid]
@@ -358,7 +414,8 @@ enum AgentProcesses {
             return true
         }
         let kinds = Set(outermost.map(\.agent))
-        return kinds.count == 1 ? kinds.first : nil
+        guard kinds.count == 1 else { return nil }
+        return outermost.min { (Int($0.pid) ?? 0) < (Int($1.pid) ?? 0) }
     }
 
     static func agent(forCommandLine commandLine: String) -> Agent? {

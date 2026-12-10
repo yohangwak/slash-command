@@ -857,7 +857,8 @@ final class OrcaStateTests: KoreanMessagesTestCase {
     }
 
     func testPicksActiveLeafOfVisibleTabNotFirstTerminal() throws {
-        let target = try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "t2"))
+        let target = try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "t2"),
+                                          processAgent: { $0 == "term_c" ? AgentProcess(agent: .codex, pid: 30, started: 1) : nil })
         XCTAssertEqual(target.host, .orca(handle: "term_c"))
         XCTAssertEqual(target.agent, .codex)
         XCTAssertEqual(target.label, "review · update-2")
@@ -866,24 +867,34 @@ final class OrcaStateTests: KoreanMessagesTestCase {
     func testProcessLookupWinsWhenAgentIdentityIsMissing() throws {
         // term_d has agentIdentity null in the list — a waiting claude session really arrives like this.
         let active = OrcaState.Active(worktreeID: "r2::/w/update-2", tabID: "t3")
-        let target = try OrcaState.target(in: payload(), active: active, processAgent: { $0 == "term_d" ? .claude : nil })
+        let target = try OrcaState.target(in: payload(), active: active,
+                                          processAgent: { $0 == "term_d" ? AgentProcess(agent: .claude, pid: 40, started: 7) : nil })
         XCTAssertEqual(target.agent, .claude)
         XCTAssertEqual(target.host, .orca(handle: "term_d"))
+        XCTAssertEqual(target.proof, .process(pid: 40, started: 7))
     }
 
     func testFindsOutermostAgentProcessForHandle() {
         let ps = """
-          100     1 ttys001 /bin/zsh -l ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
-          101   100 ttys001 claude --model opus ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
-          102   101 ttys001 /Users/x/.local/bin/codex exec - ORCA_TERMINAL_HANDLE=term_a
-          103   101 ttys001 /usr/bin/python3 x.py ORCA_TERMINAL_HANDLE=term_a
-          200     1 ttys002 /Users/x/.codex/bin/codex ORCA_TERMINAL_HANDLE=term_ab OTHER=1
-          300     1 ??      claude ORCA_TERMINAL_HANDLE=term_c
+          100     1   100   101 ttys001 /bin/zsh -l ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
+          101   100   101   101 ttys001 claude --model opus ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
+          102   101   101   101 ttys001 /Users/x/.local/bin/codex exec - ORCA_TERMINAL_HANDLE=term_a
+          103   101   101   101 ttys001 /usr/bin/python3 x.py ORCA_TERMINAL_HANDLE=term_a
+          200     1   200   200 ttys002 /Users/x/.codex/bin/codex ORCA_TERMINAL_HANDLE=term_ab OTHER=1
+          300     1   300     0 ??      claude ORCA_TERMINAL_HANDLE=term_c
+          400     1   400   401 ttys004 /bin/zsh ORCA_TERMINAL_HANDLE=term_s
+          401   400   401   401 ttys004 vim notes ORCA_TERMINAL_HANDLE=term_s
+          402   400   402   401 ttys004 claude ORCA_TERMINAL_HANDLE=term_s
         """
         XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_a", psOutput: ps), .claude, "The outer claude, not the codex that claude launched")
         XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_ab", psOutput: ps), .codex)
         XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_c", psOutput: ps), "Processes without a terminal are not counted")
         XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_zz", psOutput: ps))
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_s", psOutput: ps), "A claude stopped behind vim is not the foreground job")
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_a", psOutput: "  101   100 ttys001 claude ORCA_TERMINAL_HANDLE=term_a"),
+                     "Without the process group columns nothing is counted")
+        XCTAssertEqual(AgentProcesses.agentProcess(orcaHandle: "term_a", psOutput: ps, startTime: { $0 == 101 ? 55 : nil }),
+                       AgentProcess(agent: .claude, pid: 101, started: 55))
     }
 
     func testRejectsNonAgentBrowserTabAndUnknownWorkspace() {

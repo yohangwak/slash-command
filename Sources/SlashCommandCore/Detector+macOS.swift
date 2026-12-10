@@ -80,26 +80,36 @@ extension Detector {
         if !tty.isEmpty, let device = TTYProcesses.device(ofTTY: tty) {
             return try session(host: .ghostty(terminalID: id), appName: "Ghostty", label: name, table: ProcessTable.snapshot(), device: device)
         }
-        if let agent = agent(inTitle: name) {
-            return Target(host: .ghostty(terminalID: id), agent: agent, label: name)
+        // Ghostty 1.3 does not tell the tty. The title ("claude" in a folder name counts too) and the agents running in the same folder
+        // (possibly in another window) only name candidates; the terminal's own screen has to show that agent's input box.
+        let candidates: Set<Agent> = agent(inTitle: name).map { [$0] } ?? AgentProcesses.kinds(inDirectory: cwd)
+        guard !candidates.isEmpty else {
+            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", name)).quoting([name])
         }
-        // A tab whose title was changed by hand cannot be told apart by title. If only one kind of agent runs in that folder, take that one.
-        let kinds = AgentProcesses.kinds(inDirectory: cwd)
-        // If claude and codex run separately in the same folder: decide by which input box is visible on this terminal's screen.
-        if kinds.count > 1, let lines = GhosttyIO(terminalID: id).screen(), let agent = agent(onScreen: lines) {
-            return Target(host: .ghostty(terminalID: id), agent: agent, label: name)
+        guard let lines = GhosttyIO(terminalID: id).screen() else {
+            throw SlashCommandError(Switcher.unreadable(.ghostty(terminalID: id)))
         }
-        guard kinds.count == 1, let agent = kinds.first else {
-            throw SlashCommandError(kinds.isEmpty
-                ? loc("The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", name)
-                : loc("The frontmost Ghostty terminal (%@) cannot be told apart: Claude Code and Codex are both running in the same folder.", name)).quoting([name])
+        return try ghosttyWithoutTTY(id: id, name: name, candidates: candidates, screen: lines)
+    }
+
+    /// Ghostty 1.3: the candidate whose input box this terminal shows. Nothing proves the agent runs on this computer (it may be over ssh),
+    /// so the defaults file here is not taken as its own.
+    static func ghosttyWithoutTTY(id: String, name: String, candidates: Set<Agent>, screen lines: [String]) throws -> Target {
+        guard let agent = agent(onScreen: lines), candidates.contains(agent) else {
+            if candidates.count == 1, let only = candidates.first {
+                throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", only.displayName))
+            }
+            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) cannot be told apart: Claude Code and Codex are both running in the same folder.", name)).quoting([name])
         }
-        return Target(host: .ghostty(terminalID: id), agent: agent, label: name)
+        var target = Target(host: .ghostty(terminalID: id), agent: agent, label: name)
+        target.defaultsAreLocal = false
+        target.proof = .screenOnly
+        return target
     }
 
     /// The agent running in that terminal when only the handle is known.
     public static func orcaAgent(handle: String) -> Agent? {
-        AgentProcesses.agent(orcaHandle: handle)
+        AgentProcesses.agentProcess(orcaHandle: handle)?.agent
     }
 
     /// `pid`: the Orca process in front when the hotkey was pressed. With more than one Orca running, its tab strip is the one
@@ -126,7 +136,7 @@ extension Detector {
             if let handle = try? OrcaState.pane(in: payload, active: active).handle, let inside = try orcaTmux(handle: handle) {
                 return inside
             }
-            return try OrcaState.target(in: payload, active: active, processAgent: AgentProcesses.agent(orcaHandle:))
+            return try OrcaState.target(in: payload, active: active, processAgent: AgentProcesses.agentProcess(orcaHandle:))
         }
     }
 
@@ -242,16 +252,16 @@ extension AgentProcesses {
     /// Orca gives each terminal `ORCA_TERMINAL_HANDLE` as an environment variable. Among the processes that have that value, find the agent.
     /// If an agent started another agent as a child (e.g. claude runs `codex exec`), pick the outer one.
     /// The environment may contain secrets, so this output is not kept anywhere.
-    static func agent(orcaHandle handle: String) -> Agent? {
+    static func agentProcess(orcaHandle handle: String) -> AgentProcess? {
         let table = ProcessTable.snapshot()
         if !table.entries.isEmpty {
-            return agent(orcaHandle: handle, entries: table.entries, parents: table.parents,
-                         isTmux: { TTYProcesses.isTmux(executable: ProcessTable.executablePath(of: $0)) })
+            return agentProcess(orcaHandle: handle, entries: table.entries, parents: table.parents,
+                                isTmux: { TTYProcesses.isTmux(executable: ProcessTable.executablePath(of: $0)) })
         }
         // If it cannot be read inside the process, read the same information with `ps`.
-        let ps = Proc.run("/bin/ps", ["-axEww", "-o", "pid=,ppid=,tty=,command="], timeout: 5)
+        let ps = Proc.run("/bin/ps", ["-axEww", "-o", "pid=,ppid=,pgid=,tpgid=,tty=,command="], timeout: 5)
         guard ps.ok else { return nil }
-        return agent(orcaHandle: handle, psOutput: ps.out)
+        return agentProcess(orcaHandle: handle, psOutput: ps.out, startTime: ProcessTable.startTime(of:))
     }
 
 

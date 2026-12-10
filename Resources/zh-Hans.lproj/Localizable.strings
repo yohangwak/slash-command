@@ -365,3 +365,6 @@
 "The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset." = "快捷键仅在受支持的终端位于最前面时生效，其他应用会保留原有按键。点击任意快捷键徽章即可修改；按 Esc 取消，按 Delete 恢复默认。";
 "Two shortcuts use the same keys (%@). Change one before saving." = "有两个快捷键使用了相同的按键（%@）。请先修改其中一个再保存。";
 "F12 is reserved by Windows and cannot be used as a shortcut." = "F12 被 Windows 保留，不能用作快捷键。";
+"Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again." = "未发送：%@ 没有在此终端的前台运行（已停止或在后台）。请用 fg 把它调回前台，然后再按一次。";
+"Stopped: the agent is no longer running in front in this terminal, so nothing more was sent." = "已停止：代理已不在此终端的前台运行，因此没有再发送任何内容。";
+"Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off." = "未切换：此代理会把选择保存为新会话的默认值，而此 Ghostty 版本无法显示代理是否运行在这台电脑上，因此无法恢复该默认值。请把 Ghostty 更新到 1.4 或更高版本，或关闭 keepDefaults。";
