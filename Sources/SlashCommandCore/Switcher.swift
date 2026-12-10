@@ -157,6 +157,9 @@ public struct Switcher {
     public var opencodeDefaults: OpenCodeDefaults?
     public var makeIO: (Target) throws -> TerminalIO
     public var sleep: (Int) -> Void
+    /// Whether the agent found by its process (`AgentProof.process`) is still that process and still the terminal's foreground job.
+    /// Checked after the first screen read and before keys follow a wait for the user.
+    public var stillInFront: (Target) -> Bool
 
     public init(config: SlashCommandConfig,
                 claudeDefaults: ClaudeDefaults = ClaudeDefaults(),
@@ -166,7 +169,8 @@ public struct Switcher {
                 antigravityDefaults: AntigravityDefaults = AntigravityDefaults(),
                 opencodeDefaults: OpenCodeDefaults? = nil,
                 makeIO: @escaping (Target) throws -> TerminalIO = Switcher.terminalIO,
-                sleep: @escaping (Int) -> Void = { Thread.sleep(forTimeInterval: Double($0) / 1000) }) {
+                sleep: @escaping (Int) -> Void = { Thread.sleep(forTimeInterval: Double($0) / 1000) },
+                stillInFront: @escaping (Target) -> Bool = Switcher.isStillInFront) {
         self.config = config
         self.claudeDefaults = claudeDefaults
         self.codexModels = codexModels
@@ -176,6 +180,28 @@ public struct Switcher {
         self.opencodeDefaults = opencodeDefaults
         self.makeIO = makeIO
         self.sleep = sleep
+        self.stillInFront = stillInFront
+    }
+
+    /// The real check for `stillInFront`: the same pid with the same start time, in the foreground group of its terminal, and still that agent.
+    /// A target without a process proof (a terminal on another computer, Ghostty 1.3, a target named on the command line) has nothing to check here.
+    public static func isStillInFront(_ target: Target) -> Bool {
+        guard case .process(let pid, let started) = target.proof else { return true }
+        #if os(macOS)
+        return Follow.Launched(pid: pid, started: started)
+            .isRunning(target.agent, entries: ProcessTable.snapshot().entries, startTime: ProcessTable.startTime(of:))
+        #else
+        return true
+        #endif
+    }
+
+    /// The refusal when the agent found in a terminal is not its foreground job.
+    static func notInFront(_ agent: Agent) -> String {
+        loc("Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again.", agent.displayName)
+    }
+
+    private func requireInFront(_ target: Target) throws {
+        guard stillInFront(target) else { throw SlashCommandError(Switcher.notInFront(target.agent)) }
     }
 
     private func openCodeDefaults(for target: Target) throws -> OpenCodeDefaults {
@@ -326,6 +352,8 @@ public struct Switcher {
         guard Readiness.inputVisible(agent: target.agent, screen: screen.lines) else {
             throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", target.agent.displayName))
         }
+        // An input box on screen does not show whose it is: after Ctrl+Z the agent's last screen can stay above the shell prompt.
+        try requireInFront(target)
         return screen
     }
 
@@ -335,6 +363,9 @@ public struct Switcher {
         guard config.keepDefaults, !target.defaultsAreLocal else { return }
         if case .orca = target.host {
             throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Orca terminal runs on another computer, so that default could not be put back. Turn keepDefaults off to switch it there."))
+        }
+        if case .ghostty = target.host {
+            throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off."))
         }
         throw SlashCommandError(loc("Not switched: this agent saves the choice as its default for new sessions, and WezTerm does not show whether this pane runs on this computer, so that default could not be put back. Use Windows Terminal or Orca, or turn keepDefaults off."))
     }
@@ -354,6 +385,7 @@ public struct Switcher {
 
         if target.agent.usesDriver {
             try requireRestorableDefaults(target)
+            try requireInFront(target)
             let traced = trace
             let timed: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
             let warning: String?
@@ -381,7 +413,8 @@ public struct Switcher {
         let timedSleep: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
         // In a terminal whose screen lags behind (Ghostty), the claude picker takes 0.5 seconds per step (measured 2.4 to 3.8 seconds).
         // There, the command approach, which uses the defaults file changing as the signal instead of the screen, is faster.
-        if target.agent == .claude, io.screenLagMs > 0, planned.fallback != nil {
+        // Where the defaults file may not be the agent's own (Ghostty 1.3), the picker's "this session only" leaves it alone, so the picker is used.
+        if target.agent == .claude, io.screenLagMs > 0, planned.fallback != nil, target.defaultsAreLocal || !config.keepDefaults {
             try requireRestorableDefaults(target)
             return try applyCommands(planned, io: io, target: target, screen: first, sleep: timedSleep, deferFinalCheck: deferFinalCheck)
         }
@@ -389,6 +422,7 @@ public struct Switcher {
             var asked = false
             var runner = Runner(io: io, sleep: timedSleep, initial: first)
             runner.onAwaitingUser = { model in asked = true; self.onAwaitingUser?(model) }
+            runner.stillInFront = { self.stillInFront(target) }
             let confirmations = try runner.run(planned.steps)
             // If "No, go back" is chosen in the confirmation dialog, claude leaves only "Kept model as …".
             if asked, !confirmations.contains(where: { $0.hasPrefix("Set model to") }) { throw Runner.declined() }
@@ -418,6 +452,7 @@ public struct Switcher {
         let timedSleep: (Int) -> Void = { ms in self.sleep(ms); traced?.mark("wait(\(ms))") }
         if target.agent.usesDriver {
             try requireRestorableDefaults(target)
+            try requireInFront(target)
             let warning: String?
             let confirmations: [String]
             if target.agent == .grok {
@@ -454,6 +489,7 @@ public struct Switcher {
         var asked = false
         var runner = Runner(io: io, sleep: timedSleep, initial: first)
         runner.onAwaitingUser = { value in asked = true; self.onAwaitingUser?(value) }
+        runner.stillInFront = { self.stillInFront(target) }
         let confirmations = try runner.run(steps)
         // As in `apply`: when Claude Code's "Change effort level?" dialog was left to the user and "No, go back" was chosen, the
         // input box comes back with only "Kept model as …". The "Set effort level to …" entry is the app's own record of the step,
@@ -473,6 +509,7 @@ public struct Switcher {
         if let before { try DefaultsFile.refuseIfUnreadable(before, name: "claude") }
         var runner = Runner(io: io, sleep: timedSleep, stamp: { claudeDefaults.stamp() }, initial: screen)
         runner.onAwaitingUser = onAwaitingUser
+        runner.stillInFront = { self.stillInFront(target) }
         let confirmations: [String]
         do {
             confirmations = try runner.run(planned.fallback ?? [])
@@ -535,6 +572,11 @@ public struct Runner {
     /// Called when we do not answer claude's "Switch model?" dialog. Waits for `awaitUserMs` for the user to choose.
     public var onAwaitingUser: ((String) -> Void)?
     static let awaitUserMs = 20_000
+    /// Whether the agent is still the terminal's foreground job. Checked before each key that follows a wait for the user (up to `awaitUserMs`),
+    /// since the agent can be quit or stopped while the app waits.
+    public var stillInFront: () -> Bool = { true }
+    private final class WaitFlag { var waited = false }
+    private let waitFlag = WaitFlag()
 
     /// Time elapsed since the screen was last read. Used to know whether "reading now gives a fresh screen" in terminals whose screen lags behind.
     private final class ReadClock {
@@ -566,8 +608,6 @@ public struct Runner {
     public func run(_ steps: [Step]) throws -> [String] {
         var armedStamp: Int64?
         var armedLines: [String] = []
-        // The screen seen last. `arm` takes this as the "state before the command".
-        var seenLines = initial?.lines ?? []
         var confirmations: [String] = []
         // Results that were passed without looking at the screen (by the defaults file signal alone); after the end, look for their phrase on the screen.
         var unseen: [(prefix: String, command: String?)] = []
@@ -578,17 +618,21 @@ public struct Runner {
         func wanted(_ values: [String]) -> [String] {
             values.compactMap { $0 == Step.steppedEffort ? stepped : $0 }
         }
-        for step in steps {
+        steps: for step in steps {
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             switch step {
             case .text(let text):
+                try requireInFrontAfterWait()
                 try io.type(text)
                 let line = text.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }.map(String.init).joined()
                 if line.hasPrefix("/") { typedCommand = line }
             case .key(let key):
+                try requireInFrontAfterWait()
                 try io.press(key)
             case .wait(let ms):
                 sleep(ms)
+            case .expectDraft(let text, let timeoutMs, let failure):
+                try expectDraft(text, timeoutMs: timeoutMs, failure: failure)
             case .expect(let needle, let bottom, let timeoutMs, let abort, let failure):
                 if try !waitFor(needle, bottom: bottom, timeoutMs: timeoutMs) {
                     _ = try? run(abort)
@@ -617,7 +661,9 @@ public struct Runner {
                 }
             case .arm:
                 armedStamp = stamp?() ?? nil
-                armedLines = io.screen() ?? seenLines
+                // The baseline is read now; an older screen could hide a result line that is already there.
+                guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+                armedLines = lines
             case .expectResult(let prefix, let command, let acceptSwitchTo, let timeoutMs, let failure):
                 if io.screenLagMs > 0, stamp != nil {
                     if let seen = try waitForStamp(prefix: prefix, command: command, acceptSwitchTo: wanted(acceptSwitchTo),
@@ -631,7 +677,6 @@ public struct Runner {
                     let found = try waitForResult(prefix: prefix, command: command, acceptSwitchTo: wanted(acceptSwitchTo),
                                                   armedStamp: armedStamp, armedLines: armedLines,
                                                   timeoutMs: timeoutMs, failure: failure)
-                    seenLines = found.lines
                     confirmations.append(found.result)
                 }
             case .selectRow(let label, let via, let timeoutMs, let abort, let failure):
@@ -645,7 +690,8 @@ public struct Runner {
                 case .failed: throw try aborted(abort, failure)
                 }
             case .expectCurrentRow(let abort, let failure):
-                let rows = Picker.rows(io.screen() ?? [])
+                guard let lines = io.screen() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen.")) }
+                let rows = Picker.rows(lines)
                 guard let cursor = rows.first(where: \.selected), cursor.current else {
                     throw try aborted(abort, failure)
                 }
@@ -685,7 +731,9 @@ public struct Runner {
             case .closePicker:
                 try closePicker()
             case .capture(let prefixes, let afterCommand):
-                guard let lines = io.screen() else { break }
+                // The switch is done; a result that cannot be read is no failure. But the keys after it (Codex's Ctrl+Y) would go to a
+                // screen nobody saw, so nothing more is sent.
+                guard let lines = io.screen() else { break steps }
                 if let afterCommand {
                     if let found = ClaudeScreen.latestResult(lines, command: afterCommand, prefixes: prefixes),
                        prefixes.contains(where: { found.hasPrefix($0) }) {
@@ -754,7 +802,7 @@ public struct Runner {
                 }
                 if !accepted, try acceptSwitch(snap.lines, to: acceptSwitchTo) { accepted = true }
                 if !accepted, let asking = ClaudeScreen.switchPrompt(snap.lines) {
-                    if awaiting == nil { onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
+                    if awaiting == nil { waitFlag.waited = true; onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
                     awaiting = asking
                     goneAt = nil
                 } else if awaiting != nil {
@@ -768,6 +816,38 @@ public struct Runner {
             simulated += 15
             clock.slept += 15
         }
+    }
+
+    /// Waits until the input box at the bottom shows exactly `text`, the command just typed. The Enter that follows then goes to that box:
+    /// an input box that is drawn but does not take the keys (an editing mode, a dialog that came up) never gets it.
+    private func expectDraft(_ text: String, timeoutMs: Int, failure: String) throws {
+        func shown(_ snap: ScreenSnapshot) -> String? { snap.draft ?? ClaudeScreen.promptText(snap.lines) }
+        let started = DispatchTime.now()
+        var simulated = 0
+        var last: ScreenSnapshot
+        while true {
+            // A terminal whose screen lags behind (Ghostty) could show the box from before the keys arrived.
+            guard let snap = io.screenLagMs > 0 ? freshSnapshot() : io.snapshot() else {
+                throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the terminal screen."))
+            }
+            if shown(snap) == text, ClaudeScreen.typedCommandVisible(snap.lines) { return }
+            last = snap
+            let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
+            if max(real, simulated) >= timeoutMs { break }
+            sleep(Runner.pollMs)
+            simulated += Runner.pollMs
+        }
+        // Ctrl+S did not stash the draft, so the command was typed after it: take back only the command's characters, nothing else.
+        if let before = initial.flatMap(shown), !before.isEmpty, shown(last) == before + text, Readiness.claudePromptVisible(last.lines) {
+            try io.press(.backspace, count: text.count)
+        }
+        throw SlashCommandError(failure)
+    }
+
+    /// After waiting for the user, a key goes only to the same agent process still in front.
+    private func requireInFrontAfterWait() throws {
+        guard waitFlag.waited, !stillInFront() else { return }
+        throw SlashCommandError(loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent."))
     }
 
     /// A reply directly below the command that is not what we were waiting for.
@@ -804,6 +884,7 @@ public struct Runner {
             defer { clock.reset() }
             guard let fresh = io.freshSnapshot(), ClaudeScreen.switchPrompt(fresh.lines) == asked else { return false }
         }
+        try requireInFrontAfterWait()
         try io.press(.enter)
         return true
     }
@@ -845,7 +926,7 @@ public struct Runner {
             }
             if !accepted, try acceptSwitch(snap.lines, to: acceptSwitchTo) { accepted = true }
             if !accepted, let asking = ClaudeScreen.switchPrompt(snap.lines) {
-                if awaiting == nil { onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
+                if awaiting == nil { waitFlag.waited = true; onAwaitingUser?(asking); deadline = Runner.awaitUserMs }
                 awaiting = asking
                 goneAt = nil
             } else if awaiting != nil {
@@ -912,7 +993,8 @@ public struct Runner {
     private func aborted(_ abort: [Step], _ failure: String) throws -> SlashCommandError {
         // A failed target check sends nothing more and is the real reason the step failed.
         if let reason = io.lastFailure { return SlashCommandError(reason) }
-        _ = try? run(abort)
+        // A cleanup step that failed (a screen it could not read) ends here: the screen after it is not taken as a clean way back.
+        do { try run(abort) } catch let stopped as SlashCommandError { return stopped } catch { return SlashCommandError(failure) }
         if let reason = io.lastFailure { return SlashCommandError(reason) }
         var error = SlashCommandError(failure)
         if let lines = io.screen(), !Picker.isOpen(lines),
@@ -1190,6 +1272,7 @@ public struct Runner {
             let asking = ClaudeScreen.switchPrompt(snap.lines)
             if !accepted, !awaiting, let asking {
                 awaiting = true
+                waitFlag.waited = true
                 onAwaitingUser?(asking)
                 deadline = Runner.awaitUserMs
             }

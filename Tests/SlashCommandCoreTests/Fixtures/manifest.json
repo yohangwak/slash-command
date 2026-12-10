@@ -1,0 +1,410 @@
+[
+  {
+    "file": "agy-15-idle.json",
+    "agent": "antigravity",
+    "version": "1.5",
+    "state": "input"
+  },
+  {
+    "file": "agy-15-picker.json",
+    "agent": "antigravity",
+    "version": "1.5",
+    "state": "picker"
+  },
+  {
+    "file": "agy-15-wide.json",
+    "agent": "antigravity",
+    "version": "1.5",
+    "state": "input"
+  },
+  {
+    "file": "agy-after-esc.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "agy-after-work.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "agy-draft.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "agy-idle.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "agy-picker-low.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "agy-picker.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "agy-typed-model.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "other"
+  },
+  {
+    "file": "agy-working.json",
+    "agent": "antigravity",
+    "version": "unknown",
+    "state": "working"
+  },
+  {
+    "file": "claude-after-deny.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "claude-draft.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "claude-idle.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "claude-permission-fake-picker.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "confirm"
+  },
+  {
+    "file": "claude-permission.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "confirm"
+  },
+  {
+    "file": "claude-picker-below-fake-picker.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "claude-picker-clipped.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "claude-picker-narrow.json",
+    "agent": "claude",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "codex-38-effort.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "codex-38-models.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "codex-38-slash-model.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "codex-after-deny.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "codex-approval.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "confirm"
+  },
+  {
+    "file": "codex-draft.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "codex-efforts-narrow.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "codex-idle.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "codex-multiline.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "codex-picker.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "codex-ultra-idle.json",
+    "agent": "codex",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "grok-1050-low-idle.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "input"
+  },
+  {
+    "file": "grok-1050-low-working.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "working"
+  },
+  {
+    "file": "grok-1050-welcome-low.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "input"
+  },
+  {
+    "file": "grok-1050-welcome-tall.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "input"
+  },
+  {
+    "file": "grok-1050-welcome.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "input"
+  },
+  {
+    "file": "grok-1050-working.json",
+    "agent": "grok",
+    "version": "1.0.50",
+    "state": "working"
+  },
+  {
+    "file": "grok-20-idle.json",
+    "agent": "grok",
+    "version": "2.0",
+    "state": "input"
+  },
+  {
+    "file": "grok-20-speed-active.json",
+    "agent": "grok",
+    "version": "2.0",
+    "state": "picker"
+  },
+  {
+    "file": "grok-20-speed.json",
+    "agent": "grok",
+    "version": "2.0",
+    "state": "picker"
+  },
+  {
+    "file": "grok-after-esc.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "grok-after-work.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "grok-draft.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "grok-idle.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "grok-picker.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "grok-working.json",
+    "agent": "grok",
+    "version": "unknown",
+    "state": "working"
+  },
+  {
+    "file": "less-screen.json",
+    "agent": "none",
+    "version": "synthetic",
+    "state": "foreign"
+  },
+  {
+    "file": "oc-24-filtered.json",
+    "agent": "opencode",
+    "version": "2.4",
+    "state": "picker"
+  },
+  {
+    "file": "oc-24-models.json",
+    "agent": "opencode",
+    "version": "2.4",
+    "state": "picker"
+  },
+  {
+    "file": "oc-24-variants.json",
+    "agent": "opencode",
+    "version": "2.4",
+    "state": "picker"
+  },
+  {
+    "file": "oc-after-work.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "oc-draft.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "oc-idle.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "oc-models-filtered.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-models-free.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-models.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-session-idle.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "input"
+  },
+  {
+    "file": "oc-session-variants.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-variants-auto.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-variants-implicit.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-variants.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "picker"
+  },
+  {
+    "file": "oc-working.json",
+    "agent": "opencode",
+    "version": "unknown",
+    "state": "working"
+  },
+  {
+    "file": "oc2-no-variants.json",
+    "agent": "opencode",
+    "version": "2",
+    "state": "input"
+  },
+  {
+    "file": "oc2-one-provider-name.json",
+    "agent": "opencode",
+    "version": "2",
+    "state": "picker"
+  },
+  {
+    "file": "oc2-one-provider-none.json",
+    "agent": "opencode",
+    "version": "2",
+    "state": "picker"
+  },
+  {
+    "file": "oc2-same-name.json",
+    "agent": "opencode",
+    "version": "2",
+    "state": "picker"
+  },
+  {
+    "file": "oc2-similar-names.json",
+    "agent": "opencode",
+    "version": "2",
+    "state": "picker"
+  },
+  {
+    "file": "shell-rule-prompt.json",
+    "agent": "none",
+    "version": "synthetic",
+    "state": "foreign"
+  },
+  {
+    "file": "vim-screen.json",
+    "agent": "none",
+    "version": "synthetic",
+    "state": "foreign"
+  }
+]

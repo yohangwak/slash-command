@@ -116,3 +116,7 @@
 /* The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset. — English comes from the sentence in code. */
 /* Two shortcuts use the same keys (%@). Change one before saving. — English comes from the sentence in code. */
 /* F12 is reserved by Windows and cannot be used as a shortcut. — English comes from the sentence in code. */
+/* Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again. — English comes from the sentence in code. */
+/* Stopped: the agent is no longer running in front in this terminal, so nothing more was sent. — English comes from the sentence in code. */
+/* Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off. — English comes from the sentence in code. */
+/* Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again. — English comes from the sentence in code. */

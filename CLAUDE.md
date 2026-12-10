@@ -12,7 +12,7 @@ swift test                        # needs Xcode (XCTest); the Command Line Tools
 ./scripts/build-app.sh            # dist/Slash Command.app
 ```
 
-There is no macOS CI. Tests run locally.
+macOS CI (`.github/workflows/macos-ci.yml`) runs the build and the tests on pull requests and on main. Still run `swift test` locally before opening a pull request.
 
 ## Rules
 

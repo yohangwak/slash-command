@@ -48,7 +48,7 @@ final class PlanTests: KoreanMessagesTestCase {
             if case .text(let text) = step { return text }
             return nil
         }
-        XCTAssertEqual(inputs, ["\u{13}/model opus\r", "\u{13}/effort xhigh\r"])
+        XCTAssertEqual(inputs, ["\u{13}/model opus", "\u{13}/effort xhigh"])
         // Checks the result line and moves on, with no fixed wait.
         XCTAssertFalse(steps.contains { if case .wait = $0 { return true } else { return false } })
         let prefixes = steps.compactMap { step -> String? in
@@ -266,109 +266,6 @@ final class RunnerTests: KoreanMessagesTestCase {
         let io = FakeIO()
         XCTAssertThrowsError(try run([.expect(needle: "x", timeoutMs: 400, abort: [.text("X")], failure: "f"), .text("b")], io: io))
         XCTAssertEqual(io.sent, [], "If the screen cannot be read, neither later steps nor cleanup steps are sent")
-    }
-}
-
-/// Fakes the codex `/model` picker. The screen is drawn in the same form as received from codex 0.160.0 on 2026-10-06.
-final class FakePicker: TerminalIO {
-    enum Stage { case composer, models, efforts, advanced }
-    var stage = Stage.composer
-    var cursor = 0
-    var sent: [String] = []
-    /// Confirmation method: "s" (this session only) or "enter"/"number" (saves to the default as well).
-    var confirmedBy: String?
-    /// Last confirmed row (lowercase).
-    var chosen: String?
-    /// Current effort (lowercase row name). The `(current)` marker is attached to it.
-    var current = "high"
-    var efforts = ["Low", "Medium", "High", "Extra high"]
-    var advanced = ["Max", "Ultra"]
-    /// When true, the screen follows one beat late (reading right after sending a key gives the previous screen).
-    var lagging = false
-    private var stale: [String]?
-    private var commandTyped = false
-
-    private var outer: [String] { efforts + (advanced.isEmpty ? [] : ["More reasoning…"]) }
-    private var currentIsAdvanced: Bool { advanced.contains { $0.lowercased() == current } }
-
-    private func mark(_ name: String) -> String {
-        let isCurrent = name.lowercased() == current || (name.hasPrefix("More") && currentIsAdvanced)
-        return name + (name == "Low" ? " (default)" : "") + (isCurrent ? " (current)" : "")
-    }
-
-    private func render() -> [String] {
-        func list(_ header: [String], _ items: [String], footer: String) -> [String] {
-            ["• Model changed to gpt-old high for this session only"] + header
-                + items.enumerated().map { "\($0.offset == cursor ? "›" : " ") \($0.offset + 1). \(mark($0.element))   설명" }
-                + ["  " + footer]
-        }
-        switch stage {
-        case .composer:
-            return (chosen.map { ["• Model changed to gpt-sol \($0) for this session only"] } ?? [])
-                + [commandTyped ? "› /model  choose what model and reasoning effort to use" : "› Ask Codex to do anything", "  GPT-Sol · ~/x"]
-        case .models:
-            return ["  Select Model and Effort", "\(cursor == 0 ? "›" : " ") 1. GPT-Sol (current)   설명", "\(cursor == 1 ? "›" : " ") 2. GPT-Astra   설명", "  enter select · esc back"]
-        case .efforts:
-            let onMore = cursor == efforts.count
-            return list(["  Select Reasoning Level for GPT-Sol"], outer,
-                        footer: onMore ? "enter select · esc back" : "enter default · s session · esc back")
-        case .advanced:
-            return list(["  Advanced Reasoning", "  ⚠ Consumes usage limits faster"], advanced, footer: "enter default · s session · esc back")
-        }
-    }
-
-    private func confirm(_ how: String) {
-        let items = stage == .advanced ? advanced : efforts
-        chosen = items[cursor].lowercased()
-        current = items[cursor].lowercased()
-        confirmedBy = how
-        stage = .composer
-    }
-
-    private func openEfforts() {
-        stage = .efforts
-        cursor = currentIsAdvanced ? efforts.count : (efforts.firstIndex { $0.lowercased() == current } ?? 0)
-    }
-
-    func type(_ text: String) throws {
-        sent.append(text)
-        if lagging { stale = render() }
-        if stage == .composer {
-            if text.hasSuffix("/model") { commandTyped = true }
-            if text == "\r", commandTyped { commandTyped = false; stage = .models; cursor = 0 }
-            return
-        }
-        var rest = Substring(text)
-        while !rest.isEmpty {
-            if rest.hasPrefix("\u{1B}[A") { cursor = max(0, cursor - 1); rest = rest.dropFirst(3); continue }
-            if rest.hasPrefix("\u{1B}[B") { cursor += 1; rest = rest.dropFirst(3); continue }
-            let key = rest.removeFirst()
-            let onMore = stage == .efforts && cursor == efforts.count
-            switch (stage, key) {
-            case (.models, "1"): openEfforts()
-            case (.models, "\r") where cursor == 0: openEfforts()
-            case (.efforts, "s") where !onMore: confirm("s")
-            case (.advanced, "s"): confirm("s")
-            case (.efforts, "\r") where onMore:
-                stage = .advanced
-                cursor = advanced.firstIndex { $0.lowercased() == current } ?? 0
-            case (.efforts, "\r"), (.advanced, "\r"): confirm("enter")
-            case (.efforts, _) where key.isNumber, (.advanced, _) where key.isNumber: confirm("number")
-            case (.advanced, "\u{1B}"): stage = .efforts; cursor = efforts.count
-            case (.efforts, "\u{1B}"): stage = .models; cursor = 0
-            case (.models, "\u{1B}"): stage = .composer
-            default: break
-            }
-        }
-    }
-
-    func press(_ key: Key) throws {
-        try type(key.bytes)
-    }
-
-    func screen() -> [String]? {
-        if let old = stale { stale = nil; return old }
-        return render()
     }
 }
 
@@ -857,7 +754,8 @@ final class OrcaStateTests: KoreanMessagesTestCase {
     }
 
     func testPicksActiveLeafOfVisibleTabNotFirstTerminal() throws {
-        let target = try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "t2"))
+        let target = try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "t2"),
+                                          processAgent: { $0 == "term_c" ? AgentProcess(agent: .codex, pid: 30, started: 1) : nil })
         XCTAssertEqual(target.host, .orca(handle: "term_c"))
         XCTAssertEqual(target.agent, .codex)
         XCTAssertEqual(target.label, "review · update-2")
@@ -866,233 +764,40 @@ final class OrcaStateTests: KoreanMessagesTestCase {
     func testProcessLookupWinsWhenAgentIdentityIsMissing() throws {
         // term_d has agentIdentity null in the list — a waiting claude session really arrives like this.
         let active = OrcaState.Active(worktreeID: "r2::/w/update-2", tabID: "t3")
-        let target = try OrcaState.target(in: payload(), active: active, processAgent: { $0 == "term_d" ? .claude : nil })
+        let target = try OrcaState.target(in: payload(), active: active,
+                                          processAgent: { $0 == "term_d" ? AgentProcess(agent: .claude, pid: 40, started: 7) : nil })
         XCTAssertEqual(target.agent, .claude)
         XCTAssertEqual(target.host, .orca(handle: "term_d"))
+        XCTAssertEqual(target.proof, .process(pid: 40, started: 7))
     }
 
     func testFindsOutermostAgentProcessForHandle() {
         let ps = """
-          100     1 ttys001 /bin/zsh -l ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
-          101   100 ttys001 claude --model opus ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
-          102   101 ttys001 /Users/x/.local/bin/codex exec - ORCA_TERMINAL_HANDLE=term_a
-          103   101 ttys001 /usr/bin/python3 x.py ORCA_TERMINAL_HANDLE=term_a
-          200     1 ttys002 /Users/x/.codex/bin/codex ORCA_TERMINAL_HANDLE=term_ab OTHER=1
-          300     1 ??      claude ORCA_TERMINAL_HANDLE=term_c
+          100     1   100   101 ttys001 /bin/zsh -l ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
+          101   100   101   101 ttys001 claude --model opus ORCA_TERMINAL_HANDLE=term_a HOME=/Users/x
+          102   101   101   101 ttys001 /Users/x/.local/bin/codex exec - ORCA_TERMINAL_HANDLE=term_a
+          103   101   101   101 ttys001 /usr/bin/python3 x.py ORCA_TERMINAL_HANDLE=term_a
+          200     1   200   200 ttys002 /Users/x/.codex/bin/codex ORCA_TERMINAL_HANDLE=term_ab OTHER=1
+          300     1   300     0 ??      claude ORCA_TERMINAL_HANDLE=term_c
+          400     1   400   401 ttys004 /bin/zsh ORCA_TERMINAL_HANDLE=term_s
+          401   400   401   401 ttys004 vim notes ORCA_TERMINAL_HANDLE=term_s
+          402   400   402   401 ttys004 claude ORCA_TERMINAL_HANDLE=term_s
         """
         XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_a", psOutput: ps), .claude, "The outer claude, not the codex that claude launched")
         XCTAssertEqual(AgentProcesses.agent(orcaHandle: "term_ab", psOutput: ps), .codex)
         XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_c", psOutput: ps), "Processes without a terminal are not counted")
         XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_zz", psOutput: ps))
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_s", psOutput: ps), "A claude stopped behind vim is not the foreground job")
+        XCTAssertNil(AgentProcesses.agent(orcaHandle: "term_a", psOutput: "  101   100 ttys001 claude ORCA_TERMINAL_HANDLE=term_a"),
+                     "Without the process group columns nothing is counted")
+        XCTAssertEqual(AgentProcesses.agentProcess(orcaHandle: "term_a", psOutput: ps, startTime: { $0 == 101 ? 55 : nil }),
+                       AgentProcess(agent: .claude, pid: 101, started: 55))
     }
 
     func testRejectsNonAgentBrowserTabAndUnknownWorkspace() {
         XCTAssertThrowsError(try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "t3")), "Shell terminal")
         XCTAssertThrowsError(try OrcaState.target(in: payload(), active: .init(worktreeID: "r2::/w/update-2", tabID: "browser-tab")))
         XCTAssertThrowsError(try OrcaState.target(in: payload(), active: .init(worktreeID: "r9::/w/none", tabID: "t1")))
-    }
-}
-
-/// Fakes claude. The screen is drawn in the same form as received from claude 2.1.289 on 2026-10-06.
-final class FakeClaude: TerminalIO {
-    enum Stage: Equatable { case prompt, picker, confirm }
-    var stage = Stage.prompt
-    var rows = ["Default (recommended)", "Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 4.5", "Opus 5"]
-    var efforts = ["low", "medium", "high", "xhigh", "max"]
-    var model = "Opus 5.5"
-    var effort = "high"
-    var cursor = 0
-    var pickerEffort = 0
-    var draft = ""
-    var stashed: String?
-    var line = ""
-    /// Conversation lines. When idle, a command remains as `❯ /model …` with `⎿ result` below it.
-    var transcript: [String] = []
-    /// While working, the result appears only as a notice line above the input box.
-    var notice: String?
-    private var command = "/model"
-
-    private func say(_ text: String) {
-        if busy { notice = text } else { transcript += ["❯ \(command)", "  ⎿  \(text)"] }
-    }
-    var sent: [String] = []
-    /// When true, discards all incoming characters (a situation where input does not reach this session).
-    var ignoresInput = false
-    /// Asks once more when changing the model mid-conversation ("Switch model?").
-    var asksBeforeSwitching = false
-    /// Also asks once more when changing only effort mid-conversation ("Change effort level?").
-    var asksBeforeEffortChange = false
-    private var askingAboutEffort = false
-    /// While working, the result appears as a notice line, not a conversation line.
-    var busy = false
-    /// Confirmation method: "s" (this session only) · "enter" (save as default) · "command" (/model X)
-    var confirmedBy: String?
-    /// File where `/model X`, `/effort Y`, and Enter confirmation write the default.
-    var settings: URL?
-    /// Short window: the picker shows only this many rows from the cursor row, and the rest below folds into `… +N models` (measured: 1 row at 90×14).
-    var windowRows: Int?
-    /// Shorter window: the picker is cut off down to its bottom hint line (measured: 11 rows).
-    var hintCutOff = false
-    /// When false, effort does not wrap from the end to the other side (measured on 2.1.296). True is how 2.1.289 behaves.
-    var effortWraps = true
-    /// When true and effort is `max`, two more description lines are added and push the hint line off the screen (short window, measured on 2.1.296).
-    var maxNoteHidesHint = false
-    private var writes = 0
-    private let rule = String(repeating: "─", count: 30)
-
-    private func saveDefault(_ model: String) {
-        guard let settings else { return }
-        writes += 1
-        try? Data("{\n  \"model\": \"\(model)\"\n}".utf8).write(to: settings)
-        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 2_000_000 + Double(writes))],
-                                               ofItemAtPath: settings.path)
-    }
-
-    private func supportsEffort(_ model: String) -> Bool { !model.hasPrefix("Haiku") }
-
-    private func finishCommand() {
-        stage = .prompt
-        if let stashed { draft = stashed }
-        stashed = nil
-    }
-
-    private func confirm(session: Bool) {
-        model = rows[cursor]
-        var text = "Set model to \(model)" + (session ? " for this session only" : "")
-        if supportsEffort(model) {
-            effort = efforts[pickerEffort]
-            text += " with \(effort) effort"
-        }
-        if !session { text += " and saved as your default for new sessions"; saveDefault(model) }
-        say(text)
-        confirmedBy = session ? "s" : "enter"
-        finishCommand()
-    }
-
-    private var askedByCommand = false
-
-    private func applyCommand(_ found: String) {
-        model = found
-        say("Set model to \(found) and saved as your default for new sessions")
-        saveDefault(found)
-        confirmedBy = "command"
-    }
-
-    private func run(_ command: String) {
-        self.command = command
-        if command == "/model" {
-            stage = .picker
-            cursor = rows.firstIndex(of: model) ?? 0
-            pickerEffort = efforts.firstIndex(of: effort) ?? 0
-        } else if command.hasPrefix("/model ") {
-            let wanted = String(command.dropFirst("/model ".count)).lowercased()
-            if let found = rows.first(where: { $0.lowercased().hasPrefix(wanted) }) {
-                if asksBeforeSwitching, found != model {
-                    // Changing by command also shows the same confirmation window. Nothing is written before it is answered.
-                    cursor = rows.firstIndex(of: found) ?? 0
-                    askedByCommand = true
-                    stage = .confirm
-                    return
-                }
-                applyCommand(found)
-            } else {
-                say("Model '\(wanted)' not found")
-            }
-            finishCommand()
-        } else if command.hasPrefix("/effort ") {
-            effort = String(command.dropFirst("/effort ".count))
-            if effort == "max" {
-                // max applies to this session only and the defaults file is not rewritten (measured on 2.1.283).
-                say("Set effort level to max (this session only): …")
-            } else {
-                say("Set effort level to \(effort) (saved as your default for new sessions): …")
-                saveDefault(model)
-            }
-            finishCommand()
-        }
-    }
-
-    func type(_ text: String) throws {
-        sent.append(text)
-        if ignoresInput { return }
-        var rest = Substring(text)
-        while !rest.isEmpty {
-            let arrows: [(String, () -> Void)] = [
-                ("\u{1B}[A", { self.cursor = max(0, self.cursor - 1) }),
-                ("\u{1B}[B", { self.cursor = min(self.rows.count - 1, self.cursor + 1) }),
-                ("\u{1B}[C", {
-                    if self.effortWraps { self.pickerEffort = (self.pickerEffort + 1) % self.efforts.count }
-                    else { self.pickerEffort = min(self.efforts.count - 1, self.pickerEffort + 1) }
-                }),
-                ("\u{1B}[D", {
-                    if self.effortWraps { self.pickerEffort = (self.pickerEffort + self.efforts.count - 1) % self.efforts.count }
-                    else { self.pickerEffort = max(0, self.pickerEffort - 1) }
-                }),
-            ]
-            if let arrow = arrows.first(where: { rest.hasPrefix($0.0) }) {
-                if stage == .picker { arrow.1() }
-                rest = rest.dropFirst(arrow.0.count)
-                continue
-            }
-            let key = rest.removeFirst()
-            switch (stage, key) {
-            case (.prompt, "\u{13}"): stashed = draft; draft = ""
-            case (.prompt, "\r"): let command = line; line = ""; run(command)
-            case (.prompt, _): line.append(key)
-            case (.picker, "s"), (.picker, "\r"):
-                if asksBeforeSwitching, rows[cursor] != model, key == "s" {
-                    askingAboutEffort = false
-                    stage = .confirm
-                } else if asksBeforeEffortChange, rows[cursor] == model, efforts[pickerEffort] != effort, key == "s" {
-                    askingAboutEffort = true
-                    stage = .confirm
-                } else {
-                    confirm(session: key == "s")
-                }
-            case (.picker, "\u{1B}"): say("Kept model as \(model)"); finishCommand()
-            case (.confirm, "\r") where askedByCommand: askedByCommand = false; applyCommand(rows[cursor]); finishCommand()
-            case (.confirm, "\r"): confirm(session: true)
-            case (.confirm, "2"), (.confirm, "\u{1B}"):
-                // If the question came from the picker, return to the picker (measured on 2.1.289). If it came from a command, it just ends.
-                if askedByCommand { askedByCommand = false; say("Kept model as \(model)"); finishCommand() } else { stage = .picker }
-            default: break
-            }
-        }
-    }
-
-    func press(_ key: Key) throws { try type(key.bytes) }
-
-    func screen() -> [String]? {
-        let shown = Array(transcript.suffix(6)) + (notice.map { [String(repeating: " ", count: 20) + $0] } ?? [])
-        switch stage {
-        case .prompt:
-            return shown + [rule, "❯", rule, "  ⏵⏵ auto mode on"]
-        case .picker:
-            var list = rows.enumerated().map { index, name in
-                "   \(index == cursor ? "❯" : " ") \(index + 1).  \(name)\(name == model ? " ✔" : "")             설명"
-            }
-            if let windowRows {
-                let start = min(cursor, max(0, rows.count - windowRows))
-                let end = min(rows.count, start + windowRows)
-                list = Array(list[start..<end]) + (end < rows.count ? ["      … +\(rows.count - end) models"] : [])
-            }
-            let level = efforts[pickerEffort]
-            let effortLine = supportsEffort(rows[cursor])
-                ? "   ● \(level == "xhigh" ? "xHigh" : level.capitalized) effort ←/→ to adjust"
-                : "   ○ Effort not supported for \(rows[cursor])"
-            return shown + ["   Select model", "   Switch between Claude models. Your pick becomes the default for new sessions."]
-                + list + [effortLine]
-                + (maxNoteHidesHint && level == "max" ? ["   May use excessive tokens resulting in long response times or", "   overthinking. Use sparingly for the hardest tasks."] : [])
-                + (hintCutOff || (maxNoteHidesHint && level == "max") ? [] : ["   Enter to set as default · s to use this session only · Esc to cancel"])
-        case .confirm:
-            return shown + [askingAboutEffort ? "   Change effort level?" : "   Switch model?",
-                            "   Your next response will be slower and use more tokens",
-                            "   ❯ 1. Yes, switch to \(askingAboutEffort ? efforts[pickerEffort] : rows[cursor])", "     2. No, go back"]
-        }
-    }
-
-    func snapshot() -> ScreenSnapshot? {
-        screen().map { ScreenSnapshot(lines: $0, draft: draft) }
     }
 }
 
@@ -1319,7 +1024,7 @@ final class SwitcherApplyTests: KoreanMessagesTestCase {
         claude.asksBeforeSwitching = true
         let result = try switcher(config("sonnet", "high", accept: true), io: claude, settings: tempSettings()).apply(slot: 1, to: target)
         XCTAssertEqual(claude.model, "Sonnet 5.5")
-        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 1)
+        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 2, "One Enter after /model shows, one for the dialog")
         XCTAssertEqual(result.summary, "Sonnet 5.5 · high")
     }
 
@@ -1436,7 +1141,7 @@ final class EffortStepTests: KoreanMessagesTestCase {
                                  codexModels: { CodexModels(models: []) }, makeIO: { _ in claude }, sleep: { _ in })
         _ = try accepting.stepEffort(up: false, on: target)
         XCTAssertEqual(claude.effort, "medium")
-        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 1)
+        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 2, "One Enter after /model shows, one for the dialog")
         XCTAssertEqual(ClaudeScreen.switchPrompt(["   Change effort level?", "   ❯ 1. Yes, switch to high", "     2. No, go back"]), "high")
     }
 
@@ -1550,7 +1255,7 @@ final class LaggingTerminalTests: KoreanMessagesTestCase {
         XCTAssertEqual(claude.model, "Sonnet 5.5")
         XCTAssertEqual(claude.effort, "medium")
         XCTAssertEqual(claude.confirmedBy, "command", "The picker takes 0.5 s per step, so it is not used")
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r", "\u{13}/effort medium\r"])
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r", "\u{13}/effort medium", "\r"])
         XCTAssertEqual(claude.draft, "쓰던 글")
         XCTAssertEqual(result.summary, "Sonnet 5.5 · medium", "After finishing, reads claude's words from the new screen")
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{\n  \"model\": \"opus\"\n}", "The default is restored")
@@ -1581,7 +1286,7 @@ final class LaggingTerminalTests: KoreanMessagesTestCase {
         XCTAssertThrowsError(try switcher.apply(slot: 1, to: target)) {
             XCTAssertTrue("\($0)".contains("not found"), "\($0)")
         }
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r"], "If rejected, the next command is not sent")
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r"], "If rejected, the next command is not sent")
     }
 
     func testWaitsForTheUsersAnswerThenFinishesAndRestoresDefaults() throws {
@@ -2295,60 +2000,6 @@ final class GrokModelsAndDefaultsTests: KoreanMessagesTestCase {
     }
 }
 
-/// Fakes the grok input box and `/model` command. The settings file also gets `[models]` appended as in reality.
-final class FakeGrok: TerminalIO {
-    var input = ""
-    var label: String
-    var busy = false
-    var errors: [String] = []
-    let known: [String: (name: String, efforts: [String])]
-    let configURL: URL
-    var typed: [String] = []
-    var ignoreEnter = false
-    /// Permission mode attached after the label (` · always-approve`). 1.0.50.
-    var mode = ""
-
-    init(label: String = "Grok 4.7 (high)", configURL: URL,
-         known: [String: (name: String, efforts: [String])] = ["grok-4.7": ("Grok 4.7", ["low", "medium", "high", "xhigh"])]) {
-        self.label = label
-        self.configURL = configURL
-        self.known = known
-    }
-
-    func type(_ text: String) throws { typed.append(text); input += text }
-    func press(_ key: Key) throws {
-        switch key {
-        case .backspace: if !input.isEmpty { input.removeLast() }
-        case .enter:
-            if ignoreEnter { return }
-            run()
-        default: break
-        }
-    }
-
-    private func run() {
-        defer { input = "" }
-        let words = input.split(separator: " ").map(String.init)
-        guard words.count >= 2, words[0] == "/model" else { return }
-        guard let model = known[words[1]] else { errors.append("  Unknown model: \(words[1])"); return }
-        let effort = words.count > 2 ? words[2] : nil
-        label = model.name + (effort.map { " (\($0))" } ?? "")
-        var text = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        text += "\n[models]\ndefault = \"\(words[1])\"\n" + (effort.map { "default_reasoning_effort = \"\($0)\"\n" } ?? "")
-        try? text.write(to: configURL, atomically: true, encoding: .utf8)
-    }
-
-    func screen() -> [String]? {
-        var lines = ["  Read Terms and Privacy Policy."] + errors
-        let width = 60
-        lines.append("  ╭" + String(repeating: "─", count: width) + "╮")
-        lines.append("  │ ❯ " + input + String(repeating: " ", count: max(0, width - 3 - input.count)) + "│")
-        lines.append("  ╰" + String(repeating: "─", count: max(1, width - label.count - mode.count - 4)) + " \(label)\(mode) ─╯")
-        lines.append(busy ? "  Esc:interrupt  │  Ctrl+x:shortcuts" : (input.isEmpty ? "  Shift+Tab:mode  │  Ctrl+x:shortcuts" : "  Enter:send  │  Shift+Tab:mode  │  Ctrl+x:shortcuts"))
-        return lines
-    }
-}
-
 final class GrokDriverTests: KoreanMessagesTestCase {
     private var url: URL!
     private var original = ""
@@ -2555,87 +2206,6 @@ final class AntigravityDefaultsTests: KoreanMessagesTestCase {
     }
 }
 
-/// Fakes the agy input line and `/model` picker.
-final class FakeAgy: TerminalIO {
-    struct Model { let name: String; let efforts: [String]; var effort: Int }
-    var models = [Model(name: "Gemini 3.8 Flash", efforts: ["low", "medium", "high"], effort: 2),
-                  Model(name: "Gemini 3.7 Flash", efforts: ["medium", "high"], effort: 0),
-                  Model(name: "GPT-OSS 120B (Medium)", efforts: [], effort: 0)]
-    var current = 0
-    var picker = false
-    var cursor = 0
-    var input = ""
-    var busy = false
-    var echoes: [String] = []     // the replies below `> /model`
-    var typed: [String] = []
-    var presses: [Key] = []
-    let configURL: URL
-    var wraps = false
-
-    init(configURL: URL) { self.configURL = configURL }
-
-    func type(_ text: String) throws { typed.append(text); if !picker { input += text } }
-
-    func press(_ key: Key) throws {
-        presses.append(key)
-        if !picker {
-            if key == .enter {
-                if input == "/model" { picker = true; cursor = current; echoes.append("") }
-                input = ""
-            } else if key == .backspace, !input.isEmpty { input.removeLast() }
-            return
-        }
-        switch key {
-        case .up: cursor = max(0, cursor - 1)
-        case .down: cursor = min(models.count - 1, cursor + 1)
-        case .left, .right:
-            let m = models[cursor]
-            guard !m.efforts.isEmpty else { return }
-            let step = key == .right ? 1 : -1
-            let next = models[cursor].effort + step
-            models[cursor].effort = wraps ? (next + m.efforts.count) % m.efforts.count : min(max(next, 0), m.efforts.count - 1)
-        case .escape: picker = false; echoes[echoes.count - 1] = "Exited /model command"
-        case .enter:
-            current = cursor
-            picker = false
-            let m = models[current]
-            echoes[echoes.count - 1] = "Model set to \(m.name)" + (m.efforts.isEmpty ? "" : " (\(m.efforts[m.effort].capitalized))")
-            let object: [String: Any] = ["model": echoes.last!.replacingOccurrences(of: "Model set to ", with: ""), "theme": "dark"]
-            try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: configURL)
-        default: break
-        }
-    }
-
-    func screen() -> [String]? {
-        let rule = String(repeating: "─", count: 60)
-        if picker {
-            var lines = ["Switch Model", "", "  Search:", " " + String(repeating: "─", count: 20), ""]
-            for (index, m) in models.enumerated() { lines.append((index == cursor ? "> " : "  ") + m.name + (index == current ? "      (current)" : "")) }
-            lines.append("")
-            let m = models[cursor]
-            if !m.efforts.isEmpty {
-                // Dots are spaced 14 columns apart per level, names are centered below the dot.
-                var dots = Array("  Effort  ◂ ")
-                var names = Array(String(repeating: " ", count: dots.count))
-                for (i, e) in m.efforts.enumerated() {
-                    dots += Array(i == m.effort ? "◉" : "●")
-                    names += Array(e)
-                    if i < m.efforts.count - 1 { dots += Array(String(repeating: "━", count: 14)); names += Array(String(repeating: " ", count: 14 - e.count + 0)) }
-                }
-                lines.append(String(dots) + " ▸")
-                lines.append(String(names))
-                // Align so the name is in the same column as the dot (dot position = name start column + 0).
-            }
-            lines += ["", "Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back"]
-            return lines
-        }
-        var lines = echoes.flatMap { ["> /model", "  ⎿  \($0)"] }
-        if busy { lines += ["⣽  Working..."] }
-        lines += [rule, ">" + (input.isEmpty ? "" : " " + input), rule, busy ? "esc to cancel" : "? for shortcuts        \(models[current].name)"]
-        return lines
-    }
-}
-
 final class AntigravityDriverTests: KoreanMessagesTestCase {
     private var url: URL!
     private var original = Data()
@@ -2837,140 +2407,6 @@ final class OpenCodeDefaultsTests: KoreanMessagesTestCase {
         XCTAssertEqual((after24["recent"] as? [[String: String]])?.count, 1)
         XCTAssertEqual((after24["variant"] as? [String: String])?["x/a"], "low")
         XCTAssertEqual((now["favorite"] as? [Any])?.count, 2, "Favorites were changed separately by the user, so they are left as is")
-    }
-}
-
-/// Fakes the opencode input box and `/models`·`/variants` dialogs.
-final class FakeOpenCode: TerminalIO {
-    struct Model { let name: String; let provider: String; let variants: [String]; var variant: String? }
-    var models = [Model(name: "GLM-5.3-Flash", provider: "OpenCode Go", variants: ["Default", "low", "high", "max"], variant: "high"),
-                  Model(name: "DeepSeek V4.1 Flash", provider: "OpenCode Go", variants: ["Default", "low", "high"], variant: nil),
-                  Model(name: "Big Pickle", provider: "OpenCode Zen", variants: [], variant: nil),
-                  Model(name: "GLM-5.3", provider: "OpenCode Go", variants: ["Default", "low", "high"], variant: "high"),
-                  Model(name: "Big Pickle", provider: "OpenCode Go", variants: [], variant: nil),
-                  Model(name: "Exo Free", provider: "OpenCode Zen", variants: [], variant: nil)]
-    var current = 0
-    enum Mode: Equatable { case idle, models, variants }
-    var mode = Mode.idle
-    var input = ""
-    var search = ""
-    var busy = false
-    var typed: [String] = []
-    var presses: [Key] = []
-    var focused = true
-    /// A model for which Default was chosen directly. A model running as Default because it has no saved variant has no `●` in the dialog (measured).
-    var explicitDefault: Set<Int> = []
-    let configURL: URL
-    /// Dialog cursor (which one among the filtered rows). It is not visible as text.
-    var cursor = 0
-    /// Fakes a dialog where ↓ does not respond — a row different from the counted number is chosen.
-    var ignoresDown = false
-    /// opencode 2 with a single provider: only that provider's models exist, it filters by name only, and rows have no provider column.
-    var onlyProvider: String?
-    /// A "No variants available" notice is showing (it remains for a few seconds — in the fake, until turned off).
-    var toast = false
-
-    init(configURL: URL) { self.configURL = configURL }
-
-    /// As in reality, it matches if the characters are present in order (`GLM-5.3 OpenCode Go` also matches `GLM-5.3-Flash OpenCode Go`).
-    private func matches(_ text: String) -> Bool {
-        var rest = Substring(text.lowercased())
-        for character in search.lowercased() where character != " " {
-            guard let at = rest.firstIndex(of: character) else { return false }
-            rest = rest[rest.index(after: at)...]
-        }
-        return true
-    }
-
-    private var visibleModels: [Int] {
-        models.indices.filter { index in
-            if let onlyProvider { return models[index].provider == onlyProvider && matches(models[index].name) }
-            return matches("\(models[index].name) \(models[index].provider)")
-        }
-    }
-
-    private var visibleVariants: [String] {
-        models[current].variants.filter { matches($0) }
-    }
-
-    func type(_ text: String) throws {
-        typed.append(text)
-        switch mode {
-        case .idle: if focused { input += text }
-        case .models, .variants:
-            // If delete bytes (0x7F) are mixed in, it deletes one character at a time as in reality.
-            for character in text {
-                if String(character) == Key.backspace.bytes { if !search.isEmpty { search.removeLast() } } else { search.append(character) }
-            }
-            cursor = 0
-        }
-    }
-
-    func press(_ key: Key) throws {
-        presses.append(key)
-        switch (mode, key) {
-        case (.idle, .enter):
-            if input == "/models" { mode = .models; search = ""; cursor = 0 }
-            else if input == "/variants" {
-                // Model without a variant: a notice appears instead of a dialog and it returns to the input box (measured on 2.0.25).
-                if models[current].variants.isEmpty { toast = true } else { mode = .variants; search = ""; cursor = 0 }
-            }
-            input = ""
-        case (.idle, .backspace): if !input.isEmpty { input.removeLast() }
-        case (_, .escape) where mode != .idle: mode = .idle
-        case (_, .backspace): if !search.isEmpty { search.removeLast(); cursor = 0 }
-        case (.models, .down): if !ignoresDown { cursor = min(cursor + 1, max(0, visibleModels.count - 1)) }
-        case (.variants, .down): if !ignoresDown { cursor = min(cursor + 1, max(0, visibleVariants.count - 1)) }
-        case (.models, .enter):
-            guard visibleModels.indices.contains(cursor) else { return }
-            current = visibleModels[cursor]
-            mode = .idle
-            // If there is no remembered variant and the model has variants, the dialog follows.
-            if models[current].variant == nil, !models[current].variants.isEmpty { mode = .variants; search = ""; cursor = 0 }
-            save()
-        case (.variants, .enter):
-            guard visibleVariants.indices.contains(cursor) else { return }
-            let first = visibleVariants[cursor]
-            models[current].variant = first == "Default" ? nil : first
-            if first == "Default" { explicitDefault.insert(current) } else { explicitDefault.remove(current) }
-            mode = .idle
-            save()
-        default: break
-        }
-    }
-
-    private func save() {
-        let m = models[current]
-        let object: [String: Any] = ["recent": [["modelID": m.name]], "favorite": [["modelID": "GLM"]], "variant": [m.name: m.variant ?? "default"]]
-        try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: configURL)
-    }
-
-    func screen() -> [String]? {
-        let m = models[current]
-        let box = ["  ┃", "  ┃  " + (input.isEmpty ? "Ask anything… \"Fix broken tests\"" : input), "  ┃",
-                   "  ┃  Build · \(m.name) \(m.provider)" + (m.variant.map { " · \($0)" } ?? "") + "                  main",
-                   "  ╹" + String(repeating: "▀", count: 60),
-                   busy ? "   ⬝■■■■■■⬝  esc interrupt            tab agents  ctrl+p commands" : "                              tab agents  ctrl+p commands",
-                   "  ~/work/repo:main"]
-        func overlay(_ title: String, _ rows: [String], footer: String? = nil) -> [String] {
-            var lines = ["    ✓ earlier output", "                      \(title)                       esc", "", "                      \(search.isEmpty ? "Search" : search)", ""]
-            lines += (rows.isEmpty && footer != nil ? ["  No results found"] : rows).map { "                      " + $0 }
-            if let footer { lines += ["", "                        " + footer] }
-            lines += ["", "    ✓ more output"]
-            return lines + box
-        }
-        let notice = toast ? ["                  ┃  No variants available                          x  ┃",
-                              "                  ┃  The current model does not support any variants.  ┃"] : []
-        switch mode {
-        case .idle: return notice + ["    ✓ earlier output"] + box
-        case .models:
-            let single = onlyProvider != nil
-            return overlay("Select model", visibleModels.map { (($0 == current ? "● " : "  ") + models[$0].name + (single ? "" : "           " + models[$0].provider)) },
-                           footer: single ? "View all integrations ctrl+a" : "Connect an integration ctrl+a  Favorite ctrl+f")
-        case .variants:
-            let marked = models[current].variant ?? (explicitDefault.contains(current) ? "Default" : nil)
-            return notice + overlay("Select variant", visibleVariants.map { (marked == $0 ? "● " : "  ") + $0 })
-        }
     }
 }
 

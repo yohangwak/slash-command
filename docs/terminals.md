@@ -18,7 +18,7 @@ Slash Command reads the frontmost terminal's id, tty, title and folder over Appl
 
 Ghostty hands out screen text that is up to half a second old. Every step that has to confirm what is on screen therefore costs half a second, which is why a Codex switch takes 3 to 4.6 seconds here. For Claude Code the app uses the `/model` and `/effort` commands instead of the picker and takes about 1.2 seconds: about 0.6 seconds for the commands and about 0.6 seconds to see the input box again before the second one. See [How it works](how-it-works.md#when-the-picker-cannot-be-used).
 
-Ghostty 1.4 tells each terminal's tty. The app then finds the agent running on that tty, so an agent started without a title or folder is found too, and a tmux client in front is followed into its pane. Ghostty 1.3 does not tell the tty: there the app goes by the terminal's title and folder, and tmux inside Ghostty is not followed.
+Ghostty 1.4 tells each terminal's tty. The app then finds the agent running on that tty, so an agent started without a title or folder is found too, and a tmux client in front is followed into its pane. Ghostty 1.3 does not tell the tty: there the terminal's title and folder only name a candidate, and the switch goes ahead only when the terminal's own screen shows that agent's input box; tmux inside Ghostty is not followed. Nothing in Ghostty 1.3 shows whether the agent runs on this computer (it may be over ssh), so with keepDefaults on, Claude Code is switched with its picker instead of the commands, and Grok, Antigravity and OpenCode are not switched there.
 
 ## Orca
 

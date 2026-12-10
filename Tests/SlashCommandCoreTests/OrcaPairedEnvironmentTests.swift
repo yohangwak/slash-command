@@ -72,10 +72,33 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
 
     func testAnSSHTerminalsDefaultsAreNotThisComputers() throws {
         let active = OrcaState.Active(worktreeID: "w", tabID: "tab")
-        XCTAssertTrue(try OrcaState.target(in: payload(host: "local"), active: active).defaultsAreLocal)
-        XCTAssertTrue(try OrcaState.target(in: payload(host: nil), active: active).defaultsAreLocal, "An Orca that does not list the host")
+        let running: (String) -> AgentProcess? = { _ in AgentProcess(agent: .grok, pid: 10, started: 1) }
+        XCTAssertTrue(try OrcaState.target(in: payload(host: "local"), active: active, processAgent: running).defaultsAreLocal)
+        XCTAssertTrue(try OrcaState.target(in: payload(host: nil), active: active, processAgent: running).defaultsAreLocal, "An Orca that does not list the host")
         XCTAssertFalse(try OrcaState.target(in: payload(host: "ssh:box"), active: active).defaultsAreLocal)
         XCTAssertFalse(try OrcaState.target(in: payload(host: "runtime:env"), active: active).defaultsAreLocal)
+    }
+
+    func testOrcasListedAgentCountsOnlyForATerminalOnAnotherComputer() throws {
+        let active = OrcaState.Active(worktreeID: "w", tabID: "tab")
+        // The list still names grok after it is stopped with Ctrl+Z: on this computer the process decides, and none is in front.
+        for host: Any? in ["local", nil] {
+            #if os(Windows)
+            // Windows has no foreground process group to check, so Orca's list still decides there.
+            XCTAssertEqual(try OrcaState.target(in: payload(host: host), active: active).agent, .grok)
+            #else
+            XCTAssertThrowsError(try OrcaState.target(in: payload(host: host), active: active)) {
+                XCTAssertEqual(String(describing: $0), Switcher.notInFront(.grok))
+            }
+            #endif
+        }
+        // Over SSH the processes are not visible from here, so the list is all there is.
+        let remote = try OrcaState.target(in: payload(host: "ssh:box"), active: active)
+        XCTAssertEqual(remote.agent, .grok)
+        XCTAssertEqual(remote.proof, .listedRemote)
+        XCTAssertEqual(try OrcaState.target(in: payload(host: "local"), active: active,
+                                            processAgent: { _ in AgentProcess(agent: .grok, pid: 10, started: 3) }).proof,
+                       .process(pid: 10, started: 3))
     }
 
     func testDefaultsRequireOneMatchingOrcaTerminal() {
@@ -95,7 +118,7 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
             XCTAssertThrowsError(try OrcaState.pane(in: list, active: active))
             XCTAssertThrowsError(try OrcaState.target(in: list, active: active) { _ in
                 XCTFail("An ambiguous handle must be rejected before looking up its process")
-                return .grok
+                return AgentProcess(agent: .grok, pid: 10, started: 1)
             }) { error in
                 XCTAssertEqual(String(describing: error), "Could not find the active terminal in the frontmost Orca tab.")
             }
@@ -115,7 +138,7 @@ final class OrcaPairedEnvironmentTests: XCTestCase {
         for agent in [Agent.grok, .antigravity, .opencode] {
             let io = NoIO()
             let switcher = Switcher(config: .starter, makeIO: { _ in io })
-            var target = try OrcaState.target(in: payload(host: "ssh:box"), active: active, processAgent: { _ in agent })
+            var target = try OrcaState.target(in: payload(host: "ssh:box"), active: active, processAgent: { _ in AgentProcess(agent: agent, pid: 10, started: 1) })
             XCTAssertEqual(target.agent, agent)
             XCTAssertThrowsError(try switcher.stepEffort(up: true, on: target)) {
                 XCTAssertTrue(String(describing: $0).contains("this Orca terminal runs on another computer"), "\(agent): \($0)")

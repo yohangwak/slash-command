@@ -22,6 +22,8 @@ enum ProcessTable {
         let environment: [String]
         /// Path of the file actually running (symlinks resolved). The first word of the command line can be just a name like `claude`.
         let executable: String
+        /// When the process started (`startTime(of:)`), read with the rest. 0 when unknown.
+        var started: UInt64 = 0
     }
 
     /// Processes that are attached to a terminal and readable, plus the parent relations of all processes.
@@ -38,7 +40,8 @@ enum ProcessTable {
             entries.append(Entry(pid: pid, parent: Int32(info.pbi_ppid), hasTerminal: true, terminalDevice: info.e_tdev,
                                  processGroup: Int32(info.pbi_pgid), foregroundGroup: Int32(info.e_tpgid),
                                  arguments: arguments, environment: environment,
-                                 executable: executablePath(of: pid)))
+                                 executable: executablePath(of: pid),
+                                 started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec))
         }
         return (entries, parents)
     }

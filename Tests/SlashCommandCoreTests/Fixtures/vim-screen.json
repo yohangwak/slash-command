@@ -1,0 +1,25 @@
+{
+  "draft": null,
+  "tail": [
+    "import Foundation",
+    "",
+    "struct Notes {",
+    "    var lines: [String] = []",
+    "}",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "~",
+    "\"notes.txt\" 5L, 74B                                           1,1           All"
+  ]
+}

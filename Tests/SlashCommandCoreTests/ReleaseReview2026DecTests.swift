@@ -143,7 +143,7 @@ final class ReleaseReview2026DecTests: XCTestCase {
         let claude = entry(21, "claude")
         XCTAssertEqual(TTYProcesses.agent(in: [stoppedCodex, claude], parents: [20: 1, 21: 1]), .claude)
         // Positive control: two agents in front are still ambiguous or the outer one, as before.
-        XCTAssertEqual(TTYProcesses.agent(in: [stoppedCodex], parents: [20: 1]), .codex, "with no agent in front, the old rule applies")
+        XCTAssertNil(TTYProcesses.agent(in: [stoppedCodex], parents: [20: 1]), "a stopped agent alone is not the target: the screen shows the shell")
     }
     #endif
 }

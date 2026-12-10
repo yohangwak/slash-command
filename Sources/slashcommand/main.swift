@@ -128,6 +128,7 @@ func describe(_ step: Step) -> String {
     case .text(let text): return "type    \(text.debugDescription)"
     case .key(let key): return "key     \(key)"
     case .wait(let ms): return "wait    \(ms)ms"
+    case .expectDraft(let text, let timeoutMs, _): return "expect  the input box shows \(text.debugDescription) before Enter (up to \(timeoutMs)ms)"
     case .expect(let needle, let bottom, let timeoutMs, _, _):
         return "expect  \(needle.debugDescription) on screen\(bottom.map { " (bottom \($0) lines)" } ?? "") (up to \(timeoutMs)ms)"
     case .expectPicker(let header, let footer, let timeoutMs, _, _):

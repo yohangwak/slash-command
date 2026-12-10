@@ -25,7 +25,7 @@ extension Detector {
         let table = ProcessTable.snapshot()
         try AgentProcesses.requirePlainOrca(handle: handle, entries: table.entries)
         return try OrcaState.target(in: payload, active: active, processAgent: {
-            AgentProcesses.agent(orcaHandle: $0, entries: table.entries, parents: table.parents)
+            AgentProcesses.agent(orcaHandle: $0, entries: table.entries, parents: table.parents).map { AgentProcess(agent: $0, pid: 0, started: 0) }
         })
     }
 

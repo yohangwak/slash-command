@@ -7,7 +7,11 @@ final class ErrorTextSafetyTests: KoreanMessagesTestCase {
         let rule = String(repeating: "─", count: 30)
         let prompt = [rule, "❯", rule, "  ⏵⏵ auto mode on"]
         io.screens = [prompt]
-        io.onType = { _ in
+        io.onType = { text in
+            // The command shows in the input box, so Enter follows.
+            io.screens = [[rule, "❯ " + text.replacingOccurrences(of: "\u{13}", with: ""), rule, "  ⏵⏵ auto mode on"]]
+        }
+        io.onEnter = {
             // A tool result elsewhere in the conversation is not our /model reply.
             io.screens = [["⏺ Tool output", "  ⎿  SECRET-TOOL-OUTPUT-123", "❯ /model sonnet"] + prompt]
         }

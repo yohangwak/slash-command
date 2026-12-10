@@ -4,6 +4,7 @@ Slash Command types into a terminal where an agent may be holding a permission p
 
 ## Rules
 
+- **Only the agent in front.** The agent must be the terminal's foreground job. An agent stopped with Ctrl+Z or started with `&` keeps its terminal, and its last screen can stay above the shell prompt, so it is never the target. Where the app knows the agent's process (every terminal except Ghostty 1.3 and Orca workspaces on another computer), it checks before the first key, and again before any key that follows a wait for you, that the same process is still in front. Ghostty 1.3 does not tell the terminal's tty: the title and folder only name a candidate, and the terminal's own screen has to show that agent's input box.
 - **No visible input box, nothing sent.** The test is "the input box is visible", not "no dialog is open". An Enter sent while a permission or approval dialog is up would press that dialog's default choice.
 - **Cannot read the screen, nothing sent.** There is no path that sends without checking first.
 - **No decisions on a stale screen.** In Ghostty the first decision is made only on a screen newer than Ghostty's half-second cache.
@@ -28,6 +29,7 @@ Narrow windows are handled: rows whose description wraps to the next line are re
 - **Orca without Accessibility (Mac).** Nothing is sent: Orca 1.4.256 no longer saves the visible tab to its state database, so that database cannot tell which tab is on screen. The active split of a split pane still comes from Orca's terminal list.
 - **Orca on Windows, right after a tab switch.** The app can target the previous tab while Orca's state database lags (1.3 to 2.5 seconds, measured with Orca 1.4.220). Whether Orca 1.4.256 on Windows still updates that database has not been checked.
 - **Ghostty and Codex.** A switch takes 3 to 4.6 seconds, because Ghostty's screen text is cached for half a second and no other accessibility attribute returns a fresher copy.
+- **Between the read and the key.** The screen is read, then the key is written; it arrives some milliseconds to tens of milliseconds later. A dialog that appears in that gap (a permission prompt raised by a working agent) can get the key. Enter is sent only right after a read that shows the expected screen, but the gap itself cannot be closed.
 - **iTerm2 Broadcast Input.** A few tens of milliseconds pass between the check and the write. Turning broadcasting on in that gap is not caught.
 - **Claude Code, command form.** Claude Code answers `Set effort level to high` even for a model without effort levels (Haiku). The notice repeats what Claude Code said.
 - **Several displays.** The notice appears on the main screen. Whether that is always the screen holding the terminal has not been checked.

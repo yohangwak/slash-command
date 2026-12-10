@@ -9,9 +9,11 @@ swift test                                  # needs Xcode; the Command Line Tool
 ./scripts/build-app.sh --install            # also copies it to ~/Applications and restarts it
 ```
 
-On macOS, the package has three targets: `SlashCommandCore` (all logic), `slashcommand` (command line tool) and `SlashCommandApp` (menu bar app). Tests live in `Tests/SlashCommandCoreTests`. Screen samples taken from real sessions are in `Fixtures`, and the pickers are imitated by `FakeClaude` and `FakePicker` inside the tests.
+On macOS, the package has three targets: `SlashCommandCore` (all logic), `slashcommand` (command line tool) and `SlashCommandApp` (menu bar app). Tests live in `Tests/SlashCommandCoreTests`. Screen samples taken from real sessions are in `Fixtures`, and the agents' input boxes and pickers are imitated by fakes (`FakeClaude`, `FakePicker`, `FakeGrok`, `FakeAgy`, `FakeOpenCode` and the two newer-version fakes) in `Tests/SlashCommandCoreTests/Sim/`.
 
-On Windows, [`.github/workflows/windows-ci.yml`](../.github/workflows/windows-ci.yml) builds and tests on a GitHub-hosted Windows runner for pull requests and pushes to main; there is still no macOS CI. Run `swift test` locally before opening a pull request.
+[`.github/workflows/macos-ci.yml`](../.github/workflows/macos-ci.yml) builds and tests on a GitHub-hosted macOS runner, and [`.github/workflows/windows-ci.yml`](../.github/workflows/windows-ci.yml) does the same on a Windows runner, for pull requests and pushes to main. Run `swift test` locally before opening a pull request anyway: it is faster and shows the failure first.
+
+The fakes also feed a sweep (`SweepTests`). Each scenario is a switch run against a fake wrapped in `SimTerminal`, which numbers every call the app makes and, just before one chosen call, lets something happen to the terminal: a permission dialog appears, the agent exits or is suspended, an editor takes over, the screen goes blank or one read fails or a write throws, or the user types. The sweep repeats the run for every call number and every event, with no randomness and no real waiting, and checks the trace of reads and writes against the invariants in `Sim/TraceInvariants.swift` (no Enter, `s`, number or Esc sent into a dialog, shell or editor once the app has read that screen, Enter always sent alone, nothing written after a failed read or write, the draft and the defaults files put back). A defect the sweep finds today is kept as a strict expected failure, so fixing it turns the expectation into an error until it is removed. `Fixtures/manifest.json` says which agent, version and state each screen sample is; `FixtureMatrixTests` checks that no agent's reader sees its input box on another agent's screen, a shell, an editor or a pager, and `SimFidelityTests` checks that the readers classify each fake's screens the way they classify a real sample. When you add a screen sample, add its line to the manifest.
 
 ### Windows
 
@@ -94,7 +96,7 @@ The icon is a key with a slash on it. `swift scripts/make-icon.swift` regenerate
 
 ## Releasing
 
-Releases are built on a maintainer's Mac. There is no macOS CI.
+Releases are built on a maintainer's Mac. The macOS CI only builds and tests; it does not sign, notarize or package.
 
 ```sh
 ./scripts/release.sh                # universal build, Developer ID signature, notarization, stapling → dist/Slash-Command.dmg and .zip

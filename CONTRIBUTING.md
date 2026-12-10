@@ -13,7 +13,7 @@ Thanks for your interest. Slash Command is a small project, and the most useful 
 
 1. Fork the repository and create a branch.
 2. Make the change, with a test. The logic lives in `SlashCommandCore` and is tested without a terminal, using screen samples.
-3. Run `swift build && swift test`. Tests need Xcode. There is no macOS CI, so this step is yours.
+3. Run `swift build && swift test`. Tests need Xcode. macOS CI runs the same on the pull request, but run them before you open it.
 4. If you tested against a real agent, follow the rules in [docs/development.md](docs/development.md#rules-for-testing-against-real-agents).
 5. Open the pull request and say what you checked and how.
 
