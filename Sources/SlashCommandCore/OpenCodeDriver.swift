@@ -415,6 +415,15 @@ public struct OpenCodeDriver {
         return OpenCodeScreen.dialogTitle(after) == nil && OpenCodeScreen.idle(after)
     }
 
+    /// Whether the model line, read again now, still shows the model and variant from before anything was sent.
+    /// A row chosen with Enter takes effect in the session at once, and closing the dialog that follows does not undo it,
+    /// so a failure after that is not "nothing was changed". An unreadable line counts as changed.
+    private func unchanged(since shown: (model: String, variant: String?)?) -> Bool {
+        guard let shown, let now = io.freshSnapshot().flatMap({ OpenCodeScreen.status($0.lines) }) else { return false }
+        return OpenCodeScreen.key(now.model) == OpenCodeScreen.key(shown.model)
+            && OpenCodeScreen.key(now.variant ?? "Default") == OpenCodeScreen.key(shown.variant ?? "Default")
+    }
+
     // MARK: switching
 
     public func apply(_ preset: AgentPreset) throws -> Outcome { try guarded { try applyUnguarded(preset, before: $0) } }
@@ -442,13 +451,15 @@ public struct OpenCodeDriver {
 
     private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
+        var shownBefore: (model: String, variant: String?)?
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             let backedOut = back(clearing: leftover)
             var error = SlashCommandError(message, reason: .agentUIChanged)
-            error.cleanlyAborted = backedOut
+            error.cleanlyAborted = backedOut && unchanged(since: shownBefore)
             return error
         }
-        let currentModel = OpenCodeScreen.status(try readScreen())?.model
+        shownBefore = OpenCodeScreen.status(try readScreen())
+        let currentModel = shownBefore?.model
         // One space between words, so that the character count matches when erasing words from the text typed in the search field.
         let model = preset.model.split(separator: " ").joined(separator: " ")
         if currentModel.map({ OpenCodeScreen.key($0) }) != OpenCodeScreen.key(model) {
@@ -472,15 +483,17 @@ public struct OpenCodeDriver {
     /// Leaves the model alone and moves only variant up or down by one step. The steps are in the order of the `/variants` dialog (Default · low · high · max…).
     private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
+        var shownBefore: (model: String, variant: String?)?
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
             let backedOut = back(clearing: leftover)
             var error = SlashCommandError(message, reason: .agentUIChanged)
-            error.cleanlyAborted = backedOut
+            error.cleanlyAborted = backedOut && unchanged(since: shownBefore)
             return error
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
-        let shown = OpenCodeScreen.status(try readScreen())?.variant
+        shownBefore = OpenCodeScreen.status(try readScreen())
+        let shown = shownBefore?.variant
         guard try openVariants(failure: fail) else {
             var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."), reason: .presetInvalid, disposition: .nothingToDo)
             error.nothingToDo = true
