@@ -476,6 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuOpening = 0
     private var headerItem: NSMenuItem?
     private var presetItems: [(item: NSMenuItem, slot: Slot, number: Int)] = []
+    private var emptyPresetsItem: NSMenuItem?
     private var missingAgentItem: NSMenuItem?
     private var effortItems: [(item: NSMenuItem, action: Selector)] = []
     private var menuFrontBundleID: String?
@@ -577,6 +578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func build(_ menu: NSMenu, front: Front) {
         menu.removeAllItems()
         presetItems = []
+        emptyPresetsItem = nil
         missingAgentItem = nil
         effortItems = []
         let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -612,13 +614,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 presetItems.append((item, slot, index + 1))
             }
             if config.slots.isEmpty {
-                menu.addItem(item(loc("No presets yet — add one in Settings"), #selector(openSettings)))
-            } else {
-                let addAgent = item("", #selector(openSettings))
-                addAgent.isHidden = true
-                menu.addItem(addAgent)
-                missingAgentItem = addAgent
+                let empty = item(loc("No presets yet — add one in Settings"), #selector(openSettings))
+                menu.addItem(empty)
+                emptyPresetsItem = empty
             }
+            let addAgent = item("", #selector(openSettings))
+            addAgent.isHidden = true
+            menu.addItem(addAgent)
+            missingAgentItem = addAgent
             if config.effortKeys {
                 menu.addItem(.separator())
                 for (title, action, hotkey) in [(loc("Raise Effort"), #selector(menuEffortUp), config.effectiveEffortUpShortcut),
@@ -712,11 +715,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if let missingAgentItem {
-            if let agent, !presetItems.isEmpty, !matchedAny {
+            if let agent, !matchedAny {
                 missingAgentItem.title = loc("Add %@ in Settings…", agent.displayName)
                 missingAgentItem.isHidden = false
+                emptyPresetsItem?.isHidden = true
             } else {
                 missingAgentItem.isHidden = true
+                emptyPresetsItem?.isHidden = false
             }
         }
         for entry in effortItems {

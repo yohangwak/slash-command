@@ -154,6 +154,15 @@ struct EditableSlot: Identifiable {
         extra = slot.extra
     }
 
+    /// Raw shape without trimming, used to detect whether the user actually edited anything since loading.
+    var rawSlot: Slot {
+        var made = Slot(name: name, shortcut: shortcut)
+        made.preservedShortcut = shortcut == nil ? preservedShortcut : nil
+        made.extra = extra
+        made.presets = presets
+        return made
+    }
+
     /// The shape to save: leading and trailing blanks are trimmed from the name and model.
     var slot: Slot {
         var made = Slot(name: name.trimmingCharacters(in: .whitespaces), shortcut: shortcut)
@@ -256,9 +265,26 @@ final class SettingsModel: ObservableObject {
         saved?.unknownKeyWarning
     }
 
+    /// Un-trimmed snapshot of current edits for exact dirty detection against what was loaded from disk.
+    private var rawDraft: SlashCommandConfig {
+        var made = SlashCommandConfig(version: saved?.version ?? 1,
+                                      keepDefaults: keepDefaults,
+                                      acceptSwitchPrompt: acceptSwitchPrompt,
+                                      successNotice: successNotice,
+                                      effortKeys: effortKeys,
+                                      effortUpShortcut: effortUpShortcut,
+                                      effortDownShortcut: effortDownShortcut,
+                                      modifiers: orderedModifiers,
+                                      slots: slots.map(\.rawSlot))
+        made.preservedEffortUpShortcut = effortUpShortcut == nil ? preservedEffortUpShortcut : nil
+        made.preservedEffortDownShortcut = effortDownShortcut == nil ? preservedEffortDownShortcut : nil
+        made.extra = saved?.extra ?? [:]
+        return made
+    }
+
     var isDirty: Bool {
         guard let saved else { return false }
-        return draft != saved
+        return rawDraft != saved
     }
 
     var canSave: Bool { loadError == nil && isDirty }
@@ -280,7 +306,6 @@ final class SettingsModel: ObservableObject {
             preservedEffortDownShortcut = config.preservedEffortDownShortcut
             modifiers = Set(config.modifiers)
             expanded = slots.count == 1 ? Set(slots.map(\.id)) : []
-            saved = draft
             loadError = nil
             say("")
         } catch {
@@ -462,6 +487,10 @@ final class SettingsModel: ObservableObject {
         do {
             try store.save(config)
             saved = config
+            for index in slots.indices where index < config.slots.count {
+                slots[index].name = config.slots[index].name
+                slots[index].presets = config.slots[index].presets
+            }
             say(loc("Saved"))
             onSaved()
             return true
