@@ -410,3 +410,4 @@
 "Save your changes before closing Settings?" = "Enregistrer vos modifications avant de fermer Réglages ?";
 "Discard Changes" = "Ignorer les modifications";
 "Cancel" = "Annuler";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "« %1$@ » ne figure pas dans la liste actuelle des modèles %2$@. Choisissez-en un dans le menu.";

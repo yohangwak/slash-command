@@ -410,3 +410,4 @@
 "Save your changes before closing Settings?" = "설정을 닫기 전에 변경 사항을 저장할까요?";
 "Discard Changes" = "변경 취소";
 "Cancel" = "취소";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "'%1$@'은(는) 현재 %2$@ 모델 목록에 없습니다. 메뉴에서 골라 주세요.";

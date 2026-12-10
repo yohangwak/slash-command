@@ -410,3 +410,4 @@
 "Save your changes before closing Settings?" = "关闭设置前要保存更改吗？";
 "Discard Changes" = "放弃更改";
 "Cancel" = "取消";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "“%1$@”不在当前 %2$@ 模型列表中。请从菜单中选择。";

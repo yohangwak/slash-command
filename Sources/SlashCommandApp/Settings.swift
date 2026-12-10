@@ -252,6 +252,10 @@ final class SettingsModel: ObservableObject {
         Set(draft.duplicateShortcuts().flatMap(\.ids))
     }
 
+    var savedUnknownKeyWarning: String? {
+        saved?.unknownKeyWarning
+    }
+
     var isDirty: Bool {
         guard let saved else { return false }
         return draft != saved
@@ -276,6 +280,7 @@ final class SettingsModel: ObservableObject {
             preservedEffortDownShortcut = config.preservedEffortDownShortcut
             modifiers = Set(config.modifiers)
             expanded = slots.count == 1 ? Set(slots.map(\.id)) : []
+            saved = draft
             loadError = nil
             say("")
         } catch {
@@ -605,7 +610,7 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
             } else {
-                if let warningText = model.draft.unknownKeyWarning {
+                if let warningText = model.savedUnknownKeyWarning {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         Text(warningText).font(.callout).foregroundStyle(.secondary)
@@ -1001,10 +1006,13 @@ private struct AgentRow: View {
                     .textFieldStyle(.roundedBorder).labelsHidden()
                     .accessibilityLabel(Text(loc("%@ model", agent.displayName)))
                 if unlisted {
+                    let unlistedText = agent == .antigravity
+                        ? loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName)
+                        : loc("'%@' is not in the current %@ model list. Pick one from the menu.", preset.model, agent.displayName)
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                        .help(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName))
-                        .accessibilityLabel(Text(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName)))
+                        .help(unlistedText)
+                        .accessibilityLabel(Text(unlistedText))
                 }
                 Menu {
                     ForEach(models, id: \.self) { name in Button(AgentCatalog.menuLabel(agent: agent, model: name)) { preset.model = name } }

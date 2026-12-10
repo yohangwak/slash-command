@@ -100,11 +100,18 @@ struct PermissionsSection: View {
     }
 
     private var allReady: Bool {
-        model.accessibility && installedAutomated.allSatisfy { model.automation[$0.bundleID] == .allowed }
+        guard model.accessibility else { return false }
+        return installedAutomated.allSatisfy { terminal in
+            switch model.automation[terminal.bundleID] {
+            case .allowed, .notRunning: return true
+            case .denied, .notAsked, nil: return false
+            }
+        }
     }
 
     private var readySummary: String {
-        ([SettingsNames.accessibility] + installedAutomated.map(\.name)).joined(separator: " · ")
+        let verified = installedAutomated.filter { model.automation[$0.bundleID] == .allowed }.map(\.name)
+        return ([SettingsNames.accessibility] + verified).joined(separator: " · ")
     }
 
     var body: some View {

@@ -410,3 +410,4 @@
 "Save your changes before closing Settings?" = "هل تريد حفظ تغييراتك قبل إغلاق الإعدادات؟";
 "Discard Changes" = "تجاهل التغييرات";
 "Cancel" = "إلغاء";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "'%1$@' غير موجود في قائمة نماذج %2$@ الحالية. اختر أحدها من القائمة.";

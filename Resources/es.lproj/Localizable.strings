@@ -410,3 +410,4 @@
 "Save your changes before closing Settings?" = "¿Guardar los cambios antes de cerrar Configuración?";
 "Discard Changes" = "Descartar cambios";
 "Cancel" = "Cancelar";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "'%1$@' no está en la lista actual de modelos de %2$@. Elige uno del menú.";
