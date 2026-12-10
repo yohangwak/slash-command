@@ -148,6 +148,7 @@
 "Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart." = "未发送:屏幕上的 Orca 标签页与 Orca 给出的此工作区标签页列表对不上,无法确定显示的是哪个终端。";
 "Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked." = "未发送：该会话不在 iTerm2 的最前面窗口中，无法确认广播输入（Broadcast Input）是否已关闭。";
 "Not sent: this Orca workspace runs on another computer that Orca is paired with. Slash Command switches agents only in workspaces that run on this computer." = "未发送：此 Orca 工作区运行在与 Orca 配对的另一台电脑上。Slash Command 只在这台电脑上运行的工作区中切换代理。";
+"Not sent: this version of Orca does not save the visible tab where Slash Command can read it. Use Windows Terminal or WezTerm instead." = "未发送：此版本的 Orca 不会将当前显示的标签页保存在 Slash Command 可以读取的位置。请改用 Windows Terminal 或 WezTerm。";
 "Not sent: this tmux pane is in copy mode, so the keys would not reach the agent. Press q to leave it, then press again." = "未发送：此 tmux 窗格处于复制模式，按键无法传递给代理。请按 q 退出该模式，然后重试。";
 "Not sent: tmux `synchronize-panes` is on in this window, so the keys would go to its other panes too. Turn it off, then press again." = "未发送：此 tmux 窗口已开启 `synchronize-panes`，按键也会进入其他窗格。请关闭后再按一次。";
 "Not set" = "未设置";

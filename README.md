@@ -11,7 +11,7 @@
 
 Slash Command is a macOS menu bar app and a Windows tray app. Press **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** on Windows) in your terminal and the agent in the frontmost session switches to that preset's **model + effort**. **⌥⌘=** and **⌥⌘-** move the effort one level up or down.
 
-It works with **Claude Code, Codex, Grok, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, Orca and WezTerm** on Windows.
+It works with **Claude Code, Codex, Grok, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, WezTerm and Orca (1.4.254 and earlier)** on Windows.
 On macOS, it also supports Orca's Chat UI for all five agents (Claude Code, Codex, Grok, Antigravity and OpenCode).
 
 - **One keystroke** instead of typing `/model`, finding the row, and setting the effort.
@@ -145,7 +145,7 @@ On Windows:
 | Terminal | Notes |
 |---|---|
 | Windows Terminal | No setup. A pane opened from outside Windows Terminal (a shell started from the Start menu that Windows hands to Windows Terminal) is not supported |
-| Orca | No setup |
+| Orca | No setup. Orca 1.4.254 and earlier only (1.4.255 and later are refused on Windows because Orca stopped updating the legacy state row) |
 | WezTerm | No setup. Panes that run WSL, tmux or SSH are not supported. Grok, Antigravity and OpenCode switch there only with `keepDefaults` off |
 
 Windows running as administrator, WSL, tmux, Warp and the VS Code terminal are not supported on Windows. OpenCode switches on Windows only with `keepDefaults` off.

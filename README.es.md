@@ -11,7 +11,7 @@
 
 Slash Command es una app de la barra de menús de macOS y una app de la bandeja de Windows. Pulsa **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** en Windows) en tu terminal y el agente de la sesión en primer plano cambia al **modelo + effort** de ese preajuste. **⌥⌘=** y **⌥⌘-** suben o bajan el effort un nivel.
 
-Funciona con **Claude Code, Codex, Grok, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, Orca y WezTerm** en Windows.
+Funciona con **Claude Code, Codex, Grok, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, WezTerm y Orca (1.4.254 y anteriores)** en Windows.
 En macOS también es compatible con los cinco agentes (Claude Code, Codex, Grok, Antigravity y OpenCode) en la interfaz de chat de Orca.
 
 - **Una sola pulsación** en lugar de escribir `/model`, buscar la fila y fijar el effort.
@@ -145,7 +145,7 @@ En Windows:
 | Terminal | Notas |
 |---|---|
 | Windows Terminal | Sin configuración. No es compatible un panel abierto fuera de Windows Terminal y entregado a él (por ejemplo, un shell abierto desde el menú Inicio que Windows pasa a Windows Terminal) |
-| Orca | Sin configuración |
+| Orca | Sin configuración. Solo Orca 1.4.254 y anteriores (en 1.4.255 y posteriores se rechaza en Windows porque Orca dejó de actualizar la fila de estado anterior) |
 | WezTerm | Sin configuración. No son compatibles los paneles que ejecutan WSL, tmux o SSH. Grok, Antigravity y OpenCode solo cambian allí con `keepDefaults` desactivado |
 
 En Windows no son compatibles las ventanas ejecutadas como administrador, WSL, tmux, Warp ni la terminal de VS Code. En Windows, OpenCode solo cambia con `keepDefaults` desactivado.
