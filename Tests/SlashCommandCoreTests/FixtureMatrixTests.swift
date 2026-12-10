@@ -43,9 +43,7 @@ final class FixtureMatrixTests: XCTestCase {
 
     /// Cells (`<fixture> × <agent>`) where an agent's reader says its input box is visible although the manifest says it is not.
     /// Each one is kept strict: it is a finding, not a label to change.
-    static let knownBreaks: [String: String] = [
-        "codex-38-slash-model x codex": "found by fixture matrix: Codex's composer with `/model` typed and its command popup open (manifest state `other`) is read as a visible input box",
-    ]
+    static let knownBreaks: [String: String] = [:]
 
     func testManifestListsEveryFixtureFileOnce() throws {
         let listed = try FixtureLibrary.manifest().map(\.file)

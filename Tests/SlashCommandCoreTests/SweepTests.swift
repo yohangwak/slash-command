@@ -128,22 +128,29 @@ final class SweepTests: XCTestCase {
         return bundles
     }
 
-    /// Defects the sweep is known to find today. Each is fixed by the next commit, which turns its expectation into a plain assertion.
-    static let knownDefects: [String: String] = [
-        "claude/I2": "known defect: Plan.swift sends Ctrl+S, /model and Enter in one write (\\u{13}/model\\r), so a write holds Enter inside a longer string",
-        "opencode/I3": "known defect: OpenCodeDriver reads freshSnapshot()?.lines ?? [] after a failed read and still presses Enter",
+    /// Defects the roadmap named before the sweep existed. Both are fixed (the Claude command is typed, its echo read, then Enter alone;
+    /// an OpenCode screen that cannot be read stops the switch), so nothing is expected to fail here any more.
+    static let knownDefects: [String: String] = [:]
+
+    /// Found by the sweep and still open: a suspended agent (Ctrl+Z) leaves its last screen above the shell prompt, and that screen still
+    /// passes the input-box and picker checks, so a key that commits can reach the shell. Tightening those checks needs screens measured from
+    /// real agents (docs/development.md); until then the foreground check of PR-1 (`AgentProof.process`) is what stops it on a Mac, and the
+    /// sweep runs without a process proof. Every other bundle (reads that failed, the `.arm` read before `s`) is fixed and asserted empty.
+    static let foundBySweep: [String: String] = [
+        "claude/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or picker",
+        "codex/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or picker",
+        "antigravity/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box",
+        "opencode/I1": "found by sweep, open: after Ctrl+Z the agent's last screen above the shell prompt still reads as the input box or dialog",
     ]
 
-    /// Defects the sweep found that are not in the roadmap. They are kept strict too, so a fix has to remove the expectation.
-    static let foundBySweep: [String: String] = [
-        "claude/I1": "found by sweep, not in roadmap: a committing key (s, Enter, Esc) reaches a shell, editor, permission dialog or blank screen after the app read that screen (the `.arm` step reads and ignores it; a suspended agent's last screen above the shell prompt still passes the input-box check; the cleanup Esc is sent whatever is on screen)",
-        "claude/I3": "found by sweep, not in roadmap: after a failed screen read the app still writes (`.arm` takes `io.screen() ?? seenLines`, then `s` or the next command goes out)",
-        "codex/I1": "found by sweep, not in roadmap: `s`, Enter, a number or Esc reaches a shell, editor, permission dialog or blank screen after the app read that screen (the `.arm` read is ignored; a suspended screen still shows the /model popup text)",
-        "codex/I3": "found by sweep, not in roadmap: after a failed screen read the app still writes (`s`, Esc or the Ctrl+Y restore)",
-        "antigravity/I1": "found by sweep, not in roadmap: Enter reaches the shell after the agent was suspended, because the screen still shows the agent's last input line above the shell prompt",
-        "antigravity/I3": "found by sweep, not in roadmap: after a failed screen read the app reads again and sends Esc to close the picker",
-        "opencode/I1": "found by sweep, not in roadmap: Enter or Esc reaches a shell, editor, permission dialog or blank screen after the app read that screen",
-    ]
+    /// The open bundles hold nothing but the suspended-screen case.
+    func testOpenBundlesAreOnlyTheSuspendedScreen() throws {
+        for scenarios in [SweepTests.claudeScenarios(), SweepTests.codexScenarios(), SweepTests.antigravityScenarios(), SweepTests.opencodeScenarios()] {
+            let bundles = try SweepTests.sweep(scenarios)
+            let other = (bundles.byInvariant["I1"] ?? []).filter { !$0.contains(" suspended ") }
+            XCTAssertEqual(other, [], "I1 outside the suspended screen")
+        }
+    }
 
     func check(_ scenarios: [Scenario], agent: Agent) throws {
         let bundles = try SweepTests.sweep(scenarios)

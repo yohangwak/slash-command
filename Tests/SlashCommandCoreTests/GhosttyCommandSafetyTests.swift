@@ -67,7 +67,7 @@ final class GhosttyCommandSafetyTests: KoreanMessagesTestCase {
 
         let result = try switcher.apply(slot: 1, to: target)
         XCTAssertEqual(result.summary, "Sonnet 5.5 · medium")
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r", "\u{13}/effort medium\r"])
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r", "\u{13}/effort medium", "\r"])
         XCTAssertEqual(claude.draft, "unfinished draft")
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{\"model\":\"opus\"}")
     }
@@ -87,7 +87,7 @@ final class GhosttyCommandSafetyTests: KoreanMessagesTestCase {
             makeIO: { _ in io }, sleep: { clock += $0 })
 
         _ = try switcher.apply(slot: 1, to: target)
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r", "\u{13}/effort medium\r"])
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r", "\u{13}/effort medium", "\r"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: settings.path), "The file claude created for the switch is gone again")
     }
 

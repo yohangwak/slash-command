@@ -48,7 +48,7 @@ final class PlanTests: KoreanMessagesTestCase {
             if case .text(let text) = step { return text }
             return nil
         }
-        XCTAssertEqual(inputs, ["\u{13}/model opus\r", "\u{13}/effort xhigh\r"])
+        XCTAssertEqual(inputs, ["\u{13}/model opus", "\u{13}/effort xhigh"])
         // Checks the result line and moves on, with no fixed wait.
         XCTAssertFalse(steps.contains { if case .wait = $0 { return true } else { return false } })
         let prefixes = steps.compactMap { step -> String? in
@@ -1024,7 +1024,7 @@ final class SwitcherApplyTests: KoreanMessagesTestCase {
         claude.asksBeforeSwitching = true
         let result = try switcher(config("sonnet", "high", accept: true), io: claude, settings: tempSettings()).apply(slot: 1, to: target)
         XCTAssertEqual(claude.model, "Sonnet 5.5")
-        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 1)
+        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 2, "One Enter after /model shows, one for the dialog")
         XCTAssertEqual(result.summary, "Sonnet 5.5 · high")
     }
 
@@ -1141,7 +1141,7 @@ final class EffortStepTests: KoreanMessagesTestCase {
                                  codexModels: { CodexModels(models: []) }, makeIO: { _ in claude }, sleep: { _ in })
         _ = try accepting.stepEffort(up: false, on: target)
         XCTAssertEqual(claude.effort, "medium")
-        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 1)
+        XCTAssertEqual(claude.sent.filter { $0 == "\r" }.count, 2, "One Enter after /model shows, one for the dialog")
         XCTAssertEqual(ClaudeScreen.switchPrompt(["   Change effort level?", "   ❯ 1. Yes, switch to high", "     2. No, go back"]), "high")
     }
 
@@ -1255,7 +1255,7 @@ final class LaggingTerminalTests: KoreanMessagesTestCase {
         XCTAssertEqual(claude.model, "Sonnet 5.5")
         XCTAssertEqual(claude.effort, "medium")
         XCTAssertEqual(claude.confirmedBy, "command", "The picker takes 0.5 s per step, so it is not used")
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r", "\u{13}/effort medium\r"])
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r", "\u{13}/effort medium", "\r"])
         XCTAssertEqual(claude.draft, "쓰던 글")
         XCTAssertEqual(result.summary, "Sonnet 5.5 · medium", "After finishing, reads claude's words from the new screen")
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{\n  \"model\": \"opus\"\n}", "The default is restored")
@@ -1286,7 +1286,7 @@ final class LaggingTerminalTests: KoreanMessagesTestCase {
         XCTAssertThrowsError(try switcher.apply(slot: 1, to: target)) {
             XCTAssertTrue("\($0)".contains("not found"), "\($0)")
         }
-        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet\r"], "If rejected, the next command is not sent")
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet", "\r"], "If rejected, the next command is not sent")
     }
 
     func testWaitsForTheUsersAnswerThenFinishesAndRestoresDefaults() throws {

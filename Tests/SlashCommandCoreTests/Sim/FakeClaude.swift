@@ -12,6 +12,14 @@ final class FakeClaude: TerminalIO {
     var cursor = 0
     var pickerEffort = 0
     var draft = ""
+    /// Vim editing mode in NORMAL state: the input box is drawn as usual, but typed characters do not go into it.
+    var vimNormal = false
+    /// Ctrl+S does not stash the draft: what is typed after it lands behind the draft.
+    var stashFails = false
+    /// Prompts sent to the agent by an Enter that was meant for a command.
+    var submitted: [String] = []
+    /// What the input box shows: the draft, or what was typed after Ctrl+S stashed it.
+    var box: String { draft + line }
     var stashed: String?
     var line = ""
     /// Conversation lines. When idle, a command remains as `❯ /model …` with `⎿ result` below it.
@@ -143,8 +151,15 @@ final class FakeClaude: TerminalIO {
                 continue
             }
             let key = rest.removeFirst()
+            if stage == .prompt, vimNormal {
+                // NORMAL mode: the keys are editing commands, nothing goes into the box; Enter sends what the box already holds.
+                if key == "\r", !draft.isEmpty { submitted.append(draft); draft = "" }
+                continue
+            }
             switch (stage, key) {
-            case (.prompt, "\u{13}"): stashed = draft; draft = ""
+            case (.prompt, "\u{13}") where !stashFails: stashed = draft; draft = ""
+            case (.prompt, "\u{13}"): break
+            case (.prompt, "\u{7F}"): if !line.isEmpty { line.removeLast() } else if !draft.isEmpty { draft.removeLast() }
             case (.prompt, "\r"): let command = line; line = ""; run(command)
             case (.prompt, _): line.append(key)
             case (.picker, "s"), (.picker, "\r"):
@@ -174,7 +189,7 @@ final class FakeClaude: TerminalIO {
         let shown = Array(transcript.suffix(6)) + (notice.map { [String(repeating: " ", count: 20) + $0] } ?? [])
         switch stage {
         case .prompt:
-            return shown + [rule, "❯", rule, "  ⏵⏵ auto mode on"]
+            return shown + [rule, box.isEmpty ? "❯" : "❯ \(box)", rule, "  ⏵⏵ auto mode on"]
         case .picker:
             var list = rows.enumerated().map { index, name in
                 "   \(index == cursor ? "❯" : " ") \(index + 1).  \(name)\(name == model ? " ✔" : "")             설명"
@@ -200,7 +215,7 @@ final class FakeClaude: TerminalIO {
     }
 
     func snapshot() -> ScreenSnapshot? {
-        screen().map { ScreenSnapshot(lines: $0, draft: draft) }
+        screen().map { ScreenSnapshot(lines: $0, draft: box) }
     }
 }
 

@@ -42,6 +42,10 @@ public enum Step: Equatable, Sendable {
     case text(String)
     case key(Key)
     case wait(ms: Int)
+    /// Confirms that the input box at the bottom of the screen shows exactly `text` (Orca gives it as the draft, other terminals on the box's line),
+    /// so that the Enter after it runs that command in that box. Otherwise stops with `failure` and sends nothing more; only when the box shows the
+    /// draft with the command after it (Ctrl+S did not stash the draft) are the command's characters erased.
+    case expectDraft(text: String, timeoutMs: Int, failure: String)
     /// Confirms that `needle` is «present» on screen. If it does not appear in time, runs `abort` and stops with `failure`.
     /// If `bottom` is given, it must be within that many last lines of the screen, since the same text may appear in the conversation.
     case expect(needle: String, bottom: Int? = nil, timeoutMs: Int, abort: [Step], failure: String)
@@ -284,7 +288,10 @@ public enum Plans {
         let footer = "s to use this session only"
         return [
             // Ctrl+S stashes the text being typed and opens the picker. When the picker closes (confirm or Esc), claude puts the text back.
-            .text("\u{13}/model\r"),
+            // Enter goes only after the command shows in the input box (docs/CONTRACT.md §2).
+            .text("\u{13}/model"),
+            .expectDraft(text: "/model", timeoutMs: 1500, failure: loc("Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again.")),
+            .key(.enter),
             // If this fails we do not know what is on screen, so no more keys are sent.
             .expectPicker(header: "Select model", footer: footer, timeoutMs: 3000, abort: [],
                           failure: loc("The Claude Code model picker did not open.")),
@@ -292,9 +299,10 @@ public enum Plans {
                        failure: loc("The Claude Code model picker has no '%@' row.", modelLabel)),
             .setEffort(level: effort, timeoutMs: 2500, abort: [.closePicker],
                        failure: loc("Could not set effort to '%@' in the Claude Code model picker.", effort)),
+            // The baseline is read first: the read right before the confirming key is the one that saw our picker.
+            .arm,
             .expectPicker(header: "Select model", footer: footer, timeoutMs: 1000, abort: [.closePicker],
                           failure: loc("Not switched: the Claude Code model picker has no \"this session only\" (s) choice.")),
-            .arm,
             .text(saveAsDefault ? "\r" : "s"),
             .expectInput(agent: .claude, acceptSwitchTo: acceptSwitch ? [modelLabel, effort] : [], timeoutMs: 3000, abort: [.closePicker],
                          failure: loc("Stopped: the Claude Code input box did not come back.")),
@@ -324,9 +332,10 @@ public enum Plans {
             .expectPicker(header: "Select Reasoning Level", footer: nil, timeoutMs: 4000, abort: leave,
                           failure: loc("The Codex effort list did not open.")),
             .stepRow(up: up, timeoutMs: 3000, abort: leave),
+            // The baseline is read first: the read right before the confirming key is the one that saw our picker.
+            .arm,
             .expectPicker(header: nil, footer: "s session", timeoutMs: 1000, abort: leave,
                           failure: loc("Nothing was changed: the Codex picker has no \"this session only\" (s) choice.")),
-            .arm,
             .text("s"),
             .expectInput(agent: .codex, timeoutMs: 3000, abort: [.closePicker],
                          failure: loc("Stopped: the Codex input box did not come back. If you had text there, Ctrl+Y brings it back.")),
@@ -338,15 +347,18 @@ public enum Plans {
     public static func claudeEffortStep(up: Bool, saveAsDefault: Bool, acceptSwitch: Bool = false) -> [Step] {
         let footer = "s to use this session only"
         return [
-            .text("\u{13}/model\r"),
+            .text("\u{13}/model"),
+            .expectDraft(text: "/model", timeoutMs: 1500, failure: loc("Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again.")),
+            .key(.enter),
             .expectPicker(header: "Select model", footer: footer, timeoutMs: 3000, abort: [],
                           failure: loc("The Claude Code model picker did not open.")),
             .expectCurrentRow(abort: [.closePicker],
                               failure: loc("Effort alone cannot be changed: the current model is not in the picker list. Use /effort instead.")),
             .stepEffort(up: up, timeoutMs: 2500, abort: [.closePicker]),
+            // The baseline is read first: the read right before the confirming key is the one that saw our picker.
+            .arm,
             .expectPicker(header: "Select model", footer: footer, timeoutMs: 1000, abort: [.closePicker],
                           failure: loc("Nothing was changed: the Claude Code model picker has no \"this session only\" (s) choice.")),
-            .arm,
             .text(saveAsDefault ? "\r" : "s"),
             .expectInput(agent: .claude, acceptSwitchTo: acceptSwitch ? [Step.steppedEffort] : [], timeoutMs: 3000, abort: [.closePicker],
                          failure: loc("Stopped: the Claude Code input box did not come back.")),
@@ -358,16 +370,20 @@ public enum Plans {
     /// When a command finishes, claude puts the stashed text back, so it is stashed again before the second command.
     public static func claude(_ preset: AgentPreset, acceptSwitch: Bool = false) -> [Step] {
         [
-            // Ctrl+S, the command and Enter are written in one go (measured 2026-10-06: even as one chunk the text is stashed and restored and the command runs).
+            // Ctrl+S and the command, then Enter once the command shows in the input box (docs/CONTRACT.md §2).
             // Instead of a fixed wait, confirms the result line is «visible» and moves on; the response comes within 0.2 seconds.
             .arm,
-            .text("\u{13}/model \(preset.model)\r"),
+            .text("\u{13}/model \(preset.model)"),
+            .expectDraft(text: "/model \(preset.model)", timeoutMs: 1500, failure: loc("Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again.")),
+            .key(.enter),
             .expectResult(prefix: "Set model to", command: "/model", acceptSwitchTo: acceptSwitch ? [ClaudeModels.rowLabel(preset.model)] : [], timeoutMs: 3000,
                           failure: loc("Claude Code did not respond to /model %@.", preset.model)),
             .expectInput(agent: .claude, acceptSwitchTo: acceptSwitch ? [ClaudeModels.rowLabel(preset.model)] : [], fresh: true, timeoutMs: 3000, abort: [],
                          failure: loc("Stopped: the Claude Code input box did not come back.")),
             .arm,
-            .text("\u{13}/effort \(preset.effort)\r"),
+            .text("\u{13}/effort \(preset.effort)"),
+            .expectDraft(text: "/effort \(preset.effort)", timeoutMs: 1500, failure: loc("Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again.")),
+            .key(.enter),
             .expectResult(prefix: "Set effort level", command: "/effort", acceptSwitchTo: acceptSwitch ? [preset.effort] : [], timeoutMs: 3000,
                           failure: loc("Claude Code did not respond to /effort %@.", preset.effort)),
         ]
@@ -400,9 +416,10 @@ public enum Plans {
                        timeoutMs: 3000,
                        abort: leave,
                        failure: loc("Could not choose the '%@' row in the Codex effort list.", effortLabel)),
+            // The baseline is read first: the read right before the confirming key is the one that saw our picker.
+            .arm,
             .expectPicker(header: nil, footer: "s session", timeoutMs: 1000, abort: leave,
                           failure: loc("Not switched: the Codex picker has no \"this session only\" (s) choice.")),
-            .arm,
             .text("s"),
             // If this fails we do not know what is on screen: close it if it is a picker, but do not send the key that restores the text being typed.
             .expectInput(agent: .codex, timeoutMs: 3000, abort: [.closePicker],

@@ -368,3 +368,4 @@
 "Not sent: %@ is not running in front in this terminal (it is stopped or in the background). Bring it back with fg, then press again." = "未发送：%@ 没有在此终端的前台运行（已停止或在后台）。请用 fg 把它调回前台，然后再按一次。";
 "Stopped: the agent is no longer running in front in this terminal, so nothing more was sent." = "已停止：代理已不在此终端的前台运行，因此没有再发送任何内容。";
 "Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off." = "未切换：此代理会把选择保存为新会话的默认值，而此 Ghostty 版本无法显示代理是否运行在这台电脑上，因此无法恢复该默认值。请把 Ghostty 更新到 1.4 或更高版本，或关闭 keepDefaults。";
+"Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again." = "未执行任何操作：命令没有出现在 Claude Code 输入框中。请检查终端，然后再按一次。";

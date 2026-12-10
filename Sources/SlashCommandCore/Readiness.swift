@@ -87,6 +87,18 @@ public enum ClaudeScreen {
         return String(shown[index].dropFirst()).trimmingCharacters(in: .whitespaces)
     }
 
+    /// Whether the input box with a command typed in it is at the bottom of the screen. While a command is being typed, Claude Code lists the
+    /// matching commands under the box instead of the status lines, so more lines may follow the closing rule than `claudePromptVisible`
+    /// allows; they must all be indented, as the list's rows are.
+    static func typedCommandVisible(_ screen: [String]) -> Bool {
+        if Readiness.claudePromptVisible(screen) { return true }
+        let lines = screen.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let at = lines.indices.last(where: { $0 > 0 && lines[$0].hasPrefix("❯") && lines[$0 - 1].hasPrefix("─") }),
+              let closing = lines[(at + 1)...].firstIndex(where: { $0.hasPrefix("─") }) else { return false }
+        return lines[(at + 1)..<closing].allSatisfy { $0.hasPrefix(" ") }
+            && lines[(closing + 1)...].allSatisfy { $0.hasPrefix(" ") } && lines.count - closing - 1 <= 12
+    }
+
     /// The value to switch to, taken from the confirmation dialog claude shows before changing model or effort in a conversation it has just answered. nil if that dialog is not showing.
     ///
     ///     Switch model?                         ("Change effort level?" for effort)

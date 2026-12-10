@@ -372,6 +372,12 @@ public struct OpenCodeDriver {
         }
     }
 
+    /// The screen now. A screen that cannot be read stops the switch here: it is never taken for an empty one, so no key follows it.
+    private func readScreen() throws -> [String] {
+        guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the OpenCode terminal screen.")) }
+        return screen.lines
+    }
+
     /// Closes open dialogs with Esc (at most 3 times) and erases text we wrote in the input box if any is left.
     private func back(clearing leftover: String? = nil) {
         guard io.lastFailure == nil else { return }
@@ -415,7 +421,7 @@ public struct OpenCodeDriver {
             back(clearing: leftover)
             return SlashCommandError(message)
         }
-        let currentModel = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.model
+        let currentModel = OpenCodeScreen.status(try readScreen())?.model
         // One space between words, so that the character count matches when erasing words from the text typed in the search field.
         let model = preset.model.split(separator: " ").joined(separator: " ")
         if currentModel.map({ OpenCodeScreen.key($0) }) != OpenCodeScreen.key(model) {
@@ -428,7 +434,7 @@ public struct OpenCodeDriver {
             if try !pickVariant(variant, failure: fail) {
                 note = loc("This OpenCode model has no variants, so the effort (%@) was not set.", variant)
             }
-        } else if OpenCodeScreen.dialogTitle(io.freshSnapshot()?.lines ?? []) == "Select variant" {
+        } else if OpenCodeScreen.dialogTitle(try readScreen()) == "Select variant" {
             back()   // A preset that sets no variant: close the automatically opened dialog as is
         }
         let outcome = try finish(before: before, model: model, variant: variant.isEmpty || note != nil ? nil : variant, failure: fail)
@@ -445,14 +451,14 @@ public struct OpenCodeDriver {
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
-        let shown = OpenCodeScreen.status(io.freshSnapshot()?.lines ?? [])?.variant
+        let shown = OpenCodeScreen.status(try readScreen())?.variant
         guard try openVariants(failure: fail) else {
             var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."))
             error.nothingToDo = true
             if let reason = io.lastFailure { throw SlashCommandError(reason) }
             throw error
         }
-        guard let dialog = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []),
+        guard let dialog = OpenCodeScreen.dialog(try readScreen()),
               let at = dialog.rows.firstIndex(where: \.current)
                 ?? dialog.rows.firstIndex(where: { OpenCodeScreen.key($0.text) == OpenCodeScreen.key(shown ?? "Default") }) else {
             throw fail(loc("Nothing was changed: could not read the current value in the OpenCode variant dialog."))
@@ -501,7 +507,12 @@ public struct OpenCodeDriver {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
         // The notice stays for a few seconds. If it was already up before Enter (left over from another model earlier), it is not the reply to this command; then wait only for the dialog.
-        let stale = OpenCodeScreen.noVariants(io.freshSnapshot()?.lines ?? [])
+        // This read is the last one before Enter, so it has to show the command in the input box too, not just the notice.
+        let screen = try readScreen()
+        guard OpenCodeScreen.draft(screen) == command else {
+            throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
+        }
+        let stale = OpenCodeScreen.noVariants(screen)
         try io.press(.enter)
         func opened(_ lines: [String]) -> Bool { OpenCodeScreen.dialog(lines)?.title == "Select variant" }
         if stale { return try poll(timeoutMs: 1500, opened) != nil }
@@ -540,7 +551,7 @@ public struct OpenCodeDriver {
             // 2.4: move until the visible cursor is on the row, and check that before Enter.
             let steps = at - from
             for _ in 0..<abs(steps) { try io.press(steps > 0 ? .down : .up) }
-            guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows.map(\.text) == dialog.rows.map(\.text),
+            guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows.map(\.text) == dialog.rows.map(\.text),
                   now.rows.firstIndex(where: \.cursor) == at else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
@@ -550,7 +561,8 @@ public struct OpenCodeDriver {
         }
         // Counting rows from the top is only for versions that show the cursor by colour. In the 2.4 layout a cursor that cannot be read
         // (or a screen that cannot be read) means the row under it is unknown: nothing is pressed.
-        guard let screen = io.freshSnapshot()?.lines, !OpenCodeScreen.layout24(screen),
+        let screen = try readScreen()
+        guard !OpenCodeScreen.layout24(screen),
               let now = OpenCodeScreen.dialog(screen), now.rows == dialog.rows else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                 .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
@@ -558,7 +570,7 @@ public struct OpenCodeDriver {
         if at > 0 {
             for _ in 0..<at { try io.press(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
-            guard let now = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []), now.rows == dialog.rows else {
+            guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows == dialog.rows else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode dialog changed while moving down to the row \(wanted(text, preset)) (\(dialog.rows.count) rows before the move).")
             }
@@ -575,7 +587,8 @@ public struct OpenCodeDriver {
     private func chooseInOpenDialog(text: String, preset: String? = nil, failure: (String, String?) -> SlashCommandError) throws {
         // 2.4's variant dialog has no search field: pick from the rows as they are.
         // The dialog must be on screen before anything is typed into it.
-        guard let screen = io.freshSnapshot()?.lines, let open = OpenCodeScreen.dialog(screen) else {
+        let screen = try readScreen()
+        guard let open = OpenCodeScreen.dialog(screen) else {
             throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                 .logging("The OpenCode dialog could not be read before choosing the row \(wanted(text, preset)).")
         }
@@ -659,13 +672,13 @@ public struct OpenCodeDriver {
 
     /// False if the model has no variants and nothing could be picked.
     private func pickVariant(_ variant: String, failure: (String, String?) -> SlashCommandError) throws -> Bool {
-        let screen = io.freshSnapshot()?.lines ?? []
+        let screen = try readScreen()
         // If the variant dialog is already up automatically after picking the model, use it; otherwise check whether it is already that value and open it only when needed.
         if OpenCodeScreen.dialogTitle(screen) != "Select variant" {
             if OpenCodeScreen.status(screen)?.variant.map({ OpenCodeScreen.key($0) }) == OpenCodeScreen.key(variant) { return true }
             guard try openVariants(failure: failure) else { return false }
         }
-        guard let dialog = OpenCodeScreen.dialog(io.freshSnapshot()?.lines ?? []) else { throw failure(loc("Could not read the OpenCode variant dialog."), nil) }
+        guard let dialog = OpenCodeScreen.dialog(try readScreen()) else { throw failure(loc("Could not read the OpenCode variant dialog."), nil) }
         guard let wanted = dialog.rows.first(where: { OpenCodeScreen.key($0.text) == OpenCodeScreen.key(variant) }) else {
             let rows = dialog.rows.map(\.text).joined(separator: ", ")
             throw failure(loc("This OpenCode model has no variant '%@' (%@).", variant, rows), nil).quoting([rows])

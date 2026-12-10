@@ -129,7 +129,7 @@
     "file": "codex-38-slash-model.json",
     "agent": "codex",
     "version": "unknown",
-    "state": "other"
+    "state": "input"
   },
   {
     "file": "codex-after-deny.json",
