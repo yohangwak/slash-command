@@ -1,0 +1,12 @@
+{
+  "draft": null,
+  "tail": [
+    "2026-12-09 10:12:01 build started",
+    "2026-12-09 10:12:03 compiling SlashCommandCore",
+    "2026-12-09 10:12:09 compiling SlashCommandApp",
+    "2026-12-09 10:12:14 linking",
+    "2026-12-09 10:12:15 build finished",
+    "",
+    "(END)"
+  ]
+}
