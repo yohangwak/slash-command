@@ -2443,6 +2443,25 @@ final class OpenCodeDriverTests: KoreanMessagesTestCase {
         XCTAssertEqual(openCodeRecent(try? Data(contentsOf: url)), openCodeRecent(original), "The model new sessions start on stays as is")
     }
 
+    func testAFailureAfterTheModelWasChosenIsNotReportedAsNothingChanged() throws {
+        // The model row's Enter switches the session at once; closing the variant dialog after it does not undo that.
+        let io = FakeOpenCode(configURL: url)
+        XCTAssertThrowsError(try driver(io).apply(AgentPreset(model: "DeepSeek V4.1 Flash OpenCode Go", effort: "xhigh"))) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.cleanlyAborted, false)
+        }
+        XCTAssertEqual(io.models[io.current].name, "DeepSeek V4.1 Flash")
+        XCTAssertEqual(io.mode, .idle)
+    }
+
+    func testAFailureBeforeAnythingWasChosenIsStillBackedOut() throws {
+        let io = FakeOpenCode(configURL: url)
+        XCTAssertThrowsError(try driver(io).apply(AgentPreset(model: "GLM-5.3-Flash OpenCode Go", effort: "xhigh"))) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.cleanlyAborted, true)
+        }
+        XCTAssertEqual(io.models[io.current].name, "GLM-5.3-Flash")
+        XCTAssertEqual(io.mode, .idle)
+    }
+
     func testEffortOnAModelWithoutVariantsSaysSoAndChangesNothing() throws {
         let io = FakeOpenCode(configURL: url)
         io.current = 2   // Big Pickle

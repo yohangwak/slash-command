@@ -83,11 +83,11 @@ public enum ClaudeScreen {
 
     /// Whether the input box at the bottom holds one line: its closing rule follows the `❯` line directly.
     /// `promptText` reads only the first line, so a box whose first line is the command can still hold more lines of a draft,
-    /// and Enter would send them with it. Without a closing rule the end of the box is not known, so it does not count.
+    /// and Enter would send them with it. Read on the screen as it is, not with blank lines dropped: a draft line of only spaces is still in the box.
+    /// Without a closing rule the end of the box is not known, so it does not count.
     static func promptIsSingleLine(_ screen: [String]) -> Bool {
-        let lines = screen.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard let at = lines.indices.last(where: { $0 > 0 && lines[$0].hasPrefix("❯") && lines[$0 - 1].hasPrefix("─") }) else { return false }
-        return lines.indices.contains(at + 1) && lines[at + 1].hasPrefix("─")
+        guard let at = screen.indices.last(where: { $0 > 0 && screen[$0].hasPrefix("❯") && screen[$0 - 1].hasPrefix("─") }) else { return false }
+        return screen.indices.contains(at + 1) && screen[at + 1].hasPrefix("─")
     }
 
     /// Whether the input box with a command typed in it is at the bottom of the screen. While a command is being typed, Claude Code lists the

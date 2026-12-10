@@ -79,6 +79,12 @@ final class EchoBeforeEnterTests: KoreanMessagesTestCase {
         XCTAssertFalse(ClaudeScreen.promptIsSingleLine(io.screen()!))
     }
 
+    func testDraftLineOfOnlySpacesBelowTheCommandGetsNoEnter() throws {
+        let io = BoxIO(more: ["  "])
+        XCTAssertThrowsError(try Runner(io: io, sleep: { _ in }).run(expectModel))
+        XCTAssertFalse(io.sent.contains { $0.contains("\r") })
+    }
+
     func testCommandAloneInTheBoxGetsEnter() throws {
         let io = BoxIO(more: [])
         XCTAssertTrue(ClaudeScreen.promptIsSingleLine(io.screen()!))
