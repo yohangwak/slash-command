@@ -153,7 +153,7 @@
 "Not set" = "Nicht festgelegt";
 "Not switched" = "Nicht gewechselt";
 "Not switched: Grok is working, or a picker or command list is showing." = "Nicht gewechselt: Grok arbeitet, oder eine Auswahl bzw. Befehlsliste ist geöffnet.";
-"Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent." = "Wechsel abgebrochen. Slash Command unterstützt den Wechsel in Orca nur in Claude- und Codex-Chats. Verwende für diesen Agenten einen Terminal-Tab.";
+"Not switched: Slash Command does not support this agent's chats in Orca. Use a terminal tab for this agent." = "Wechsel abgebrochen. Slash Command unterstützt die Chats dieses Agenten in Orca nicht. Verwende für diesen Agenten einen Terminal-Tab.";
 "Not switched: could not read the %@ screen. Check that the target is still there." = "Nicht gewechselt: Der %@-Bildschirm konnte nicht gelesen werden. Prüfen, ob das Ziel noch vorhanden ist.";
 "Not switched: could not read the Antigravity terminal screen." = "Nicht gewechselt: Der Antigravity-Terminalbildschirm konnte nicht gelesen werden.";
 "Not switched: could not read the Ghostty screen. Allow Slash Command in System Settings → Privacy & Security → %@." = "Nicht gewechselt: Der Ghostty-Bildschirm konnte nicht gelesen werden. Slash Command in Systemeinstellungen → Datenschutz & Sicherheit → %@ erlauben.";

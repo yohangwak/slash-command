@@ -193,8 +193,8 @@ extension Detector {
             case .tab(let active):
                 return .terminal(active, payload: payload)
             case .chat(_, let sessionID, let name):
-                guard let agent = Agent(rawValue: name), agent == .claude || agent == .codex else {
-                    throw refused(loc("Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent."), "unsupportedChat", reason: .noAgent)
+                guard let agent = orcaChatAgent(named: name) else {
+                    throw refused(loc("Not switched: Slash Command does not support this agent's chats in Orca. Use a terminal tab for this agent."), "unsupportedChat", reason: .noAgent)
                 }
                 return .chat(Target(host: .orcaChat(sessionID: sessionID), agent: agent, label: "chat"))
             case .terminalTitleNotUnique:
@@ -216,6 +216,12 @@ extension Detector {
             throw error
         }
         throw refused(loc("Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip."), outcome, reason: .targetAmbiguous)
+    }
+
+    /// Maps an Orca structured chat tab's `agent` string to a Slash Command agent.
+    static func orcaChatAgent(named name: String) -> Agent? {
+        if name == "opencode2" { return .opencode }
+        return Agent(rawValue: name)
     }
 
 }

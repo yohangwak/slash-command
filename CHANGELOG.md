@@ -2,6 +2,13 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.5
+
+- **Orca 1.4.297+ pill tabs (macOS)**: tab strip detection now recognises Orca's pill-styled tabs (`h-pill` + `bg-pill-active-bg` / `bg-pill-bg`, fixing `could not tell which Orca tab is on screen` on Orca 1.4.297–1.4.302) while excluding sidebar rail buttons that reuse `bg-pill-*` without `h-pill`.
+- **Orca Chat UI for all five agents (macOS)**: Chat UI model and effort switching now supports **Grok**, **Antigravity**, and **OpenCode** (`opencode` / `opencode2`) alongside Claude Code and Codex.
+- **Orca Chat effort stepping on default options**: Raise/Lower Effort (`⌥⌘=` / `⌥⌘-`) now works on Orca chats whose current model or effort is Orca's reported default (`defaulted` / `"default"`), while post-write verification still requires Orca to confirm the new effort as `"saved"`.
+- **Stronger target & write safety**: foreground-job targeting bound to terminal TTY with pre-write rechecks (including Orca terminals), Claude Enter confirmation after command echo, `GuardedIO` audit gate, and structured error reasons/dispositions across drivers.
+
 ## 1.0.4
 
 - Default macOS shortcuts changed from `⇧⌥1`–`⇧⌥9` (`⇧⌥=` / `⇧⌥-`) to **`⌥⌘1`–`⌥⌘9`** (**`⌥⌘=`** / **`⌥⌘-`**) (`["option", "command"]`). Windows keeps `Alt+Shift` (`["option", "shift"]`) as its default so fresh Windows installs stay free of `Command`-unavailable warnings. Existing `presets.json` files keep their saved `modifiers` until you change them.

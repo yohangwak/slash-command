@@ -84,7 +84,7 @@
 /* Could not confirm the change to this Orca chat. — English comes from the sentence in code. */
 /* Orca set the chat model. The effort change could not be confirmed. — English comes from the sentence in code. */
 /* Orca accepted the chat changes. The saved values could not be verified. — English comes from the sentence in code. */
-/* Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent. — English comes from the sentence in code. */
+/* Not switched: Slash Command does not support this agent's chats in Orca. Use a terminal tab for this agent. — English comes from the sentence in code. */
 /* Terminal screen and keyboard operations are not supported in Orca chats. — English comes from the sentence in code. */
 /* chat — switched through Orca's runtime, no keys — English comes from the sentence in code. */
 /* %@ effort — English comes from the sentence in code. */

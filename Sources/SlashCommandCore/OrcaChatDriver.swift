@@ -56,8 +56,8 @@ struct OrcaChatDriver {
     func stepEffort(up: Bool) throws -> Outcome {
         let initial = try readOptions()
         let model = try currentModel(in: initial)
-        guard initial.holds(key: "model", value: model.id), let value = initial.currentEffort,
-              initial.holds(key: "effort", value: value) else { throw unknownEffort }
+        guard initial.knows(key: "model", value: model.id), let value = initial.currentEffort,
+              initial.knows(key: "effort", value: value) else { throw unknownEffort }
         let matches = model.efforts.filter { $0.value == value }
         guard matches.count == 1, let current = matches.first else { throw unknownEffort }
         guard let next = OrcaChatOptions.neighbor(of: value, up: up, in: model) else {

@@ -31,12 +31,30 @@ public enum OrcaChatOptions {
         public let models: [Model]
         public let current: [String: String]
         public let acceptedSources: [String: String]
+        /// Option keys Orca reports as currently using their default (`current.defaulted`).
+        public let defaulted: Set<String>
+
+        public init(models: [Model], current: [String: String], acceptedSources: [String: String], defaulted: Set<String> = []) {
+            self.models = models
+            self.current = current
+            self.acceptedSources = acceptedSources
+            self.defaulted = defaulted
+        }
 
         public var currentModel: String? { current["model"] }
         public var currentEffort: String? { current["effort"] }
 
         public func holds(key: String, value: String) -> Bool {
             current[key] == value && acceptedSources[key] == "saved"
+        }
+
+        /// True when Orca reports `value` for `key` either as saved or as its active default.
+        /// Used before stepping effort so a fresh chat running on Orca's default model/effort can step
+        /// without requiring a manual dropdown click first; write verification still requires `holds` (`"saved"`).
+        public func knows(key: String, value: String) -> Bool {
+            guard current[key] == value else { return false }
+            if acceptedSources[key] == "saved" || acceptedSources[key] == "default" { return true }
+            return defaulted.contains(key)
         }
 
         /// Model IDs take precedence over display labels.
@@ -82,7 +100,8 @@ public enum OrcaChatOptions {
             if !text.isEmpty { selected[key] = text }
         }
         guard let sources = (current["acceptedInputSources"] ?? [:]) as? [String: Any] else { return nil }
-        return Options(models: models, current: selected, acceptedSources: sources.compactMapValues { $0 as? String })
+        let defaulted = Set((current["defaulted"] as? [Any] ?? []).compactMap { $0 as? String })
+        return Options(models: models, current: selected, acceptedSources: sources.compactMapValues { $0 as? String }, defaulted: defaulted)
     }
 
     /// Effort values take precedence over display labels.
