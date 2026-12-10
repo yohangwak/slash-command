@@ -709,14 +709,23 @@ public struct GrokDriver {
     public let models: GrokModels
     public let defaults: GrokDefaults
     public let keepDefaults: Bool
+    public let stillInFront: () -> Bool
 
     public init(io: TerminalIO, sleep: @escaping (Int) -> Void, models: GrokModels = GrokModels.load(),
-                defaults: GrokDefaults = GrokDefaults(), keepDefaults: Bool) {
+                defaults: GrokDefaults = GrokDefaults(), keepDefaults: Bool,
+                stillInFront: @escaping () -> Bool = { true }) {
         self.io = io
         self.sleep = sleep
         self.models = models
         self.defaults = defaults
         self.keepDefaults = keepDefaults
+        self.stillInFront = stillInFront
+    }
+
+    private func requireInFront() throws {
+        guard stillInFront() else {
+            throw SlashCommandError(Switcher.leftTheFront, reason: .targetMoved)
+        }
     }
 
     public struct Outcome: Sendable {
@@ -749,11 +758,12 @@ public struct GrokDriver {
 
     /// If the text we wrote remains in the input box, erase it (other text is left alone).
     private func clear(_ text: String) {
-        guard io.lastFailure == nil else { return }
+        guard io.lastFailure == nil, stillInFront() else { return }
         // Only an input box that is being edited: while the speed picker (or anything else) is drawn above it, Backspace would go there.
         guard let lines = read(), GrokScreen.speedPicker(lines) == nil, !GrokScreen.listAboveBox(lines),
               let now = GrokScreen.draft(lines), !now.isEmpty, text.hasPrefix(now) || now.hasPrefix(text) else { return }
         for _ in 0..<(now.count + 2) {
+            guard stillInFront() else { return }
             try? io.press(.backspace)
             guard let lines = read() else { return }
             if GrokScreen.draft(lines)?.isEmpty == true { return }
@@ -850,12 +860,14 @@ public struct GrokDriver {
     private func run(command: String, requestedModel: String, expectedLabel: String?, effort: String?, first: [String], before: DefaultsSnapshot?) throws -> Outcome {
         func finish(_ error: SlashCommandError) -> SlashCommandError { error }
 
+        try requireInFront()
         try io.sendText(command)
         // Enter is sent only after confirming the text we wrote is «visible» in the input box.
         guard (try poll(timeoutMs: 1500) { GrokScreen.draft($0) == command }) != nil else {
             clear(command)
             throw finish(SlashCommandError(loc("Nothing was sent: the command did not appear in the Grok input box."), reason: .agentUIChanged))
         }
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isInput })
 
         func matches(_ label: String?) -> Bool {
@@ -873,6 +885,7 @@ public struct GrokDriver {
         var failure: String?
         var speedPicked = false
         var speedFailure: String?
+        var targetError: SlashCommandError?
         let landed = try poll(timeoutMs: 4000) { lines in
             let errors = GrokScreen.errorLines(lines)
             if errors.count > errorsBefore.count || (errors.last != errorsBefore.last && !errors.isEmpty) { failure = errors.last; return true }
@@ -881,13 +894,18 @@ public struct GrokDriver {
                 speedPicked = true
                 do {
                     if picker.cursor != speed {
+                        try requireInFront()
                         try io.sendNavigate(speed == "Fast" ? .down : .up)
                         guard (try poll(timeoutMs: 1000) { GrokScreen.speedPicker($0)?.cursor == speed }) != nil else {
                             speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
                             return true
                         }
                     }
+                    try requireInFront()
                     try io.sendCommit(.enter, expect: { $0.isPicker })
+                } catch let error as SlashCommandError where error.reason == .targetMoved {
+                    targetError = error
+                    return true
                 } catch {
                     speedFailure = loc("Stopped: could not choose the speed in Grok's picker.")
                     return true
@@ -899,11 +917,12 @@ public struct GrokDriver {
             if speedPicked && box.fast != (speed == "Fast") { return false }
             return matches(box.label) && GrokScreen.draft(lines)?.isEmpty == true
         }
+        if let targetError { throw targetError }
         if let speedFailure {
             // Esc only while the speed picker is on screen: an unreadable screen gets nothing.
             // After Enter the command stays in the box while the picker is open, so it is erased only once Esc has visibly closed the picker.
             var backedOut = false
-            if let now = read(), GrokScreen.speedPicker(now) != nil {
+            if let now = read(), GrokScreen.speedPicker(now) != nil, stillInFront() {
                 try? io.sendCancel(.escape, expect: { $0.isPicker })
                 if (try? poll(timeoutMs: 1000) { GrokScreen.speedPicker($0) == nil && GrokScreen.box($0) != nil }) != nil {
                     clear(command)

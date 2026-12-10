@@ -312,7 +312,8 @@ extension GrokDriver: AgentDriver {
         try env.switcher.requireRestorableDefaults(env.target)
         try env.switcher.requireInFront(env.target)
         let outcome = try GrokDriver(io: io, sleep: env.sleep, models: env.switcher.grokModels(),
-                                     defaults: env.switcher.grokDefaults, keepDefaults: env.config.keepDefaults).apply(preset)
+                                     defaults: env.switcher.grokDefaults, keepDefaults: env.config.keepDefaults,
+                                     stillInFront: { env.switcher.stillInFront(env.target) }).apply(preset)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 
@@ -320,7 +321,8 @@ extension GrokDriver: AgentDriver {
         try env.switcher.requireRestorableDefaults(env.target)
         try env.switcher.requireInFront(env.target)
         let outcome = try GrokDriver(io: io, sleep: env.sleep, models: env.switcher.grokModels(),
-                                     defaults: env.switcher.grokDefaults, keepDefaults: env.config.keepDefaults).stepEffort(up: up)
+                                     defaults: env.switcher.grokDefaults, keepDefaults: env.config.keepDefaults,
+                                     stillInFront: { env.switcher.stillInFront(env.target) }).stepEffort(up: up)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 }
@@ -399,7 +401,8 @@ extension AntigravityDriver: AgentDriver {
         try env.switcher.requireRestorableDefaults(env.target)
         try env.switcher.requireInFront(env.target)
         let outcome = try AntigravityDriver(io: io, sleep: env.sleep,
-                                            defaults: env.switcher.antigravityDefaults, keepDefaults: env.config.keepDefaults).apply(preset)
+                                            defaults: env.switcher.antigravityDefaults, keepDefaults: env.config.keepDefaults,
+                                            stillInFront: { env.switcher.stillInFront(env.target) }).apply(preset)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 
@@ -407,7 +410,8 @@ extension AntigravityDriver: AgentDriver {
         try env.switcher.requireRestorableDefaults(env.target)
         try env.switcher.requireInFront(env.target)
         let outcome = try AntigravityDriver(io: io, sleep: env.sleep,
-                                            defaults: env.switcher.antigravityDefaults, keepDefaults: env.config.keepDefaults).stepEffort(up: up)
+                                            defaults: env.switcher.antigravityDefaults, keepDefaults: env.config.keepDefaults,
+                                            stillInFront: { env.switcher.stillInFront(env.target) }).stepEffort(up: up)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 }
@@ -493,7 +497,8 @@ extension OpenCodeDriver: AgentDriver {
         try env.switcher.requireInFront(env.target)
         let outcome = try OpenCodeDriver(io: io, sleep: env.sleep,
                                          defaults: try env.switcher.openCodeDefaults(for: env.target),
-                                         keepDefaults: env.config.keepDefaults).apply(preset)
+                                         keepDefaults: env.config.keepDefaults,
+                                         stillInFront: { env.switcher.stillInFront(env.target) }).apply(preset)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 
@@ -502,7 +507,8 @@ extension OpenCodeDriver: AgentDriver {
         try env.switcher.requireInFront(env.target)
         let outcome = try OpenCodeDriver(io: io, sleep: env.sleep,
                                          defaults: try env.switcher.openCodeDefaults(for: env.target),
-                                         keepDefaults: env.config.keepDefaults).stepEffort(up: up)
+                                         keepDefaults: env.config.keepDefaults,
+                                         stillInFront: { env.switcher.stillInFront(env.target) }).stepEffort(up: up)
         return DriverOutcome(confirmations: outcome.confirmations, warning: outcome.warning)
     }
 }

@@ -327,18 +327,63 @@ public enum OrcaState {
 /// Finds running claude and codex processes by working directory (a fallback for when the Ghostty title cannot tell).
 enum AgentProcesses {
     #if os(macOS)
-    static func agent(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32], isTmux: (Int32) -> Bool) -> Agent? {
-        agentProcess(orcaHandle: handle, entries: entries, parents: parents, isTmux: isTmux)?.agent
+    static func agent(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32],
+                      isTmux: (Int32) -> Bool,
+                      environment: (Int32) -> [String]? = { ProcessTable.commandLine(of: $0)?.environment },
+                      device: (Int32) -> UInt32? = { ProcessTable.terminalDevice(of: $0) }) -> Agent? {
+        agentProcess(orcaHandle: handle, entries: entries, parents: parents, isTmux: isTmux,
+                     environment: environment, device: device)?.agent
     }
 
     /// The agent that is the foreground job of Orca terminal `handle`. An agent stopped with Ctrl+Z or started with `&` keeps the
     /// terminal's handle but is not what the terminal shows, so it is not counted.
-    static func agentProcess(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32], isTmux: (Int32) -> Bool) -> AgentProcess? {
+    /// When the same handle is inherited onto another tty (a background/forked agent session or a nested pty such as screen/zellij),
+    /// only the terminal's own tty — the single tty whose root process's parent does not already carry the handle — is considered.
+    /// If multiple ttys carry the handle and the terminal's own tty cannot be narrowed to one, returns nil.
+    static func agentProcess(orcaHandle handle: String, entries: [ProcessTable.Entry], parents: [Int32: Int32],
+                             isTmux: (Int32) -> Bool,
+                             environment: (Int32) -> [String]? = { ProcessTable.commandLine(of: $0)?.environment },
+                             device: (Int32) -> UInt32? = { ProcessTable.terminalDevice(of: $0) }) -> AgentProcess? {
         let marker = "ORCA_TERMINAL_HANDLE=\(handle)"
-        let candidates = entries.filter { entry in
-            // A process inside a tmux pane has the same handle inherited from the server, but it is not on this terminal's screen (detach the client and only a shell shows).
-            entry.isForeground && entry.environment.contains(marker) && !hasAncestor(of: entry.pid, parents: parents, where: isTmux)
+        // A process inside a tmux pane has the same handle inherited from the server, but it is not on this terminal's screen (detach the client and only a shell shows).
+        let withHandle = entries.filter { entry in
+            entry.hasTerminal && entry.environment.contains(marker) && !hasAncestor(of: entry.pid, parents: parents, where: isTmux)
         }
+        guard !withHandle.isEmpty else { return nil }
+        let byDevice = Dictionary(grouping: withHandle, by: \.terminalDevice)
+        let ownEntries: [ProcessTable.Entry]
+        if byDevice.count == 1 {
+            ownEntries = byDevice.values.first!
+        } else {
+            let entryDevices = Dictionary(entries.map { ($0.pid, $0.terminalDevice) }, uniquingKeysWith: { first, _ in first })
+            let entryEnvironments = Dictionary(entries.map { ($0.pid, $0.environment) }, uniquingKeysWith: { first, _ in first })
+            func ttyRoot(of pid: Int32, on tty: UInt32) -> Int32 {
+                var root = pid
+                var hops = 0
+                while let parent = parents[root], parent > 1, hops < 64 {
+                    let parentDevice = entryDevices[parent] ?? device(parent)
+                    guard parentDevice == tty else { break }
+                    root = parent
+                    hops += 1
+                }
+                return root
+            }
+            func isOwnTTY(_ tty: UInt32, group: [ProcessTable.Entry]) -> Bool {
+                let roots = Set(group.map { ttyRoot(of: $0.pid, on: tty) })
+                var hasOriginRoot = false
+                for root in roots {
+                    guard let parent = parents[root], parent > 1,
+                          let parentEnv = entryEnvironments[parent] ?? environment(parent) else { continue }
+                    if parentEnv.contains(marker) { return false }
+                    hasOriginRoot = true
+                }
+                return hasOriginRoot
+            }
+            let own = byDevice.filter { isOwnTTY($0.key, group: $0.value) }
+            guard own.count == 1, let only = own.values.first else { return nil }
+            ownEntries = only
+        }
+        let candidates = ownEntries.filter(\.isForeground)
         return TTYProcesses.outermost(candidates, parents: parents)
     }
 
@@ -378,20 +423,25 @@ enum AgentProcesses {
     static func agentProcess(orcaHandle handle: String, psOutput: String, startTime: (Int32) -> UInt64?) -> AgentProcess? {
         var parents: [String: String] = [:]
         var candidates: [(pid: String, agent: Agent)] = []
+        var ttys: Set<String> = []
         let marker = "ORCA_TERMINAL_HANDLE=\(handle)"
         for line in psOutput.split(separator: "\n") {
             let fields = line.split(separator: " ", maxSplits: 5, omittingEmptySubsequences: true)
             guard fields.count == 6 else { continue }
             let pid = String(fields[0])
             parents[pid] = String(fields[1])
+            let tty = String(fields[4])
             let rest = String(fields[5])
-            guard fields[4] != "??", let group = Int32(fields[2]), group > 0, Int32(fields[3]) == group,
-                  let range = rest.range(of: marker) else { continue }
+            guard tty != "??", let range = rest.range(of: marker) else { continue }
             let after = rest[range.upperBound...].first
-            guard after == nil || after == " ", let agent = agent(forCommandLine: rest) else { continue }
+            guard after == nil || after == " " else { continue }
+            ttys.insert(tty)
+            guard let group = Int32(fields[2]), group > 0, Int32(fields[3]) == group,
+                  let agent = agent(forCommandLine: rest) else { continue }
             candidates.append((pid, agent))
         }
-        guard let found = outermost(candidates, parents: parents), let pid = Int32(found.pid) else { return nil }
+        guard ttys.count == 1,
+              let found = outermost(candidates, parents: parents), let pid = Int32(found.pid) else { return nil }
         return AgentProcess(agent: found.agent, pid: pid, started: startTime(pid) ?? 0)
     }
 

@@ -54,6 +54,29 @@ enum ProcessTable {
         return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
     }
 
+    /// Device number of the terminal that process is attached to, or nil if it has no terminal (`NODEV`) or cannot be read.
+    static func terminalDevice(of pid: Int32) -> UInt32? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.e_tdev != UInt32.max else { return nil }
+        return info.e_tdev
+    }
+
+    /// Whether `pid` is still the same process (matching `started`) and in the foreground process group of its terminal (`pbi_pgid == e_tpgid`).
+    /// Single-process `proc_pidinfo` check — avoids scanning the full process table before each write.
+    static func isForeground(pid: Int32, started: UInt64) -> Bool {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
+        let actualStarted = info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+        guard actualStarted == started,
+              info.e_tdev != UInt32.max,
+              info.pbi_status != UInt32(SSTOP),
+              info.pbi_status != UInt32(SZOMB) else { return false }
+        return info.pbi_pgid != 0 && info.pbi_pgid != UInt32.max && info.pbi_pgid == info.e_tpgid
+    }
+
     static func executablePath(of pid: Int32) -> String {
         var buffer = [CChar](repeating: 0, count: 4096)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))

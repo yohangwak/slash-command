@@ -287,12 +287,21 @@ public struct AntigravityDriver {
     public let sleep: (Int) -> Void
     public let defaults: AntigravityDefaults
     public let keepDefaults: Bool
+    public let stillInFront: () -> Bool
 
-    public init(io: TerminalIO, sleep: @escaping (Int) -> Void, defaults: AntigravityDefaults = AntigravityDefaults(), keepDefaults: Bool) {
+    public init(io: TerminalIO, sleep: @escaping (Int) -> Void, defaults: AntigravityDefaults = AntigravityDefaults(),
+                keepDefaults: Bool, stillInFront: @escaping () -> Bool = { true }) {
         self.io = io
         self.sleep = sleep
         self.defaults = defaults
         self.keepDefaults = keepDefaults
+        self.stillInFront = stillInFront
+    }
+
+    private func requireInFront() throws {
+        guard stillInFront() else {
+            throw SlashCommandError(Switcher.leftTheFront, reason: .targetMoved)
+        }
     }
 
     public struct Outcome: Sendable {
@@ -320,16 +329,19 @@ public struct AntigravityDriver {
     /// Returns true if we verified the picker is closed and the input box is back and idle.
     @discardableResult
     private func back(clearing leftover: String? = nil) -> Bool {
-        guard io.lastFailure == nil else { return false }
+        guard io.lastFailure == nil, stillInFront() else { return false }
         var closedPicker = false
         for _ in 0..<2 {
-            guard let lines = io.freshSnapshot()?.lines, AntigravityDriverHelper.pickerOpen(lines) else { break }
+            guard let lines = io.freshSnapshot()?.lines, AntigravityDriverHelper.pickerOpen(lines), stillInFront() else { break }
             try? io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try? poll(timeoutMs: 1000) { !AntigravityDriverHelper.pickerOpen($0) }
             closedPicker = true
         }
         if let leftover, let lines = io.freshSnapshot()?.lines, let now = AgyScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) {
-            for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+            for _ in 0..<(now.count + 1) {
+                guard stillInFront() else { return false }
+                try? io.press(.backspace)
+            }
         }
         guard closedPicker, let after = io.freshSnapshot()?.lines else { return false }
         return !AntigravityDriverHelper.pickerOpen(after) && AgyScreen.idle(after)
@@ -440,10 +452,12 @@ public struct AntigravityDriver {
     }
 
     private func openPicker(failure: (String, String?) -> SlashCommandError) throws {
+        try requireInFront()
         try io.sendText("/model")
         guard (try poll(timeoutMs: 1500) { AgyScreen.draft($0) == "/model" }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the Antigravity input box."), "/model")
         }
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isInput })
         guard (try poll(timeoutMs: 3000) { AgyScreen.picker($0) != nil }) != nil else {
             throw failure(loc("The Antigravity model picker did not open."), "/model")
@@ -466,6 +480,7 @@ public struct AntigravityDriver {
                 throw failure(loc("Could not find the '%@' row in the Antigravity picker.", name), nil).quoting([name])
             }
             if from == to { return }
+            try requireInFront()
             try io.sendNavigate(to > from ? .down : .up)
             sleep(40)
         }
@@ -477,6 +492,7 @@ public struct AntigravityDriver {
         for _ in 0..<8 {
             guard let slider = AgyScreen.picker(try readScreen())?.slider else { throw failure(loc("Could not read the Antigravity effort slider."), nil) }
             if slider.selected == target { return }
+            try requireInFront()
             try io.sendNavigate(target > slider.selected ? .right : .left)
             _ = try poll(timeoutMs: 800) { AgyScreen.picker($0)?.slider?.selected != slider.selected }
         }
@@ -492,6 +508,7 @@ public struct AntigravityDriver {
             throw failure(loc("Could not move the cursor to the '%@' row in the Antigravity picker.", name), nil).quoting([name])
         }
         let repliesBefore = AgyScreen.replies(fresh)
+        try requireInFront()
         try io.sendCommit(.enter, expect: { $0.isPicker })
         guard let lines = try poll(timeoutMs: 4000, { lines in
             guard AgyScreen.idle(lines) else { return false }
