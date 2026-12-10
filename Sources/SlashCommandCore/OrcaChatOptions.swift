@@ -121,10 +121,19 @@ public enum OrcaChatOptions {
     }
 
     /// Steps through the reported efforts from lower to higher, without wrapping.
+    /// If Orca places a single `default` entry after higher levels (as OpenCode chats do in Orca 1.4.302),
+    /// treat `default` as the lowest level so raising from the top level stops instead of stepping into `default`.
     public static func neighbor(of current: String, up: Bool, in model: Model) -> String? {
-        guard let index = model.efforts.firstIndex(where: { $0.value == current }) else { return nil }
+        let ordered = orderedEfforts(in: model)
+        guard let index = ordered.firstIndex(where: { $0.value == current }) else { return nil }
         let next = index + (up ? 1 : -1)
-        return model.efforts.indices.contains(next) ? model.efforts[next].value : nil
+        return ordered.indices.contains(next) ? ordered[next].value : nil
+    }
+
+    static func orderedEfforts(in model: Model) -> [Effort] {
+        let defaults = model.efforts.filter { OrcaView.normalized($0.value) == "default" }
+        guard defaults.count == 1, defaults[0].value != model.efforts.first?.value else { return model.efforts }
+        return defaults + model.efforts.filter { OrcaView.normalized($0.value) != "default" }
     }
 
     public static func operationID(now: Date, entropy: UUID) -> String {

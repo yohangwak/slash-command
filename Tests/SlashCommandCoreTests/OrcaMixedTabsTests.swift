@@ -452,12 +452,13 @@ final class OrcaMixedTabsTests: XCTestCase {
         )
         XCTAssertEqual(pillActiveWithoutTextClass?.active, true)
 
-        // Sidebar rail buttons reuse bg-pill-active-bg / bg-pill-bg with h-7 (no h-pill) and must not be read as tabs.
+        // Sidebar rail buttons reuse bg-pill-active-bg / bg-pill-bg with h-7 (no h-pill) and must not be read as tabs,
+        // even if their accessible label happens to include "Close tab ".
         XCTAssertNil(OrcaView.tab(
             classes: ["h-7", "rounded-md", "bg-pill-active-bg", "text-tab-active-foreground"],
             texts: ["Explorer"],
             buttonLabels: [],
-            label: "Explorer"
+            label: "Explorer Close tab Explorer"
         ))
         // Tab bar controls (scroll / new tab buttons) carry h-pill without bg-pill-* and must not be read as tabs.
         XCTAssertNil(OrcaView.tab(

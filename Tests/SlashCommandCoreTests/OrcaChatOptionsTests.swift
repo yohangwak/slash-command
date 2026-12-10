@@ -88,6 +88,18 @@ final class OrcaChatOptionsTests: XCTestCase {
         XCTAssertNil(OrcaChatOptions.neighbor(of: "xhigh", up: true, in: model))
         XCTAssertNil(OrcaChatOptions.neighbor(of: "low", up: false, in: model))
         XCTAssertNil(OrcaChatOptions.neighbor(of: "medium", up: true, in: model))
+
+        // OpenCode chats in Orca 1.4.302 append `default` after `max`; stepping treats `default` as the lowest level.
+        let opencode = OrcaChatOptions.Model(id: "claude", label: "Claude", efforts: [
+            .init(value: "high", label: "High"),
+            .init(value: "max", label: "Max"),
+            .init(value: "default", label: "Default"),
+        ])
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "max", up: true, in: opencode))
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "max", up: false, in: opencode), "high")
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "high", up: false, in: opencode), "default")
+        XCTAssertEqual(OrcaChatOptions.neighbor(of: "default", up: true, in: opencode), "high")
+        XCTAssertNil(OrcaChatOptions.neighbor(of: "default", up: false, in: opencode))
     }
 
     func testBuildsSetOptionParamsWithCanonicalFingerprint() throws {

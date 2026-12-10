@@ -507,14 +507,19 @@ public enum OrcaView {
     /// (a pinned tab has no close button; a file tab's close button names no title). Leaving it out could let the other tabs match a
     /// workspace and pick a hidden terminal.
     static func tab(classes: [String], texts: [String], buttonLabels: [String], label: String) -> Strip.Tab? {
-        guard isTabElement(classes: classes) else { return tab(fromLabel: label, classes: classes) }
+        if !isTabElement(classes: classes) {
+            guard pillTabClasses.isDisjoint(with: classes) else { return nil }
+            return tab(fromLabel: label, classes: classes)
+        }
         return tab(classes: classes, texts: texts, buttonLabels: buttonLabels)
             ?? tab(fromLabel: label, classes: classes)
             ?? Strip.Tab(title: "", truncated: false, active: isActive(classes), closeNamesTitle: false)
     }
 
     private static func isActive(_ classes: [String]) -> Bool {
-        classes.contains("text-foreground") || classes.contains("text-tab-active-foreground") || classes.contains("bg-pill-active-bg")
+        classes.contains("text-foreground")
+            || classes.contains("text-tab-active-foreground")
+            || (classes.contains("h-pill") && classes.contains("bg-pill-active-bg"))
     }
 
     private static func withoutEllipsis(_ text: String) -> (title: String, truncated: Bool) {
