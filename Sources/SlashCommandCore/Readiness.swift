@@ -6,13 +6,7 @@ import Foundation
 /// So the condition is "the input box is visible", not "no dialog is visible"; if it is not visible, nothing is sent.
 public enum Readiness {
     public static func inputVisible(agent: Agent, screen: [String]) -> Bool {
-        switch agent {
-        case .claude: return claudePromptVisible(screen)
-        case .codex: return codexComposerVisible(screen)
-        case .grok: return GrokScreen.idle(screen)
-        case .antigravity: return AgyScreen.idle(screen)
-        case .opencode: return OpenCodeScreen.idle(screen)
-        }
+        Agents.driver(for: agent).inputVisible(screen)
     }
 
     /// Claude's input box starts with `❯` directly below a horizontal rule.

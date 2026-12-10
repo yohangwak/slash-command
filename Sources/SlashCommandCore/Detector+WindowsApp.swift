@@ -13,7 +13,7 @@ extension Detector {
     /// For Windows Terminal, `pane` is the runtime ID of the pane last seen with focus: once the tray is in front, no pane has focus.
     public static func windowsMenuTarget(app: String, frontPID: UInt32, frontWindow: UInt? = nil, pane: String? = nil) throws -> Target {
         guard WindowsAppModel.app(image: ProcessTable.executablePath(of: Int32(bitPattern: frontPID))) == app else {
-            throw SlashCommandError(loc("The foreground app changed. Press the shortcut again."))
+            throw SlashCommandError(loc("The foreground app changed. Press the shortcut again."), reason: .targetMoved)
         }
         if app == "windowsterminal" {
             guard let pane else { throw WindowsTerminal.changed }
@@ -25,16 +25,16 @@ extension Detector {
     /// Pins asynchronous resolution to the process where the shortcut was pressed.
     public static func target(app: String, frontPID: UInt32, frontWindow: UInt? = nil) throws -> Target {
         guard WindowsAppModel.app(image: app) != nil || ["orca", "wezterm", "windowsterminal"].contains(app.lowercased()) else {
-            throw SlashCommandError(loc("This is not supported on this operating system yet."))
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         }
         let pinnedWindow = ["windowsterminal", "windowsterminal.exe"].contains(app.lowercased()) ? frontWindow : nil
         func requireFront() throws {
             var current: DWORD = 0
-            guard let window = GetForegroundWindow() else { throw SlashCommandError(loc("Cannot tell which app is in front.")) }
+            guard let window = GetForegroundWindow() else { throw SlashCommandError(loc("Cannot tell which app is in front."), reason: .unsupportedApp) }
             GetWindowThreadProcessId(window, &current)
             guard current == frontPID, pinnedWindow == nil || UInt(bitPattern: window) == pinnedWindow,
                   WindowsAppModel.supports(image: ProcessTable.executablePath(of: Int32(bitPattern: current))) else {
-                throw SlashCommandError(loc("The foreground app changed. Press the shortcut again."))
+                throw SlashCommandError(loc("The foreground app changed. Press the shortcut again."), reason: .targetMoved)
             }
         }
         try requireFront()

@@ -32,6 +32,16 @@ enum Permissions {
     /// Call it off the main thread: it can take a long time if the target app does not respond.
     static func automation(bundleID: String) -> Automation { AutomationConsent.status(bundleID: bundleID) }
 
+    /// Terminals that require Accessibility (Ghostty screen reading, Orca tab strip, iTerm2 Broadcast Input check).
+    static let accessibilityTerminals: Set<String> = [Detector.ghosttyBundleID, Detector.orcaBundleID, Detector.itermBundleID]
+
+    /// True when Accessibility is off and at least one terminal that needs it is frontmost or installed on this Mac.
+    static func needsAccessibilityWarning(frontBundleID: String?) -> Bool {
+        guard !accessibility else { return false }
+        if let frontBundleID, accessibilityTerminals.contains(frontBundleID) { return true }
+        return accessibilityTerminals.contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+    }
+
     /// Terminals controlled with AppleScript (name, bundle id).
     static let automatedTerminals: [(name: String, bundleID: String)] = [("Ghostty", Detector.ghosttyBundleID), ("iTerm2", Detector.itermBundleID)]
 

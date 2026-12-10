@@ -138,7 +138,7 @@ public enum AutomationConsent: Equatable, Sendable {
             return false
         case .denied:
             note("automation \(appName): denied")
-            var error = SlashCommandError(off)
+            var error = SlashCommandError(off, reason: .needsAutomation)
             error.needsAutomation = true
             throw error
         case .notAsked, .notRunning:
@@ -155,7 +155,10 @@ public enum AutomationConsent: Equatable, Sendable {
         let prompted = notice.close()
         switch answer {
         case .allowed: return prompted
-        case .denied: throw SlashCommandError(off)
+        case .denied:
+            var error = SlashCommandError(off, reason: .needsAutomation)
+            error.needsAutomation = false
+            throw error
         // Could not ask, or an unknown answer — do not block; let the script decide for itself.
         case .notAsked, .notRunning, nil:
             note("automation \(appName): still not confirmed")
@@ -183,7 +186,7 @@ public enum AutomationConsent: Equatable, Sendable {
             if frontmost() == bundleID { return }
             pause()
         }
-        var error = SlashCommandError(loc("%@ is allowed now. Try again.", appName))
+        var error = SlashCommandError(loc("%@ is allowed now. Try again.", appName), reason: .targetMoved)
         error.nothingToDo = true
         throw error
     }

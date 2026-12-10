@@ -9,7 +9,7 @@ extension Detector {
     public static func frontmost(willAskAutomation: @escaping () -> Void = {}) throws -> Target {
         guard let app = NSWorkspace.shared.frontmostApplication,
               let bundleID = app.bundleIdentifier else {
-            throw SlashCommandError(loc("Cannot tell which app is in front."))
+            throw SlashCommandError(loc("Cannot tell which app is in front."), reason: .unsupportedApp)
         }
         let appName = app.localizedName ?? bundleID
         // If the user moved to another app while answering the permission dialog, do not change the terminal behind it.
@@ -32,7 +32,7 @@ extension Detector {
         case weztermBundleID: return try wezterm(frontPID: frontProcess(known: frontPID, bundleID: weztermBundleID))
         case kittyBundleID: return try kitty(frontPID: frontProcess(known: frontPID, bundleID: kittyBundleID))
         default:
-            throw SlashCommandError(loc("%@ is not supported. Press it in a Ghostty, Orca, iTerm2, WezTerm or kitty terminal.", appName))
+            throw SlashCommandError(loc("%@ is not supported. Press it in a Ghostty, Orca, iTerm2, WezTerm or kitty terminal.", appName), reason: .unsupportedApp)
         }
     }
 
@@ -64,11 +64,11 @@ extension Detector {
         let result = GhosttyIO.osascript(script)
         guard result.ok else {
             let detail = result.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not read the frontmost Ghostty terminal: %@", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not read the frontmost Ghostty terminal: %@", detail), reason: .ioFailed).quotingOutput([detail])
         }
         let parts = result.out.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2, !parts[0].isEmpty else {
-            throw SlashCommandError(loc("Ghostty has no open window."))
+            throw SlashCommandError(loc("Ghostty has no open window."), reason: .noAgent)
         }
         let id = parts[0]
         let name = parts[1]
@@ -84,10 +84,10 @@ extension Detector {
         // (possibly in another window) only name candidates; the terminal's own screen has to show that agent's input box.
         let candidates: Set<Agent> = agent(inTitle: name).map { [$0] } ?? AgentProcesses.kinds(inDirectory: cwd)
         guard !candidates.isEmpty else {
-            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", name)).quoting([name])
+            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) is not a supported agent session (%@).", name, Agents.displayList), reason: .noAgent).quoting([name])
         }
         guard let lines = GhosttyIO(terminalID: id).screen() else {
-            throw SlashCommandError(Switcher.unreadable(.ghostty(terminalID: id)))
+            throw SlashCommandError(Switcher.unreadable(.ghostty(terminalID: id)), reason: .screenUnreadable)
         }
         return try ghosttyWithoutTTY(id: id, name: name, candidates: candidates, screen: lines)
     }
@@ -97,9 +97,9 @@ extension Detector {
     static func ghosttyWithoutTTY(id: String, name: String, candidates: Set<Agent>, screen lines: [String]) throws -> Target {
         guard let agent = agent(onScreen: lines), candidates.contains(agent) else {
             if candidates.count == 1, let only = candidates.first {
-                throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", only.displayName))
+                throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", only.displayName), reason: .agentNotReady)
             }
-            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) cannot be told apart: Claude Code and Codex are both running in the same folder.", name)).quoting([name])
+            throw SlashCommandError(loc("The frontmost Ghostty terminal (%@) cannot be told apart: Claude Code and Codex are both running in the same folder.", name), reason: .targetAmbiguous).quoting([name])
         }
         var target = Target(host: .ghostty(terminalID: id), agent: agent, label: name)
         target.defaultsAreLocal = false
@@ -123,7 +123,7 @@ extension Detector {
         // is another Orca process than the one in front, its lists would be matched against this one's tab strip and the keys
         // would go to its terminals, so nothing is sent (the same rule as the app's check after an Orca start, Pullfrog #64).
         if let pid, let runtime = runtimePID(), runtime != pid {
-            throw SlashCommandError(loc("Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again."))
+            throw SlashCommandError(loc("Not sent: another Orca is running and Slash Command reads that one's tabs, not this one's. Quit one of them and press again."), reason: .targetAmbiguous)
         }
         // The terminal list is read after the tab strip (which can take up to 1.2 s, `OrcaView.readStrip`), and the same list both
         // matches the strip and picks the pane, so a pane chosen while the strip was being read is not missed (Pullfrog #62).
@@ -159,20 +159,20 @@ extension Detector {
     public static func orcaActive(pid: pid_t? = nil, loadTerminals: () throws -> [String: Any]) throws -> OrcaActive {
         let (reading, stats) = OrcaView.readStrip(pid: pid)
         // Each refusal carries a count-only line for the log (`OrcaView.StripStats`): which conclusion the reader reached, and what it saw.
-        func refused(_ message: String, _ outcome: String) -> SlashCommandError {
-            SlashCommandError(message).diagnosing(OrcaView.StripStats.diagnostic(orcaVersion: OrcaView.runningVersion(pid: pid), outcome: outcome, stats: stats),
-                                                  outcome: outcome)
+        func refused(_ message: String, _ outcome: String, reason: SlashCommandError.Reason = .targetAmbiguous) -> SlashCommandError {
+            SlashCommandError(message, reason: reason).diagnosing(OrcaView.StripStats.diagnostic(orcaVersion: OrcaView.runningVersion(pid: pid), outcome: outcome, stats: stats),
+                                                                  outcome: outcome)
         }
         var outcome = "unreadable"
         if case .read(let strip) = reading {
             // Titles alone cannot prove which workspace is visible; the sidebar's current row does. Without it, nothing is sent.
             guard strip.currentWorkspaces.count == 1, let visible = strip.currentWorkspaces.first else {
-                throw refused(loc("Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view."), "noCurrentWorkspace")
+                throw refused(loc("Not sent: could not see which Orca workspace is open. If Orca just opened this window, wait a moment and press again; otherwise show Orca's sidebar with that workspace in view."), "noCurrentWorkspace", reason: .targetAmbiguous)
             }
             // A workspace in a paired Orca environment runs on another computer: this Orca's runtime does not list, read or write its
             // terminals, so nothing here could prove which one is on screen (2026-11-24, home Mac 2: "tabs do not line up" three times).
             if strip.currentHosts.count == 1, OrcaView.isPairedEnvironment(host: strip.currentHosts[0]) {
-                throw refused(Detector.pairedEnvironmentRefusal, "pairedEnvironment")
+                throw refused(Detector.pairedEnvironmentRefusal, "pairedEnvironment", reason: .remoteHost)
             }
             let payload = try loadTerminals()
             let layouts = payload["visualLayouts"] as? [[String: Any]] ?? []
@@ -189,33 +189,33 @@ extension Detector {
             }
             switch resolution {
             case .notATerminal:
-                throw refused(loc("The frontmost Orca tab is not a terminal."), "notATerminal")
+                throw refused(loc("The frontmost Orca tab is not a terminal."), "notATerminal", reason: .noAgent)
             case .tab(let active):
                 return .terminal(active, payload: payload)
             case .chat(_, let sessionID, let name):
                 guard let agent = Agent(rawValue: name), agent == .claude || agent == .codex else {
-                    throw refused(loc("Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent."), "unsupportedChat")
+                    throw refused(loc("Not switched: Slash Command switches only Claude and Codex chats in Orca. Use a terminal tab for this agent."), "unsupportedChat", reason: .noAgent)
                 }
                 return .chat(Target(host: .orcaChat(sessionID: sessionID), agent: agent, label: "chat"))
             case .terminalTitleNotUnique:
-                throw refused(loc("Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them."), "terminalTitleNotUnique")
+                throw refused(loc("Not sent: another Orca tab has the same title as this terminal, so it cannot be told apart. Rename one of them."), "terminalTitleNotUnique", reason: .targetAmbiguous)
             case .chatTitleNotUnique:
-                throw refused(loc("Not sent: another Orca tab has the same title as this chat, so it cannot be told apart. Rename one of them, or send a message first so Orca names the chat."), "chatTitleNotUnique")
+                throw refused(loc("Not sent: another Orca tab has the same title as this chat, so it cannot be told apart. Rename one of them, or send a message first so Orca names the chat."), "chatTitleNotUnique", reason: .targetAmbiguous)
             case .ambiguous:
-                throw refused(loc("Orca has two or more workspaces with the same tab titles in the same order, so the visible terminal cannot be told apart. Give the tabs different names."), "ambiguous")
+                throw refused(loc("Orca has two or more workspaces with the same tab titles in the same order, so the visible terminal cannot be told apart. Give the tabs different names."), "ambiguous", reason: .targetAmbiguous)
             case .noMatch:
-                throw refused(loc("Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart."), "noMatch, \(sessionList)")
+                throw refused(loc("Not sent: the Orca tabs on screen do not line up with Orca's list of this workspace's tabs, so the visible terminal cannot be told apart."), "noMatch, \(sessionList)", reason: .targetAmbiguous)
             case .noActiveTab:
                 outcome = "noActiveTab, \(sessionList)"
             }
         } else if case .pageNotReady = reading {
-            throw refused(loc("Not sent: Orca is still making its tabs readable to Slash Command, which takes up to a minute after Orca starts. Press again shortly."), "pageNotReady")
+            throw refused(loc("Not sent: Orca is still making its tabs readable to Slash Command, which takes up to a minute after Orca starts. Press again shortly."), "pageNotReady", reason: .screenUnreadable)
         } else if !GhosttyScreen.trusted() {
-            var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to see which Orca tab is on screen. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility))
+            var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to see which Orca tab is on screen. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility), reason: .needsAccessibility)
             error.needsAccessibility = true
             throw error
         }
-        throw refused(loc("Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip."), outcome)
+        throw refused(loc("Not sent: could not tell which Orca tab is on screen. If Orca just opened or rearranged this window, wait a moment and press again; if it keeps happening, an Orca update may have changed its tab strip."), outcome, reason: .targetAmbiguous)
     }
 
 }

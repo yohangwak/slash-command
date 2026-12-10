@@ -143,7 +143,7 @@ final class RunnerTests: KoreanMessagesTestCase {
         let io = FakeIO()
         io.screens = [["nothing"]]
         XCTAssertThrowsError(try run([.text("a"), .expect(needle: "Select Model", timeoutMs: 400, abort: [.key(.escape)], failure: "열리지 않음"), .text("b")], io: io)) {
-            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("열리지 않음"))
+            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("열리지 않음", reason: .agentUIChanged))
         }
         XCTAssertEqual(io.sent, ["a", "\u{1B}"])
     }
@@ -250,7 +250,7 @@ final class RunnerTests: KoreanMessagesTestCase {
         // A result elsewhere in the conversation is not a reply to our command.
         io.screens = [["  ⎿  Model 'xyz' not found", rule, "❯"]]
         XCTAssertThrowsError(try Runner(io: io, sleep: { _ in }).run([.expectResult(prefix: "Set model to", command: "/model", timeoutMs: 200, failure: "응답 없음")])) {
-            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("응답 없음"))
+            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("응답 없음", reason: .agentUIChanged))
         }
         // A line that was there before the command is not this command's reply — do not attach it.
         let old = ["  ⎿  $ sleep 20", rule, "❯"]
@@ -258,7 +258,7 @@ final class RunnerTests: KoreanMessagesTestCase {
         XCTAssertThrowsError(try Runner(io: io, sleep: { _ in }, initial: ScreenSnapshot(lines: old, draft: "")).run([
             .arm, .expectResult(prefix: "Set model to", timeoutMs: 200, failure: "응답 없음"),
         ])) {
-            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("응답 없음"))
+            XCTAssertEqual($0 as? SlashCommandError, SlashCommandError("응답 없음", reason: .agentUIChanged))
         }
     }
 

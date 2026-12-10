@@ -85,7 +85,7 @@ public enum Follow {
                        return result.summary + (result.warning.map { " ⚠️ \($0)" } ?? "")
                    })
         #else
-        return "not applied — \(SlashCommandError(loc("This is not supported on this operating system yet.")))"
+        return "not applied — \(SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp))"
         #endif
     }
 

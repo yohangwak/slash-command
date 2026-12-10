@@ -119,13 +119,13 @@ extension Detector {
 
     static func windowsWezTerm(frontPID: Int32? = nil) throws -> Target {
         guard let executable = Proc.locate("wezterm", extra: weztermExtraDirectories) else {
-            throw SlashCommandError(loc("The wezterm command was not found."))
+            throw SlashCommandError(loc("The wezterm command was not found."), reason: .ioFailed)
         }
         let socket = try windowsWezTermSocket(frontPID: frontPID)
         let pane = try windowsWezTermPane(executable: executable, socket: socket, frontPID: frontPID)
         let io = WindowsWezTermIO(base: WezTermIO(wezterm: executable, socket: socket, pane: pane.id), frontPID: frontPID)
         guard let agent = WindowsWezTerm.agent(screen: io.base.screen()) else {
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "WezTerm", pane.title)).quoting([pane.title])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", "WezTerm", pane.title, Agents.displayList), reason: .noAgent).quoting([pane.title])
         }
         try requireWindowsLocal(agent, socket: socket, pane: pane)
         var target = Target(host: .wezterm(socket: socket, pane: pane.id), agent: agent, label: pane.title)
@@ -151,18 +151,18 @@ extension Detector {
             }
             if sockets.count == 1 { return sockets[0] }
         }
-        throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "GUI socket"))
+        throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "GUI socket"), reason: .ioFailed)
     }
 
     public static func windowsWezTermExplicit(pane id: String, agent: Agent, socket: String?) throws -> Target {
         guard let executable = Proc.locate("wezterm", extra: weztermExtraDirectories) else {
-            throw SlashCommandError(loc("The wezterm command was not found."))
+            throw SlashCommandError(loc("The wezterm command was not found."), reason: .ioFailed)
         }
         let pinned = try socket ?? windowsWezTermSocket(frontPID: nil)
         let panes = Proc.run(executable, ["cli", "--no-auto-start", "list", "--format", "json"], env: WezTermFront.environment(socket: pinned), timeout: 5)
         guard panes.ok, let number = Int(id), String(number) == id,
               let pane = WindowsWezTerm.pane(in: Data(panes.out.utf8), id: number) else {
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "cli list"))
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "cli list"), reason: .ioFailed)
         }
         try requireWindowsLocal(agent, socket: pinned, pane: pane)
         var target = Target(host: .wezterm(socket: pinned, pane: pane.id), agent: agent, label: pane.title)
@@ -186,9 +186,9 @@ extension Detector {
         switch locality {
         case .local: return
         case .mixed:
-            throw SlashCommandError(loc("Not switched: this WezTerm window also runs WSL, tmux or a remote shell, and WezTerm does not say which pane runs which program, so the agent's own defaults cannot be protected."))
+            throw SlashCommandError(loc("Not switched: this WezTerm window also runs WSL, tmux or a remote shell, and WezTerm does not say which pane runs which program, so the agent's own defaults cannot be protected."), reason: .defaultsAtRisk)
         case .noAgentProcess:
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "WezTerm", label)).quoting([label])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", "WezTerm", label, Agents.displayList), reason: .noAgent).quoting([label])
         }
     }
 
@@ -198,7 +198,7 @@ extension Detector {
         let panes = Proc.run(executable, ["cli", "--no-auto-start", "list", "--format", "json"], env: environment, timeout: 5)
         guard clients.ok, panes.ok, let pane = WindowsWezTerm.focusedPane(clients: Data(clients.out.utf8), panes: Data(panes.out.utf8), frontPID: frontPID) else {
             // CLI error text can contain paths or terminal data. Keep diagnostics to the operation.
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "cli list / list-clients"))
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", "cli list / list-clients"), reason: .ioFailed)
         }
         return pane
     }
@@ -232,7 +232,7 @@ final class WindowsWezTermIO: TerminalIO {
     }
 
     private func requireTarget(writing: Bool) throws {
-        if let lastFailure { throw SlashCommandError(lastFailure) }
+        if let lastFailure { throw SlashCommandError(lastFailure, reason: .targetMoved) }
         guard let frontPID else { return }
         var valid = foregroundPID() == frontPID
         if valid && writing {
@@ -244,7 +244,7 @@ final class WindowsWezTermIO: TerminalIO {
         guard valid else {
             let reason = loc("The foreground app changed. Press the shortcut again.")
             lastFailure = reason
-            throw SlashCommandError(reason)
+            throw SlashCommandError(reason, reason: .targetMoved)
         }
         lastFailure = nil
     }

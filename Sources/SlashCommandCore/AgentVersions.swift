@@ -10,13 +10,9 @@ public enum AgentVersions {
 
     /// Versions whose picker text and key behavior were checked in a real session (the table in docs/agents.md).
     /// Not being in the list does not mean it does not work; it means it was not checked.
-    public static let tested: [Agent: Set<String>] = [
-        .claude: ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337"],
-        .codex: ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.172.0", "0.173.0", "0.174.0"],
-        .grok: ["1.0.46", "1.0.50", "2.0.9"],
-        .antigravity: ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24"],
-        .opencode: ["1.18.35", "2.0.25", "2.4.3", "2.4.4"],
-    ]
+    public static let tested: [Agent: Set<String>] = Dictionary(
+        uniqueKeysWithValues: Agents.all.map { ($0.agent, Set($0.testedVersions)) }
+    )
 
     public struct Report: Equatable, Sendable {
         public let agent: Agent
@@ -57,6 +53,24 @@ public enum AgentVersions {
 
     public static func report(for agent: Agent) -> Report {
         Report(agent: agent, installed: installed(agent), running: running(agent))
+    }
+
+    /// Returns the running version of the exact target process when it is outside `AgentVersions.tested`, or nil when verified/unreadable/unknown.
+    /// Never throws or blocks switching if reading fails.
+    public static func untestedRunningVersion(for target: Target) -> String? {
+        guard target.proof != .listedRemote else { return nil }
+        let known = tested[target.agent] ?? []
+        #if os(macOS)
+        guard case .process(let pid, _) = target.proof else { return nil }
+        let table = ProcessTable.snapshot()
+        guard let entry = table.entries.first(where: { $0.pid == pid }),
+              let v = version(inExecutable: entry.arguments.first ?? "") ?? version(inExecutable: entry.executable) else {
+            return nil
+        }
+        return known.contains(v) ? nil : v
+        #else
+        return nil
+        #endif
     }
 
     // MARK: - Installed version

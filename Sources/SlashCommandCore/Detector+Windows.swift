@@ -4,7 +4,7 @@ import WinSDK
 
 extension Detector {
     public static func frontmost(willAskAutomation: @escaping () -> Void = {}) throws -> Target {
-        guard let window = GetForegroundWindow() else { throw SlashCommandError(loc("Cannot tell which app is in front.")) }
+        guard let window = GetForegroundWindow() else { throw SlashCommandError(loc("Cannot tell which app is in front."), reason: .unsupportedApp) }
         var pid: DWORD = 0
         GetWindowThreadProcessId(window, &pid)
         let image = WindowsPaths.normalized(ProcessTable.executablePath(of: Int32(bitPattern: pid)))
@@ -17,7 +17,7 @@ extension Detector {
             return try windowsWezTerm()
         }
         guard ["orca", "orca.exe"].contains(app.lowercased()) else {
-            throw SlashCommandError(loc("This is not supported on this operating system yet."))
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
         }
         let payload = try orcaTerminals()
         let active = try OrcaState.active()
@@ -41,10 +41,10 @@ extension AgentProcesses {
     static func requirePlainOrca(handle: String, entries: [ProcessTable.Entry]) throws {
         let terminal = entries.filter { $0.environment.contains("ORCA_TERMINAL_HANDLE=\(handle)") }
         guard !terminal.isEmpty else {
-            throw SlashCommandError(loc("Slash Command cannot read the processes of this terminal (it may run as administrator), so it does not send anything."))
+            throw SlashCommandError(loc("Slash Command cannot read the processes of this terminal (it may run as administrator), so it does not send anything."), reason: .ioFailed)
         }
         if terminal.contains(where: isWindowsNestedTerminal) {
-            throw SlashCommandError(loc("This terminal runs tmux or WSL, which Slash Command cannot follow on Windows yet."))
+            throw SlashCommandError(loc("This terminal runs tmux or WSL, which Slash Command cannot follow on Windows yet."), reason: .unsupportedApp)
         }
     }
 

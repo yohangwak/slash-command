@@ -148,6 +148,12 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
         resolvedKey != nil && SlashCommandConfig.modifiersAreUsable(modifiers)
     }
 
+    /// True when the shortcut is Control alone plus a single ASCII letter (`⌃C`, `⌃D`, `⌃Z`, `⌃S`, …),
+    /// which are reserved terminal control keys and should be rejected by the shortcut recorder.
+    public static func isControlLetterOnly(key: HotkeyKey, modifiers: [String]) -> Bool {
+        Set(modifiers) == ["control"] && key.name.count == 1 && (key.name.first?.isLetter == true)
+    }
+
     public func isUsable(with defaultModifiers: [String]) -> Bool {
         resolvedKey != nil && SlashCommandConfig.modifiersAreUsable(inheritsModifiers ? defaultModifiers : modifiers)
     }

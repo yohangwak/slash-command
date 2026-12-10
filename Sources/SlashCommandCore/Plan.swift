@@ -48,7 +48,7 @@ public enum Step: Equatable, Sendable {
     case expectDraft(text: String, timeoutMs: Int, failure: String)
     /// Confirms that `needle` is «present» on screen. If it does not appear in time, runs `abort` and stops with `failure`.
     /// If `bottom` is given, it must be within that many last lines of the screen, since the same text may appear in the conversation.
-    case expect(needle: String, bottom: Int? = nil, timeoutMs: Int, abort: [Step], failure: String)
+    case expect(needle: String, bottom: Int? = nil, timeoutMs: Int, abort: [Step], failure: String, reason: SlashCommandError.Reason = .agentUIChanged)
     /// Confirms that our picker is «open» at the bottom of the screen: the header starts with `header` and the hint line contains `footer` (only the ones given are checked).
     case expectPicker(header: String?, footer: String?, timeoutMs: Int, abort: [Step], failure: String)
     /// Takes a baseline from the state just before a command is sent (the screen, the modification time of claude's defaults file).
@@ -91,11 +91,7 @@ public enum Launch {
     /// The command an agent whose `--model` takes an id, not a screen name, runs to find out «name → id». Its output is passed to `resolve`.
     /// (Measured 2026-10-11: `agy models` prints lines of `id<space>name (Effort)`, `opencode models --verbose` prints a `provider/id` line followed by that model's JSON.)
     public static func listing(agent: Agent) -> [String]? {
-        switch agent {
-        case .antigravity: return ["agy", "models"]
-        case .opencode: return ["opencode", "models", "--verbose"]
-        case .claude, .codex, .grok: return nil
-        }
+        Agents.driver(for: agent).launch.listing
     }
 
     /// Whether opencode's help lists the launch option `--model`. 2.0.25 does not have it (only the `run` subcommand does); 1.18.35 did.
@@ -129,7 +125,7 @@ public enum Launch {
         switch host {
         case .ghostty(let id): return ["--ghostty", id] + named
         case .orca(let handle): return ["--orca", handle] + named
-        case .orcaChat: throw SlashCommandError(Switcher.unreadable(host))
+        case .orcaChat: throw SlashCommandError(Switcher.unreadable(host), reason: .unsupportedApp)
         case .tmux(let socket, let pane): return ["--tmux", pane] + (socket.map { ["--tmux-socket", $0] } ?? []) + named
         case .kitty(let socket, let window): return ["--kitty", window, "--kitty-socket", socket] + named
         case .wezterm(let socket, let pane): return ["--wezterm", pane] + (socket.map { ["--wezterm-socket", $0] } ?? []) + named
@@ -179,63 +175,7 @@ public enum Launch {
     /// Finds the model id for the preset's screen name (and effort) in the output of the `listing` command.
     /// `providerNames` is opencode's provider name table; without it, matching uses only the provider id (only providers whose name equals the id resolve).
     public static func resolve(agent: Agent, preset: AgentPreset, listing output: String, providerNames: [String: String] = [:]) throws -> Resolved {
-        switch agent {
-        case .antigravity:
-            let rows = antigravityRows(listing: output)
-            var named = rows.filter { key($0.name) == key(preset.model) }
-            // Settings stores the interactive `/model` picker row name `"Orchestrator"`, while `agy models` lists parenthesized variants
-            // with `gemini-pro-orchestrator` as the default Orchestrator id.
-            if named.isEmpty, key(preset.model) == "orchestrator",
-               let defaultOrchestrator = rows.first(where: { $0.id == "gemini-pro-orchestrator" }) {
-                named = [defaultOrchestrator]
-            }
-            guard !named.isEmpty else { throw SlashCommandError(loc("'%@' is not in the Antigravity model list.", preset.model)) }
-            // `XHigh` and `Extra High` both mean the preset's `xhigh`.
-            func effortKey(_ text: String) -> String { let k = key(text); return k == "extrahigh" ? "xhigh" : k }
-            if let row = named.first(where: { $0.effort.map(effortKey) == effortKey(preset.effort) }) ?? (named.count == 1 && named[0].effort == nil ? named[0] : nil) {
-                return Resolved(model: row.id, note: nil)
-            }
-            let available = named.compactMap(\.effort).joined(separator: ", ")
-            throw SlashCommandError(loc("Antigravity '%@' has no effort '%@' (%@).", preset.model, preset.effort, available))
-        case .opencode:
-            // `opencode-go/glm-5.3-flash` line followed by that model's JSON (`name`, `providerID`, `variants`).
-            // The preset's name is the «model name + provider» shown on screen (`GLM-5.3-Flash OpenCode Go`).
-            var rows: [(id: String, name: String, provider: String, variants: [String])] = []
-            let lines = output.components(separatedBy: "\n")
-            var index = 0
-            while index < lines.count {
-                let id = lines[index]
-                index += 1
-                guard id.contains("/"), !id.contains(" "), index < lines.count, lines[index] == "{" else { continue }
-                var body: [String] = []
-                while index < lines.count {
-                    body.append(lines[index])
-                    index += 1
-                    if body.last == "}" { break }
-                }
-                guard let object = (try? JSONSerialization.jsonObject(with: Data(body.joined(separator: "\n").utf8))) as? [String: Any],
-                      let name = object["name"] as? String else { continue }
-                let provider = (object["providerID"] as? String) ?? String(id.split(separator: "/")[0])
-                rows.append((id, name, provider, ((object["variants"] as? [String: Any]) ?? [:]).keys.sorted()))
-            }
-            let wanted = key(preset.model)
-            // The provider is shown on screen by «name». A provider not in the name table (for example one added by hand) is matched by id.
-            var found = rows.filter { row in
-                [providerNames[row.provider], row.provider].compactMap { $0 }.contains { key(row.name) + key($0) == wanted }
-            }
-            if found.isEmpty {
-                // A name without a provider is accepted only when exactly one model has that name.
-                let byName = rows.filter { key($0.name) == wanted }
-                if byName.count == 1 { found = byName }
-            }
-            guard let row = found.first else { throw SlashCommandError(loc("'%@' is not in the OpenCode model list.", preset.model)) }
-            // opencode reloads the variant the model used last; `--model` alone cannot set the variant.
-            // This holds even if the preset is Default (if it was last used with high, it opens with high), so the note is always given.
-            let note = loc("OpenCode has no option to set the variant when it opens: it opens with this model and whichever variant the model used last. Use the shortcut afterwards to set '%@'.", preset.effort)
-            return Resolved(model: row.id, note: note)
-        case .claude, .codex, .grok:
-            return Resolved(model: preset.model, note: nil)
-        }
+        try Agents.driver(for: agent).launch.resolve(preset, output, providerNames)
     }
 
     /// Lines of `agy models`: `gemini-3.8-flash-high   Gemini 3.8 Flash (High)` — the effort is part of the id. Other lines (`Fetching available models...`) are skipped.
@@ -264,17 +204,7 @@ public enum Launch {
     /// The command line that opens a «new session» with that preset. Both options apply only to this session, so the defaults do not change.
     /// `model` is the id that `resolve` produced (antigravity · opencode).
     public static func command(agent: Agent, preset: AgentPreset, model: String? = nil, extra: [String] = []) -> [String] {
-        switch agent {
-        case .claude:
-            return ["claude", "--model", preset.model, "--effort", preset.effort] + extra
-        case .codex:
-            return ["codex", "-m", preset.model, "-c", "model_reasoning_effort=\"\(preset.effort)\""] + extra
-        case .grok:
-            return ["grok", "-m", preset.model, "--reasoning-effort", preset.effort] + extra
-        case .antigravity, .opencode:
-            // `--model` takes an id, not a screen name; pass it only when there is an id resolved by `resolve` (passing the screen name as is would be a wrong value).
-            return [agent.executable] + (model.map { ["--model", $0] } ?? []) + extra
-        }
+        Agents.driver(for: agent).launch.command(preset, model, extra)
     }
 }
 
@@ -322,7 +252,8 @@ public enum Plans {
             .expect(needle: "choose what model and reasoning effort", bottom: 5,
                     timeoutMs: 2500,
                     abort: [.text(String(repeating: "\u{7F}", count: 6))] + restoreDraft,
-                    failure: loc("Nothing was changed: there is a multi-line draft in the Codex input box. Send or clear it, then press again.")),
+                    failure: loc("Nothing was changed: there is a multi-line draft in the Codex input box. Send or clear it, then press again."),
+                    reason: .draftBlocks),
             .key(.enter),
             .expectPicker(header: "Select Model and Effort", footer: nil, timeoutMs: 4000, abort: leave,
                           failure: loc("The Codex model picker did not open.")),
@@ -403,7 +334,8 @@ public enum Plans {
             .expect(needle: "choose what model and reasoning effort", bottom: 5,
                     timeoutMs: 2500,
                     abort: [.text(String(repeating: "\u{7F}", count: 6))] + restoreDraft,
-                    failure: loc("Not switched: there is a multi-line draft in the Codex input box. Send or clear it, then press again.")),
+                    failure: loc("Not switched: there is a multi-line draft in the Codex input box. Send or clear it, then press again."),
+                    reason: .draftBlocks),
             .key(.enter),
             .expectPicker(header: "Select Model and Effort", footer: nil, timeoutMs: 4000, abort: leave,
                           failure: loc("The Codex model picker did not open.")),

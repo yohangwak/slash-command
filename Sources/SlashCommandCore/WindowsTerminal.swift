@@ -202,17 +202,17 @@ public enum WindowsConsoleCommand {
 
 enum WindowsTerminal {
     static var unreadable: SlashCommandError {
-        SlashCommandError(loc("Stopped: could not read the Windows Terminal pane."))
+        SlashCommandError(loc("Stopped: could not read the Windows Terminal pane."), reason: .screenUnreadable)
     }
     static var changed: SlashCommandError {
-        SlashCommandError(loc("The Windows Terminal pane or its agent changed. Press the shortcut again."))
+        SlashCommandError(loc("The Windows Terminal pane or its agent changed. Press the shortcut again."), reason: .targetMoved)
     }
     static var unmatched: SlashCommandError {
-        SlashCommandError(loc("Could not uniquely match the focused Windows Terminal pane to a readable console. Keep at least three non-blank rows or 60 non-whitespace characters visible, return to the live screen, and try again."))
+        SlashCommandError(loc("Could not uniquely match the focused Windows Terminal pane to a readable console. Keep at least three non-blank rows or 60 non-whitespace characters visible, return to the live screen, and try again."), reason: .targetAmbiguous)
     }
     static func failure(pid: Int32) -> SlashCommandError {
         if elevated(pid: pid) {
-            return SlashCommandError(loc("This Windows Terminal pane runs as administrator. Run it without administrator privileges to switch its agent."))
+            return SlashCommandError(loc("This Windows Terminal pane runs as administrator. Run it without administrator privileges to switch its agent."), reason: .ioFailed)
         }
         return unreadable
     }
@@ -239,7 +239,7 @@ enum WindowsTerminal {
             let ok = sc_focused_pane(context, window, &text, &identity, &panes, &focused)
             defer { sc_free(text); sc_free(identity) }
             guard ok == 1, focused == 1, panes >= 1, let text, let identity else {
-                throw SlashCommandError(loc("Could not tell which Windows Terminal pane is in front. Close any palette or dialog and focus the agent's input box."))
+                throw SlashCommandError(loc("Could not tell which Windows Terminal pane is in front. Close any palette or dialog and focus the agent's input box."), reason: .targetAmbiguous)
             }
             return Pane(text: String(decodingCString: text, as: UTF16.self), identity: String(decodingCString: identity, as: UTF16.self))
         }
@@ -300,7 +300,7 @@ enum WindowsTerminal {
             throw unreadable
         }
         guard let identity = identity(entries: entries), expected == nil || identity.agent == expected else {
-            throw SlashCommandError(loc("Not switched: this Windows Terminal pane's agent could not be identified as a local Windows process, so its own defaults cannot be protected (WSL, tmux and remote shells are not supported)."))
+            throw SlashCommandError(loc("Not switched: this Windows Terminal pane's agent could not be identified as a local Windows process, so its own defaults cannot be protected (WSL, tmux and remote shells are not supported)."), reason: .defaultsAtRisk)
         }
         guard let start = members.first(where: { $0.pid == UInt32(bitPattern: identity.pid) })?.start, start > 0 else { throw unreadable }
         return (identity, start)
@@ -319,11 +319,11 @@ enum WindowsTerminal {
     }
     static func requireInput(text: String, agent: Agent) throws {
         guard Detector.agent(onScreen: WindowsTerminalMatching.rows(text)) == agent else {
-            throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", agent.displayName))
+            throw SlashCommandError(loc("Not switched: the %@ input box is not visible. If a permission prompt or a picker is showing, deal with that first.", agent.displayName), reason: .agentNotReady)
         }
     }
     static func requireWindow(_ window: UInt?) throws -> UInt {
-        guard let window, HWND(bitPattern: window) != nil else { throw SlashCommandError(loc("No Windows Terminal window is open.")) }
+        guard let window, HWND(bitPattern: window) != nil else { throw SlashCommandError(loc("No Windows Terminal window is open."), reason: .noAgent) }
         return window
     }
     static func window(pid: UInt32? = nil) -> UInt? {
@@ -429,7 +429,7 @@ final class WindowsConsoleIO: TerminalIO {
         guard identity.pid == pid, actualStart == start else { throw WindowsTerminal.changed }
     }
     private func requireTarget(writing: Bool) throws {
-        if let lastFailure { throw SlashCommandError(lastFailure) }
+        if let lastFailure { throw SlashCommandError(lastFailure, reason: .targetMoved) }
         do {
             if let window = target.windowsWindow {
                 if target.windowsRequiresForeground, foreground() != window { throw WindowsTerminal.changed }

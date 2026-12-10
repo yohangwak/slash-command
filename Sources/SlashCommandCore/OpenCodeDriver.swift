@@ -296,16 +296,16 @@ public struct OpenCodeDefaults: Sendable {
                         environment: [String: String] = ProcessInfo.processInfo.environment) throws -> OpenCodeDefaults {
         // If `orcaHandle` is given but that terminal has no opencode process, do not substitute another session's.
         if let orcaHandle, !processes.contains(where: { $0.environment.contains("ORCA_TERMINAL_HANDLE=\(orcaHandle)") && AgentProcesses.agent(forCommandLine: $0.arguments.joined(separator: " ")) == .opencode }) {
-            throw SlashCommandError(loc("Not switched: the OpenCode process of this Orca terminal was not found, so there is no telling which state folder's default for new sessions to protect."))
+            throw SlashCommandError(loc("Not switched: the OpenCode process of this Orca terminal was not found, so there is no telling which state folder's default for new sessions to protect."), reason: .defaultsAtRisk)
         }
         let homes = stateHomes(processes: processes, orcaHandle: orcaHandle)
         switch homes.count {
         case 0:
             // The session's process was not found: nothing says our environment's folder is that session's folder. Stop rather than claim to have «protected» the wrong file.
-            throw SlashCommandError(loc("Not switched: the process of the OpenCode session was not found, so there is no telling which state folder's default for new sessions to protect."))
+            throw SlashCommandError(loc("Not switched: the process of the OpenCode session was not found, so there is no telling which state folder's default for new sessions to protect."), reason: .defaultsAtRisk)
         case 1: return OpenCodeDefaults(url: url(stateHome: homes[0], environment: environment))
         default:
-            throw SlashCommandError(loc("Not switched: the OpenCode sessions use different state folders (XDG_STATE_HOME), so there is no telling whose default for new sessions to protect (%@).", homes.joined(separator: ", ")))
+            throw SlashCommandError(loc("Not switched: the OpenCode sessions use different state folders (XDG_STATE_HOME), so there is no telling whose default for new sessions to protect (%@).", homes.joined(separator: ", ")), reason: .defaultsAtRisk)
         }
     }
 
@@ -362,7 +362,10 @@ public struct OpenCodeDriver {
         let started = DispatchTime.now()
         var simulated = 0
         while true {
-            guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the OpenCode terminal screen.")) }
+            guard let screen = io.freshSnapshot() else {
+                if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+                throw SlashCommandError(loc("Stopped: could not read the OpenCode terminal screen."), reason: .screenUnreadable)
+            }
             if !seen.layout24, OpenCodeScreen.layout24(screen.lines) { seen.layout24 = true }
             if condition(screen.lines) { return screen.lines }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
@@ -374,20 +377,30 @@ public struct OpenCodeDriver {
 
     /// The screen now. A screen that cannot be read stops the switch here: it is never taken for an empty one, so no key follows it.
     private func readScreen() throws -> [String] {
-        guard let screen = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Stopped: could not read the OpenCode terminal screen.")) }
+        guard let screen = io.freshSnapshot() else {
+            if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+            throw SlashCommandError(loc("Stopped: could not read the OpenCode terminal screen."), reason: .screenUnreadable)
+        }
         return screen.lines
     }
 
     /// Closes open dialogs with Esc (at most 3 times) and erases text we wrote in the input box if any is left.
-    private func back(clearing leftover: String? = nil) {
-        guard io.lastFailure == nil else { return }
+    /// Returns true if a dialog was closed and the input box is verified back and idle.
+    @discardableResult
+    private func back(clearing leftover: String? = nil) -> Bool {
+        guard io.lastFailure == nil else { return false }
+        var closedDialog = false
         for _ in 0..<3 {
             guard let lines = io.freshSnapshot()?.lines, OpenCodeScreen.dialogTitle(lines) != nil else { break }
-            try? io.press(.escape)
+            try? io.sendCancel(.escape, expect: { $0.isPicker })
             _ = try? poll(timeoutMs: 800) { OpenCodeScreen.dialogTitle($0) == nil }
+            closedDialog = true
         }
-        guard let leftover, let lines = io.freshSnapshot()?.lines, let now = OpenCodeScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) else { return }
-        for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+        if let leftover, let lines = io.freshSnapshot()?.lines, let now = OpenCodeScreen.draft(lines), !now.isEmpty, leftover.hasPrefix(now) {
+            for _ in 0..<(now.count + 1) { try? io.press(.backspace) }
+        }
+        guard closedDialog, let after = io.freshSnapshot()?.lines else { return false }
+        return OpenCodeScreen.dialogTitle(after) == nil && OpenCodeScreen.idle(after)
     }
 
     // MARK: switching
@@ -410,7 +423,7 @@ public struct OpenCodeDriver {
                 sleep(250)
                 _ = defaults.restore(to: before, layout24: seen.layout24)
             }
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             throw error
         }
     }
@@ -418,8 +431,10 @@ public struct OpenCodeDriver {
     private func applyUnguarded(_ preset: AgentPreset, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
-            back(clearing: leftover)
-            return SlashCommandError(message)
+            let backedOut = back(clearing: leftover)
+            var error = SlashCommandError(message, reason: .agentUIChanged)
+            error.cleanlyAborted = backedOut
+            return error
         }
         let currentModel = OpenCodeScreen.status(try readScreen())?.model
         // One space between words, so that the character count matches when erasing words from the text typed in the search field.
@@ -446,16 +461,18 @@ public struct OpenCodeDriver {
     private func stepEffortUnguarded(up: Bool, before: DefaultsSnapshot?) throws -> Outcome {
         try start()
         func fail(_ message: String, leftover: String? = nil) -> SlashCommandError {
-            back(clearing: leftover)
-            return SlashCommandError(message)
+            let backedOut = back(clearing: leftover)
+            var error = SlashCommandError(message, reason: .agentUIChanged)
+            error.cleanlyAborted = backedOut
+            return error
         }
         // Current value: the `●` in the dialog if there is one. A model with no saved variant runs as Default yet has no `●` on any row
         // (measured 2026-10-08: DeepSeek V4 Pro); then the input box's model line is the basis (the row of the variant written there, or the Default row if none).
         let shown = OpenCodeScreen.status(try readScreen())?.variant
         guard try openVariants(failure: fail) else {
-            var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."))
+            var error = SlashCommandError(loc("This OpenCode model has no effort levels (it has no variants)."), reason: .presetInvalid, disposition: .nothingToDo)
             error.nothingToDo = true
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             throw error
         }
         guard let dialog = OpenCodeScreen.dialog(try readScreen()),
@@ -466,9 +483,9 @@ public struct OpenCodeDriver {
         let next = at + (up ? 1 : -1)
         guard dialog.rows.indices.contains(next) else {
             let end = SlashCommandError.alreadyAtEnd(up: up, level: dialog.rows[at].text)
-            var error = fail(end.message).logging(end.log)
+            var error = fail(end.message).with(reason: .agentRefused).logging(end.log)
             error.nothingToDo = true
-            if let reason = io.lastFailure { throw SlashCommandError(reason) }
+            if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             throw error
         }
         try chooseInOpenDialog(text: dialog.rows[next].text, failure: fail)
@@ -478,21 +495,24 @@ public struct OpenCodeDriver {
     // MARK: steps
 
     private func start() throws {
-        guard let first = io.freshSnapshot() else { throw SlashCommandError(io.lastFailure ?? loc("Not switched: could not read the OpenCode terminal screen.")) }
+        guard let first = io.freshSnapshot() else {
+            if let failure = io.lastFailure { throw SlashCommandError(failure, reason: .targetMoved) }
+            throw SlashCommandError(loc("Not switched: could not read the OpenCode terminal screen."), reason: .screenUnreadable)
+        }
         guard OpenCodeScreen.idle(first.lines) else {
             if let draft = OpenCodeScreen.draft(first.lines), !draft.isEmpty {
-                throw SlashCommandError(loc("Not switched: there is text in the OpenCode input box. Send or clear it, then press again."))
+                throw SlashCommandError(loc("Not switched: there is text in the OpenCode input box. Send or clear it, then press again."), reason: .draftBlocks)
             }
-            throw SlashCommandError(loc("Not switched: the OpenCode input box is not visible, or it is working."))
+            throw SlashCommandError(loc("Not switched: the OpenCode input box is not visible, or it is working."), reason: .agentNotReady)
         }
     }
 
     private func openDialog(command: String, title: String, failure: (String, String?) -> SlashCommandError) throws {
-        try io.type(command)
+        try io.sendText(command)
         guard (try poll(timeoutMs: 1500) { OpenCodeScreen.draft($0) == command }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isInput })
         guard (try poll(timeoutMs: 3000) { OpenCodeScreen.dialog($0)?.title == title }) != nil else {
             throw failure(loc("The OpenCode '%@' dialog did not open.", title), command)
         }
@@ -502,7 +522,7 @@ public struct OpenCodeDriver {
     /// and returns to the input box (2.0.25, measured 2026-10-12); then false.
     private func openVariants(failure: (String, String?) -> SlashCommandError) throws -> Bool {
         let command = "/variants"
-        try io.type(command)
+        try io.sendText(command)
         guard (try poll(timeoutMs: 1500) { OpenCodeScreen.draft($0) == command }) != nil else {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
@@ -513,7 +533,7 @@ public struct OpenCodeDriver {
             throw failure(loc("Nothing was sent: the command did not appear in the OpenCode input box."), command)
         }
         let stale = OpenCodeScreen.noVariants(screen)
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isInput })
         func opened(_ lines: [String]) -> Bool { OpenCodeScreen.dialog(lines)?.title == "Select variant" }
         if stale { return try poll(timeoutMs: 1500, opened) != nil }
         guard let lines = try poll(timeoutMs: 3000, { opened($0) || OpenCodeScreen.noVariants($0) }) else {
@@ -550,13 +570,13 @@ public struct OpenCodeDriver {
         if let from = dialog.rows.firstIndex(where: \.cursor) {
             // 2.4: move until the visible cursor is on the row, and check that before Enter.
             let steps = at - from
-            for _ in 0..<abs(steps) { try io.press(steps > 0 ? .down : .up) }
+            for _ in 0..<abs(steps) { try io.sendNavigate(steps > 0 ? .down : .up) }
             guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows.map(\.text) == dialog.rows.map(\.text),
                   now.rows.firstIndex(where: \.cursor) == at else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
             }
-            try io.press(.enter)
+            try io.sendCommit(.enter, expect: { $0.isPicker })
             return
         }
         // Counting rows from the top is only for versions that show the cursor by colour. In the 2.4 layout a cursor that cannot be read
@@ -568,14 +588,14 @@ public struct OpenCodeDriver {
                 .logging("The OpenCode cursor could not be seen in the dialog while looking for the row \(wanted(text, preset)) (\(dialog.rows.count) rows).")
         }
         if at > 0 {
-            for _ in 0..<at { try io.press(.down) }
+            for _ in 0..<at { try io.sendNavigate(.down) }
             // If the rows changed while moving down, the counted number of steps does not point at that row.
             guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows == dialog.rows else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode dialog changed while moving down to the row \(wanted(text, preset)) (\(dialog.rows.count) rows before the move).")
             }
         }
-        try io.press(.enter)
+        try io.sendCommit(.enter, expect: { $0.isPicker })
     }
 
     /// How the wanted row is named in the log: the configured preset name, or only the length of a name read from the screen.
@@ -683,7 +703,7 @@ public struct OpenCodeDriver {
             let rows = dialog.rows.map(\.text).joined(separator: ", ")
             throw failure(loc("This OpenCode model has no variant '%@' (%@).", variant, rows), nil).quoting([rows])
         }
-        if wanted.current { try io.press(.escape); return true }
+        if wanted.current { try io.sendCancel(.escape, expect: { $0.isPicker }); return true }
         try chooseInOpenDialog(text: wanted.text, preset: variant, failure: failure)
         return true
     }
@@ -720,7 +740,7 @@ public struct OpenCodeDriver {
             let after = io.freshSnapshot().flatMap({ OpenCodeScreen.status($0.lines) })
             guard let after, holds(after) else {
                 // The switch had finished: no keys now (a dialog on screen may be the user's).
-                throw SlashCommandError(loc("The OpenCode model line did not change to '%@'.", expected(after))).logging(logged + " It went back after the default was put back.")
+                throw SlashCommandError(loc("The OpenCode model line did not change to '%@'.", expected(after)), reason: .agentUIChanged).logging(logged + " It went back after the default was put back.")
             }
         }
         return Outcome(confirmations: ["Using \(status.model)" + (status.variant.map { " · \($0)" } ?? "")], warning: warning)

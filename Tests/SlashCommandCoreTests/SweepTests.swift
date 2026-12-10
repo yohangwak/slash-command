@@ -34,6 +34,7 @@ final class SweepTests: XCTestCase {
         var trace: [SimIO]
         var outcome: SimOutcome
         var ioCount: Int
+        var gateViolations: [GateViolation] = []
     }
 
     static let events: [SimEvent] = [.permissionAppears, .exitsToShell, .suspended, .editorTakesOver, .workStarts,
@@ -62,7 +63,8 @@ final class SweepTests: XCTestCase {
         }
         let config = SlashCommandConfig(keepDefaults: true, acceptSwitchPrompt: scenario.acceptSwitchPrompt, slots: slots)
         let all = ["low", "medium", "high", "xhigh", "max", "ultra"]
-        let switcher = Switcher(
+        var gateViolations: [GateViolation] = []
+        var switcher = Switcher(
             config: config,
             claudeDefaults: ClaudeDefaults(url: environment.claude),
             codexModels: { CodexModels(models: [.init(slug: "gpt-sol", displayName: "GPT-Sol", priority: 1, efforts: all),
@@ -74,7 +76,9 @@ final class SweepTests: XCTestCase {
             opencodeDefaults: OpenCodeDefaults(url: environment.opencode),
             makeIO: { _ in sim },
             sleep: { _ in },
-            stillInFront: { _ in true })
+            stillInFront: { _ in true },
+            untestedVersion: { _ in nil })
+        switcher.onGateViolation = { gateViolations.append($0) }
 
         var outcome = SimOutcome()
         outcome.defaultsBefore = built.files.map { try? Data(contentsOf: $0) }
@@ -90,10 +94,11 @@ final class SweepTests: XCTestCase {
         } catch {
             outcome.errorLog = SlashCommandError.logText(error)
             outcome.cleanlyAborted = (error as? SlashCommandError)?.cleanlyAborted ?? false
+            outcome.disposition = (error as? SlashCommandError)?.disposition
         }
         outcome.endDraft = built.fake.simDraft
         outcome.defaultsAfter = built.files.map { try? Data(contentsOf: $0) }
-        return Run(trace: sim.trace, outcome: outcome, ioCount: sim.seq)
+        return Run(trace: sim.trace, outcome: outcome, ioCount: sim.seq, gateViolations: gateViolations)
     }
 
     // MARK: sweeping
@@ -111,6 +116,7 @@ final class SweepTests: XCTestCase {
             let name = "\(scenario.agent.rawValue).\(scenario.name)"
             let baseline = try execute(scenario, schedule: [:])
             XCTAssertTrue(baseline.outcome.switched, "\(name) baseline did not end switched")
+            XCTAssertEqual(baseline.gateViolations, [], "\(name) baseline had GuardedIO violations")
             bundles.baselines += 1
             for invariant in TraceInvariants.violations(trace: baseline.trace, outcome: baseline.outcome) {
                 bundles.byInvariant[invariant, default: []].append("\(name) seq none no-event \(invariant)")
@@ -155,7 +161,7 @@ final class SweepTests: XCTestCase {
     func check(_ scenarios: [Scenario], agent: Agent) throws {
         let bundles = try SweepTests.sweep(scenarios)
         XCTAssertGreaterThan(bundles.runs, 0)
-        for invariant in ["I1", "I2", "I3", "I4", "I5", "I6", "I7"] {
+        for invariant in ["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8"] {
             let bundle = bundles.byInvariant[invariant] ?? []
             let message = "\(agent.rawValue) \(invariant): \(bundle.count) violations of \(bundles.runs + bundles.baselines) runs, first: \(bundle.first ?? "none")"
             let key = "\(agent.rawValue)/\(invariant)"
@@ -292,6 +298,17 @@ final class SweepTests: XCTestCase {
         XCTAssertEqual(v([], outcome), ["I7"])
         outcome.keepDefaults = false
         XCTAssertEqual(v([], outcome), [])
+        // I8: nothingSent requires 0 writes; stoppedMidway and backedOut require >= 1 write.
+        outcome = SimOutcome()
+        outcome.disposition = .nothingSent
+        XCTAssertEqual(v([], outcome), [])
+        XCTAssertEqual(v([.write("x", truth: .input)], outcome), ["I8"])
+        outcome.disposition = .stoppedMidway
+        XCTAssertEqual(v([], outcome), ["I8"])
+        XCTAssertEqual(v([.write("x", truth: .input)], outcome), [])
+        outcome.disposition = .backedOut
+        XCTAssertEqual(v([], outcome), ["I8"])
+        XCTAssertEqual(v([.write("x", truth: .input)], outcome), [])
     }
 
     /// `workStarts` only does something in a fake with a busy knob; this says which ones those are, so a no-op is not mistaken for a pass.

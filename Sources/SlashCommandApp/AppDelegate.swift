@@ -19,6 +19,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var busy = false
     /// While claude's "Switch model?" dialog waits for the user's Enter, the "Press Enter to confirm" notification stays (main thread only).
     private var awaitingConfirmation = false
+    /// System Settings auto-open is limited to once per permission kind per launch so repeated presses don't steal terminal focus.
+    private var permissionPromptGate = PermissionPromptGate()
+    /// Delayed progress HUD work item (fires only when a switch takes > 0.4 s).
+    private var progressWork: DispatchWorkItem?
+    private var progressTarget: Target?
+    private var progressShown = false
+    /// Most recent switch attempt, shown as one line below the menu header.
+    private var lastSwitch: LastSwitchRecord?
+    /// Whether the once-per-launch shortcut conflict notice has already been shown.
+    private var announcedHotKeyConflict = false
     /// The last preset-file error reported — the same error is not reported again each time you switch terminals.
     private var announcedConfigError: String?
     /// The last hotkey state logged — logged only when it changes.
@@ -34,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.retireOldLogs()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = StatusIcon.image()
+        let icon = StatusIcon.image()
+        icon.accessibilityDescription = loc("Slash Command")
+        statusItem.button?.image = icon
+        statusItem.button?.setAccessibilityLabel(loc("Slash Command"))
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -151,6 +164,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let listed = bindings.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
             let failedText = hotKeys.failed.isEmpty ? "" : " — taken by another app: \(hotKeys.failed.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", "))"
             state = "hotkeys on \(listed)\(failedText)"
+            if !hotKeys.lastFailed.isEmpty, !announcedHotKeyConflict {
+                announcedHotKeyConflict = true
+                let taken = hotKeys.lastFailed.filter { $0.kind == .takenByAnotherApp }
+                let unsupported = hotKeys.lastFailed.filter { $0.kind == .unsupportedKey }
+                let keys = hotKeys.lastFailed.map { KeyboardLayoutLabel.macDisplay(for: $0.binding.hotkey) }.joined(separator: ", ")
+                let detail = !taken.isEmpty
+                    ? loc("Another app is using these shortcut keys: %@", keys)
+                    : loc("These shortcuts use a key that cannot be registered: %@", unsupported.map { KeyboardLayoutLabel.macDisplay(for: $0.binding.hotkey) }.joined(separator: ", "))
+                hud.show(loc("Some shortcuts are unavailable"), detail: detail, seconds: 5)
+            }
+            settings?.updateExternalConflicts(externalConflictActionIDs)
         } else {
             hotKeys.unregister()
             state = "hotkeys off"
@@ -304,38 +328,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try AutomationConsent.requireFront(bundleID: bundleID, appName: appName)
     }
 
+    private func showNotice(_ notice: Notice) {
+        hud.show(notice.title, detail: notice.detail, seconds: notice.seconds)
+    }
+
+    private func cancelProgress() {
+        progressWork?.cancel()
+        progressWork = nil
+        progressShown = false
+        progressTarget = nil
+    }
+
     private func perform(_ action: Action) {
-        guard !busy else {
-            if awaitingConfirmation { return }
+        switch PressGate.decide(busy: busy, awaitingConfirmation: awaitingConfirmation) {
+        case .dropSilently:
+            return
+        case .dropWithNotice:
             hud.show(loc("Still switching"), detail: loc("Press again when it is done."))
             return
+        case .run:
+            break
         }
         guard let front = NSWorkspace.shared.frontmostApplication, let bundleID = front.bundleIdentifier else { return }
         let appName = front.localizedName ?? bundleID
         // Carry the pid that is frontmost now, so that with two instances of the same terminal app the keys go to "the process where the key was pressed".
         let frontPID = front.processIdentifier
-        // Ghostty's screen is read through accessibility. Without the permission, open "the settings screen that turns it on" right away and stop here
-        // — do not make the user find their way in System Settings. (Orca needs it to know which tab is on screen.)
+        // Ghostty's screen is read through accessibility. Without the permission, open System Settings once per launch and stop here.
         if bundleID == Detector.ghosttyBundleID, !Permissions.accessibility {
-            Log.write("failed \(action.label): no Accessibility permission — opened System Settings")
-            Permissions.openAccessibility()
-            hud.show(loc("%@ permission needed", SettingsNames.accessibility),
-                     detail: loc("Slash Command reads the Ghostty screen to check the input box. Turn on Slash Command in the list that just opened, then press again."),
-                     seconds: 6)
+            var error = SlashCommandError(loc("Slash Command reads the Ghostty screen to check the input box. Turn on Slash Command in the list that just opened, then press again."), reason: .needsAccessibility)
+            error.needsAccessibility = true
+            let opened = permissionPromptGate.shouldAutoOpen(.accessibility)
+            if opened { Permissions.openAccessibility() }
+            Log.write("failed \(action.label): [\(error.disposition.rawValue)/\(error.reason.rawValue)] no Accessibility permission\(opened ? " — opened System Settings" : "")")
+            lastSwitch = LastSwitchRecord.failed(error)
+            showNotice(Notice.make(error: error))
             return
         }
         busy = true
+        progressTarget = nil
+        progressShown = false
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.busy, !self.awaitingConfirmation else { return }
+            self.progressShown = true
+            self.showNotice(Notice.progress(target: self.progressTarget))
+        }
+        progressWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
 
         worker.async { [store] in
             let trace = Trace()
             var switcher: Switcher?
+            var resolvedTarget: Target?
             let outcome = Result { () throws -> SwitchResult in
                 var made = Switcher(config: try store.load())
                 made.trace = trace
+                made.onGateViolation = { Log.write($0.logLine) }
                 // If claude asks again whether to change the model, tell the user, wait until they choose, then finish up.
                 made.onAwaitingUser = { model in
                     Log.write("awaiting confirmation \(action.label)")
                     DispatchQueue.main.async {
+                        self.cancelProgress()
                         self.awaitingConfirmation = true
                         self.hud.show(loc("Press Enter to confirm"),
                                       detail: loc("Claude Code is asking whether to switch to %@ (it re-reads the conversation).", model), seconds: nil)
@@ -345,6 +397,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try self.confirmAutomation(bundleID: bundleID, appName: appName, action: action)
                 trace.mark("automation")
                 let target = try Detector.target(bundleID: bundleID, appName: appName, frontPID: frontPID)
+                resolvedTarget = target
+                DispatchQueue.main.async {
+                    self.progressTarget = target
+                    if self.progressShown, self.busy, !self.awaitingConfirmation {
+                        self.showNotice(Notice.progress(target: target))
+                    }
+                }
                 trace.mark("find target")
                 switch action {
                 case .preset(let slot): return try made.apply(slot: slot, to: target, deferFinalCheck: true)
@@ -354,54 +413,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let successNotice = switcher?.config.successNotice ?? false
             // Show the notification first — the re-check of the defaults (0.25 s) comes after.
             DispatchQueue.main.async {
+                self.cancelProgress()
                 self.awaitingConfirmation = false
                 switch outcome {
                 case .success(let result):
+                    self.lastSwitch = LastSwitchRecord.switched(result)
                     Log.write("applied \(action.label): \(result.logSummary)\(result.confirmed ? "" : " (no confirmation text)") → \(result.target.agent.rawValue)@\(result.target.host.appName)\(result.warning.map { " ⚠️ " + $0 } ?? "")")
-                    // The warnings go first, before the terminal title and the preset name, which can be long: the notice shows only a few lines.
-                    var lines = [result.warning, result.effortNote].compactMap { $0.map { "⚠️ \($0)" } }
-                    lines.append("\(result.target.agent.displayName) · \(result.target.host.appName) · \(result.target.label)")
-                    if let detail = result.detail { lines.append(detail) }
-                    if !result.slotName.isEmpty { lines.append(result.slotName) }
-                    if result.showsNotice(successNotice: successNotice) {
-                        self.hud.show(result.summary, detail: lines.joined(separator: "\n"), seconds: lines.count > 2 || result.detail != nil ? 4 : 1.6)
+                    if let notice = Notice.make(result: result, successNotice: successNotice) {
+                        self.showNotice(notice)
                     } else {
-                        // The notice for a switch that worked is off: take down "Press Enter to confirm" if it is still up, and tell VoiceOver only.
+                        // The notice for a switch that worked is off: take down "Press Enter to confirm" or progress HUD if still up, and tell VoiceOver only.
                         self.hud.hide()
                         self.hud.announce(result.summary)
                     }
                 case .failure(let error as SlashCommandError) where error.awaitingUser:
-                    Log.write("awaiting confirmation \(action.label): \(SlashCommandError.logText(error))")
-                    self.hud.show(loc("Press Enter to confirm"), detail: "\(error)", seconds: 6)
+                    self.lastSwitch = LastSwitchRecord.failed(error)
+                    Log.write("awaiting confirmation \(action.label): [\(error.disposition.rawValue)/\(error.reason.rawValue)] \(SlashCommandError.logText(error))")
+                    self.showNotice(Notice.make(error: error, target: resolvedTarget))
                 case .failure(let error as SlashCommandError) where error.nothingToDo:
                     // There was nothing to change (already at the highest level, etc.) — this is a notice, not a failure.
-                    Log.write("unchanged \(action.label): \(SlashCommandError.logText(error))")
-                    self.hud.show("\(error)", seconds: 2.5)
+                    self.lastSwitch = LastSwitchRecord.failed(error)
+                    Log.write("unchanged \(action.label): [\(error.disposition.rawValue)/\(error.reason.rawValue)] \(SlashCommandError.logText(error))")
+                    self.showNotice(Notice.make(error: error, target: resolvedTarget))
                 case .failure(let error as SlashCommandError) where error.needsAccessibility:
-                    // Nothing was sent. Open the settings screen so the user can grant the required permission.
-                    Log.write("failed \(action.label): no Accessibility permission — opened System Settings")
-                    Permissions.openAccessibility()
-                    self.hud.show(loc("%@ permission needed", SettingsNames.accessibility), detail: "\(error)", seconds: 6)
+                    self.lastSwitch = LastSwitchRecord.failed(error)
+                    let opened = self.permissionPromptGate.shouldAutoOpen(.accessibility)
+                    if opened { Permissions.openAccessibility() }
+                    Log.write("failed \(action.label): [\(error.disposition.rawValue)/\(error.reason.rawValue)] \(SlashCommandError.logText(error))\(opened ? " — opened System Settings" : "")")
+                    self.showNotice(Notice.make(error: error, target: resolvedTarget))
                 case .failure(let error as SlashCommandError) where error.needsAutomation:
-                    // Automation is off — the system does not ask again, so open that settings screen right away (nothing was sent).
-                    Log.write("failed \(action.label): Automation is off for \(appName) — opened System Settings")
-                    Permissions.openAutomation()
-                    self.hud.show(loc("Automation permission needed"), detail: "\(error)", seconds: 6)
+                    self.lastSwitch = LastSwitchRecord.failed(error)
+                    let opened = self.permissionPromptGate.shouldAutoOpen(.automation)
+                    if opened { Permissions.openAutomation() }
+                    Log.write("failed \(action.label): [\(error.disposition.rawValue)/\(error.reason.rawValue)] \(SlashCommandError.logText(error))\(opened ? " — opened System Settings" : "")")
+                    self.showNotice(Notice.make(error: error, target: resolvedTarget))
                 case .failure(let error):
-                    Log.write("failed \(action.label): \(SlashCommandError.logText(error))")
-                    if let diagnostic = (error as? SlashCommandError)?.diagnostic { Log.write("orca read: \(diagnostic)") }
-                    self.hud.show(loc("Not switched"), detail: "\(error)", seconds: 5)
+                    self.lastSwitch = LastSwitchRecord.failed(error)
+                    if let sc = error as? SlashCommandError {
+                        Log.write("failed \(action.label): [\(sc.disposition.rawValue)/\(sc.reason.rawValue)] \(SlashCommandError.logText(sc))")
+                        if let diagnostic = sc.diagnostic { Log.write("orca read: \(diagnostic)") }
+                    } else {
+                        Log.write("failed \(action.label): \(SlashCommandError.logText(error))")
+                    }
+                    self.showNotice(Notice.make(error: error, target: resolvedTarget))
                 }
             }
             if case .success(let result) = outcome, let before = result.pendingRestore, let switcher,
                let late = switcher.verifyRestore(before) {
                 Log.write("⚠️ \(late)")
-                var lines = ["⚠️ \(late)", "\(result.target.agent.displayName) · \(result.target.host.appName) · \(result.target.label)"]
-                if !result.slotName.isEmpty { lines.append(result.slotName) }
-                DispatchQueue.main.async { self.hud.show(result.summary, detail: lines.joined(separator: "\n"), seconds: 4) }
+                if let notice = Notice.make(result: result.withWarning(late), successNotice: true) {
+                    DispatchQueue.main.async { self.showNotice(notice) }
+                }
             }
             Log.write("timing \(action.label): \(trace.report)")
-            DispatchQueue.main.async { self.awaitingConfirmation = false; self.busy = false }
+            DispatchQueue.main.async { self.cancelProgress(); self.awaitingConfirmation = false; self.busy = false }
         }
     }
 
@@ -411,6 +476,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuOpening = 0
     private var headerItem: NSMenuItem?
     private var presetItems: [(item: NSMenuItem, slot: Slot, number: Int)] = []
+    private var effortItems: [(item: NSMenuItem, action: Selector)] = []
+    private var menuFrontBundleID: String?
 
     /// The "front session" the menu knows.
     private enum Front {
@@ -456,6 +523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func fill(_ menu: NSMenu, bundleID: String, appName: String, frontPID: Int32? = nil) {
         menuOpening += 1
+        menuFrontBundleID = bundleID
         build(menu, front: frontSession(bundleID: bundleID, appName: appName, frontPID: frontPID, menu: menu))
     }
 
@@ -508,13 +576,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func build(_ menu: NSMenu, front: Front) {
         menu.removeAllItems()
         presetItems = []
+        effortItems = []
         let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         header.isEnabled = false
         headerItem = header
         menu.addItem(header)
+        if let lastSwitch {
+            let recent = NSMenuItem(title: lastSwitch.menuLine(), action: nil, keyEquivalent: "")
+            recent.isEnabled = false
+            menu.addItem(recent)
+        }
 
         var supported = true
         if case .unsupported = front { supported = false }
+        if case .none = front { supported = false }
         var modifierWarning: String?
         var shortcutWarning: String?
         var duplicateShortcutWarning: String?
@@ -543,6 +618,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let entry = item(title, supported ? action : nil)
                     applyHotkey(hotkey, to: entry)
                     menu.addItem(entry)
+                    effortItems.append((entry, action))
                 }
             }
         } catch {
@@ -564,11 +640,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let unknownKeyWarning {
             problems.append(warning(unknownKeyWarning, #selector(openSettings)))
         }
-        if !hotKeys.failed.isEmpty {
-            let keys = hotKeys.failed.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
+        let takenFailed = hotKeys.lastFailed.filter { $0.kind == .takenByAnotherApp }
+        if !takenFailed.isEmpty {
+            let keys = takenFailed.map { KeyboardLayoutLabel.macDisplay(for: $0.binding.hotkey) }.joined(separator: ", ")
             problems.append(warning(loc("Another app is using these shortcut keys: %@", keys), #selector(openSettings)))
         }
-        if !Permissions.accessibility {
+        let unsupportedFailed = hotKeys.lastFailed.filter { $0.kind == .unsupportedKey }
+        if !unsupportedFailed.isEmpty {
+            let keys = unsupportedFailed.map { KeyboardLayoutLabel.macDisplay(for: $0.binding.hotkey) }.joined(separator: ", ")
+            problems.append(warning(loc("These shortcuts use a key that cannot be registered: %@", keys), #selector(openSettings)))
+        }
+        if Permissions.needsAccessibilityWarning(frontBundleID: menuFrontBundleID) {
             problems.append(warning(loc("Turn On %@…", SettingsNames.accessibility), #selector(openAccessibilitySettings)))
         }
         let denied = Permissions.automatedTerminals.filter { automation[$0.bundleID] == .denied }.map(\.name)
@@ -582,6 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(item(loc("Settings…"), #selector(openSettings), key: ","))
+        menu.addItem(item(loc("Show Log"), #selector(showLog)))
         menu.addItem(item(loc("Report a Problem…"), #selector(reportProblem)))
         menu.addItem(.separator())
         menu.addItem(item(loc("Quit Slash Command"), #selector(quit), key: "q"))
@@ -614,6 +697,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 entry.item.title = loc("%@ — not set for %@", name, agent.displayName)
                 entry.item.action = nil
             }
+        }
+        for entry in effortItems {
+            entry.item.action = usable ? entry.action : nil
         }
     }
 
@@ -651,8 +737,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func warning(_ title: String, _ action: Selector?) -> NSMenuItem {
         let entry = item(title, action)
-        entry.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+        entry.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: loc("Warning"))
         return entry
+    }
+
+    private var externalConflictActionIDs: Set<Int> {
+        Set(hotKeys.lastFailed.filter { $0.kind == .takenByAnotherApp }.map(\.binding.id))
     }
 
     @objc private func menuApply(_ sender: NSMenuItem) {
@@ -661,6 +751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func menuEffortUp() { perform(.effort(up: true)) }
     @objc private func menuEffortDown() { perform(.effort(up: false)) }
+    @objc private func showLog() { Log.reveal() }
 
     @objc private func openSettings() {
         if settings == nil {
@@ -668,6 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                 onSaved: { [weak self] in self?.refreshHotKeys() },
                                                 onRecordingChanged: { [weak self] recording in self?.setHotKeysSuspended(recording) })
         }
+        settings?.updateExternalConflicts(externalConflictActionIDs)
         settings?.present()
     }
 

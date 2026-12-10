@@ -38,6 +38,20 @@ SLASHCOMMAND_CONFIG=/path/presets.json .build/debug/slashcommand list    # use a
 SLASHCOMMAND_SCREEN_LAG_MS=520 .build/debug/slashcommand apply 1 --orca <handle> --agent claude   # take the Ghostty path in another terminal
 ```
 
+### CLI exit codes
+
+When `slashcommand apply`, `effort`, or `doctor` stops without switching, it prints `<disposition> <reason>` on the first line of stderr (or `reason` in `doctor`) and exits with a code that distinguishes whether keys were sent:
+
+| Exit code | Disposition | Meaning |
+|---|---|---|
+| `0` | `switched` / `switchedWithWarning` | Switch completed (`doctor`: ready to switch) |
+| `2` | `nothingToDo` | Preset has no entry for this agent, or no change was needed |
+| `3` | `awaitingUser` | The agent asked a question (for example a confirmation prompt); answer it in the terminal |
+| `10` | `nothingSent` | Stopped before sending any key (no keys were sent) |
+| `11` | `backedOut` | Sent keys, then closed any picker/dialog and confirmed the input box is back |
+| `12` | `stoppedMidway` | Stopped after sending keys without confirming clean recovery — check the terminal |
+| `1` | — | Usage error or other unexpected error |
+
 ### Rules for testing against real agents
 
 These exist because each of them has gone wrong once.
@@ -72,7 +86,17 @@ open -n -W -a "Slash Command" --stdout /tmp/status.txt --args --automation-statu
 1. Run `slashcommand doctor --screen` in a session of that version.
 2. Follow the checking steps in [CONTRACT.md](CONTRACT.md#4-checking-a-new-version-or-a-new-terminal).
 3. If the screen wording changed, add a screen sample to the tests first, then change the reader.
-4. Add the version to `AgentVersions.tested` and to [Agents](agents.md#versions).
+4. Add the version to the driver's `testedVersions` in `Sources/SlashCommandCore/AgentDriver.swift` (which feeds `AgentVersions.tested`) and to [Agents](agents.md#versions). `AgentRegistryTests` checks that the two lists match.
+
+## Adding a new agent
+
+Agents are registered in one place: `Agents.all` in `Sources/SlashCommandCore/AgentDriver.swift`.
+
+1. Add the enum case to `Agent` in `Sources/SlashCommandCore/Config.swift` (and its preset field if needed).
+2. Implement an `AgentDriver` type (its `agent`, `displayName`, `AgentGrammar`, process `matches`, `inputVisible`, `apply`, `stepEffort`, `summarize`, `launch`, and `testedVersions`) and route all key writes through `GuardedIO`.
+3. Add one line to `Agents.all` in `Sources/SlashCommandCore/AgentDriver.swift`. Refusal messages use `Agents.displayList` automatically.
+4. Add at least one `input` screen fixture to `Tests/SlashCommandCoreTests/Fixtures/manifest.json`, add a fake + sweep case in `Tests/SlashCommandCoreTests/Sim/`, and document the tested versions in [Agents](agents.md#versions).
+5. Run `swift test` — `AgentRegistryTests`, `FixtureMatrixTests`, `GuardedIOTests`, and `SweepTests` verify the 1:1 registry invariant, fixtures, safety gate, and version table.
 
 ## Languages
 

@@ -215,12 +215,12 @@ public enum TmuxFront {
     #if os(macOS)
     /// The agent in the pane the tmux client process is looking at.
     static func target(client: ProcessTable.Entry, table: (entries: [ProcessTable.Entry], parents: [Int32: Int32]), outer: String) throws -> Target {
-        guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found.")) }
+        guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found."), reason: .ioFailed) }
         let socket = self.socket(clientArguments: client.arguments)
         let listed = run(tmux, socket: socket, ["list-clients", "-F", format])
         guard listed.ok, let found = clients(listOutput: listed.out).first(where: { $0.pid == client.pid }) else {
             let detail = listed.err.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "tmux", detail)).quotingOutput([detail])
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "tmux", detail), reason: .ioFailed).quotingOutput([detail])
         }
         return try target(found, socket: socket, table: table, outer: outer)
     }
@@ -229,7 +229,7 @@ public enum TmuxFront {
         let label = "\(client.name) · \(outer)"
         guard let device = TTYProcesses.device(ofTTY: client.paneTTY),
               let found = TTYProcesses.agentProcess(in: table.entries.filter { $0.terminalDevice == device }, parents: table.parents) else {
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "tmux", label)).quoting([label])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", "tmux", label, Agents.displayList), reason: .noAgent).quoting([label])
         }
         var target = Target(host: .tmux(socket: socket, pane: client.pane), agent: found.agent, label: label)
         target.proof = found.proof
@@ -254,7 +254,7 @@ extension Detector {
             return try TmuxFront.target(client: client, table: table, outer: appName)
         }
         guard let found = TTYProcesses.agentProcess(in: attached, parents: table.parents) else {
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", appName, label)).quoting([label])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", appName, label, Agents.displayList), reason: .noAgent).quoting([label])
         }
         var target = Target(host: host, agent: found.agent, label: label)
         target.proof = found.proof
@@ -264,7 +264,7 @@ extension Detector {
     /// `frontPID` is the pid of the frontmost WezTerm GUI.
     public static func wezterm(frontPID: Int32? = nil) throws -> Target {
         guard let wezterm = Proc.locate("wezterm", extra: ["/Applications/WezTerm.app/Contents/MacOS"]) else {
-            throw SlashCommandError(loc("The wezterm command was not found."))
+            throw SlashCommandError(loc("The wezterm command was not found."), reason: .ioFailed)
         }
         let socket = WezTermFront.socket(ofGUI: frontPID)
         let environment = WezTermFront.environment(socket: socket)
@@ -275,7 +275,7 @@ extension Detector {
               let device = TTYProcesses.device(ofTTY: pane.tty) else {
             let detail = (clients.ok ? panes.err : clients.err).trimmingCharacters(in: .whitespacesAndNewlines)
             let shown = String(detail.suffix(160))
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", shown)).quotingOutput([shown])
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", shown), reason: .ioFailed).quotingOutput([shown])
         }
         return try session(host: .wezterm(socket: socket, pane: pane.id), appName: "WezTerm", label: pane.title, table: ProcessTable.snapshot(), device: device)
     }
@@ -283,13 +283,13 @@ extension Detector {
     /// `frontPID` is the pid of the frontmost kitty (picks that kitty's socket when more than one kitty is running).
     public static func kitty(frontPID: Int32? = nil) throws -> Target {
         guard let kitty = Proc.locate("kitty", extra: ["/Applications/kitty.app/Contents/MacOS"]) else {
-            throw SlashCommandError(loc("The kitty command was not found."))
+            throw SlashCommandError(loc("The kitty command was not found."), reason: .ioFailed)
         }
         let table = ProcessTable.snapshot()
         // If the frontmost kitty is known, only its socket is consulted — so when a kitty started without remote control is frontmost, we do not end up in another kitty's window.
         let sockets = KittyFront.sockets(of: frontPID.map { [$0] } ?? KittyFront.instances())
         guard !sockets.isEmpty else {
-            throw SlashCommandError(loc("kitty remote control is off. Add `allow_remote_control socket-only` and `listen_on unix:/tmp/kitty` to kitty.conf, then restart kitty."))
+            throw SlashCommandError(loc("kitty remote control is off. Add `allow_remote_control socket-only` and `listen_on unix:/tmp/kitty` to kitty.conf, then restart kitty."), reason: .ioFailed)
         }
         var found: [(socket: String, window: KittyFront.Window)] = []
         for socket in sockets {
@@ -297,11 +297,11 @@ extension Detector {
             if listed.ok, let window = KittyFront.focusedWindow(ls: Data(listed.out.utf8)) { found.append((socket, window)) }
         }
         guard found.count == 1, let (socket, window) = found.first else {
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "kitty", found.isEmpty ? "kitty @ ls" : "\(found.count) kitty"))
+            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "kitty", found.isEmpty ? "kitty @ ls" : "\(found.count) kitty"), reason: .ioFailed)
         }
         // The window's tty: the terminal its processes are attached to.
         guard let device = table.entries.first(where: { window.pids.contains($0.pid) })?.terminalDevice else {
-            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode).", "kitty", window.title)).quoting([window.title])
+            throw SlashCommandError(loc("The frontmost %@ terminal (%@) is not a supported agent session (%@).", "kitty", window.title, Agents.displayList), reason: .noAgent).quoting([window.title])
         }
         return try session(host: .kitty(socket: socket, window: window.id), appName: "kitty", label: window.title, table: table, device: device)
     }

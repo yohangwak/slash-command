@@ -107,7 +107,7 @@ public enum ModelLists {
         let existed = FileManager.default.fileExists(atPath: url.path)
         if existed {
             let data = try Data(contentsOf: url)
-            guard let file = File.read(data) else { throw SlashCommandError(loc("%@ is not a model list file; it was left as it is.", url.path)) }
+            guard let file = File.read(data) else { throw SlashCommandError(loc("%@ is not a model list file; it was left as it is.", url.path), reason: .presetInvalid) }
             lists = file.agentLists
         }
         for (agent, outcome) in outcomes { if case .names(let names) = outcome { lists[agent] = names } }
