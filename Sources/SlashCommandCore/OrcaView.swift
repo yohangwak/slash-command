@@ -2,7 +2,7 @@ import Foundation
 
 /// Reads the visible tab in Orca through accessibility (AX) and matches it against the terminal list.
 /// The tab strip supplies the active marker and the order of visible titles. The terminal list supplies the workspace and terminal tab IDs.
-/// Orca 1.4.256 no longer writes the visible tab to its state database when you switch (measured 2026-11-11), so on a Mac this is the only source.
+/// Since Orca 1.4.255 the state database row the app used to read no longer follows the visible tab when you switch (first measured on 1.4.256, 2026-11-11), so on a Mac this is the window-backed source (runtime `worktree.ps` also reports `isActive`, behind Orca's session-save delay).
 public enum OrcaView {
     public struct Strip: Equatable, Sendable {
         /// The titles in the tab strip (from the left). `truncated` is true if a title is cut off.

@@ -5,6 +5,7 @@ Notable changes to Slash Command. Versions follow [Semantic Versioning](https://
 ## Unreleased
 
 - **Windows Orca target safety**: refuse to send keys when Orca's state database has split `workspaceSession` into `profile_state_document_parts_meta` (Orca 1.4.255 and later, where the legacy `profile_state_documents` row is stale) or when that authority check cannot be read, reporting a clear message instead of targeting a hidden tab or misreporting a non-terminal tab. Earlier versions (1.4.254 and earlier) continue to use the legacy row.
+- **Diagnostics**: `slashcommand probe-orca` also records the sidebar's current workspace and the workspace Orca's runtime reports as active, to measure how far the runtime lags the window.
 
 ## 1.0.5
 

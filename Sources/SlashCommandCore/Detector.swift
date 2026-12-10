@@ -150,9 +150,10 @@ public enum Detector {
 
 /// The workspace and tab currently shown on the Orca screen.
 ///
-/// The `orca` CLI only tells the active tab per workspace and does not say "which workspace is on screen"
-/// (calling `terminal show` without a handle returns a terminal unrelated to the screen — measured 2026-10-05). So only that one thing
-/// is read from Orca's state DB. It is not a public interface, so if the format changes it fails instead of guessing.
+/// Originally only read from Orca's state DB because `terminal show` without a handle returns a terminal unrelated to the screen
+/// (measured 2026-10-05). Since Orca 1.4.255 `workspaceSession` is split into parts (first measured on 1.4.256, 2026-11-11) and the
+/// legacy row is refused; runtime `worktree.ps` reports `isActive` (see `OrcaAuthority` and `docs/orca-windows-authority.md`),
+/// while this state-DB reader remains for Orca 1.4.254 and earlier and fails closed if the format changes.
 public enum OrcaState {
     public struct Active: Equatable, Sendable {
         public let worktreeID: String

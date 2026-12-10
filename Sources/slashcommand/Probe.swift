@@ -8,6 +8,8 @@ import SlashCommandCore
 /// Run it while a person switches tabs and workspaces in Orca; it stamps when each signal changed, on the same clock.
 ///   - click: when the left mouse button was pressed (no permission needed)
 ///   - AX: when Orca's "focused element" and its parent chain changed
+///   - sidebar: when the sidebar's current workspace (AX) changed
+///   - store: when the active workspace reported by Orca's runtime changed
 ///   - DB: when the active workspace and tab in the state DB changed
 ///   - list: when the per-workspace active tab in the socket's `terminal.list` changed
 enum OrcaProbe {
@@ -21,16 +23,63 @@ enum OrcaProbe {
         func stamp() -> String { String(format: "+%6.3fs", Date().timeIntervalSince(start)) }
         print("Recording for \(CommandLineCheck.secondsText(seconds)) seconds. Go to Orca now and switch tabs and workspaces a few times (by click and by shortcut).")
 
-        var lastChain = "", lastDB = "", lastList = ""
+        var lastChain = "", lastSidebar = "", lastStore = "", lastDB = "", lastList = ""
+        var lastKnownSidebarID: String?
+        var pendingSwitch: (id: String, changedAt: Date)?
+        var sidebarChanges = 0
+        var unmatchedChanges = 0
+        var maxLagMs: Double?
+        var iterations = 0
+        var loopTotalSeconds = 0.0
         var lastClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
         var lastTick = Date.distantPast
         while Date().timeIntervalSince(start) < seconds {
+            let loopStart = Date()
             let click = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
             if click < lastClick { print("\(stamp()) click  (front app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"))") }
             lastClick = click
 
             let chain = focusChain(element)
             if chain != lastChain { print("\(stamp()) AX     \(chain.isEmpty ? "(no focus)" : chain)"); lastChain = chain }
+
+            let sidebarID: String?
+            if case .read(let strip) = OrcaView.readStrip(pid: app.processIdentifier).reading,
+               strip.currentWorkspaces.count == 1 {
+                sidebarID = strip.currentWorkspaces[0]
+            } else {
+                sidebarID = nil
+            }
+            let sidebarTime = Date()
+            let sidebar = sidebarID.map { String($0.suffix(28)) } ?? "(unreadable)"
+            if sidebar != lastSidebar { print("\(stamp()) sidebar \(sidebar)"); lastSidebar = sidebar }
+
+            if let id = sidebarID {
+                if let previous = lastKnownSidebarID, id != previous {
+                    if pendingSwitch != nil { unmatchedChanges += 1 }
+                    sidebarChanges += 1
+                    pendingSwitch = (id: id, changedAt: sidebarTime)
+                }
+                lastKnownSidebarID = id
+            }
+
+            let storeID: String?
+            let store: String
+            switch OrcaRuntime.call("worktree.ps", [:]) {
+            case .success(let payload):
+                storeID = OrcaAuthority.activeWorkspace(ps: payload)
+                store = storeID.map { String($0.suffix(28)) } ?? "(none)"
+            case .failure:
+                storeID = nil
+                store = "(unreadable)"
+            }
+            let storeTime = Date()
+            if store != lastStore { print("\(stamp()) store   \(store)"); lastStore = store }
+
+            if let pending = pendingSwitch, storeID == pending.id {
+                let lagMs = max(0, storeTime.timeIntervalSince(pending.changedAt) * 1000)
+                maxLagMs = max(maxLagMs ?? 0, lagMs)
+                pendingSwitch = nil
+            }
 
             if Date().timeIntervalSince(lastTick) > 0.3 {
                 lastTick = Date()
@@ -40,7 +89,14 @@ enum OrcaProbe {
                 if list != lastList { print("\(stamp()) list   \(list)"); lastList = list }
             }
             usleep(20_000)
+            iterations += 1
+            loopTotalSeconds += Date().timeIntervalSince(loopStart)
         }
+        if pendingSwitch != nil { unmatchedChanges += 1 }
+        let avgLoopMs = iterations > 0 ? (loopTotalSeconds / Double(iterations)) * 1000 : 0
+        let maxLagText = maxLagMs.map { String(format: "%.0fms", $0) } ?? "n/a"
+        print(String(format: "summary: sidebar changes=%d · max store lag=%@ · unmatched=%d · avg loop=%.1fms",
+                     sidebarChanges, maxLagText, unmatchedChanges, avgLoopMs))
         print("done")
     }
 
