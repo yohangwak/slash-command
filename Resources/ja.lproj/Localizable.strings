@@ -20,7 +20,7 @@
 "'%@' is not in the Antigravity model list." = "'%@' は Antigravity のモデル一覧にありません。";
 "'%@' is not in the Grok model list." = "'%@' は Grok のモデル一覧にありません。";
 "'%@' is not in the OpenCode model list." = "'%@' は OpenCode のモデル一覧にありません。";
-"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists." = "「%1$@」は現在の %2$@ モデル一覧にありません。メニューから選ぶか「モデル一覧を更新」を押してください。";
+"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models." = "'%1$@' は現在の %2$@ モデル一覧にありません。メニューから選ぶか「Antigravity モデルを更新」を押してください。";
 "(no agents set)" = "(設定なし)";
 "+ number" = "+ 番号";
 "A default (%@) that was not there before the switch appeared, so it could not be put back automatically" = "切り替え前になかったデフォルト(%@)が現れたため、自動では元に戻せませんでした";
@@ -227,7 +227,6 @@
 "Quit Slash Command" = "Slash Command を終了";
 "Raise Effort" = "effort を1段階上げる";
 "Read Again" = "再読み込み";
-"Refresh Model Lists" = "モデル一覧を更新";
 "Refreshing…" = "更新中…";
 "Refused to run a batch file with arguments that cmd.exe could misread." = "cmd.exe が誤って解釈するおそれのある引数があるため、バッチファイルを実行しませんでした。";
 "Release Notes" = "リリースノート";
@@ -400,3 +399,14 @@
 "These shortcuts use a key that cannot be registered: %@" = "次のショートカットは登録できないキーを使っています: %@";
 "This %@ version (%@) is newer than the last one checked. Update Slash Command or report it." = "この %@ バージョン(%@)は最後に確認した版より新しいです。Slash Command を更新するか報告してください。";
 "Warning" = "警告";
+"1 unused key in presets file — open Settings…" = "プリセットファイルに未使用のキーが1件 — 設定を開く…";
+"%@ unused keys in presets file — open Settings…" = "プリセットファイルに未使用のキーが%@件 — 設定を開く…";
+"Add %@ in Settings…" = "設定で %@ を追加…";
+"All permissions are on" = "すべての権限がオンです";
+"Details" = "詳細";
+"Hide Details" = "詳細を隠す";
+"Refresh Antigravity Models" = "Antigravity モデルを更新";
+"You have unsaved changes." = "保存されていない変更があります。";
+"Save your changes before closing Settings?" = "設定を閉じる前に変更を保存しますか？";
+"Discard Changes" = "変更を破棄";
+"Cancel" = "キャンセル";

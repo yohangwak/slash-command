@@ -421,16 +421,17 @@ final class SettingsModel: ObservableObject {
                 })
     }
 
-    func save() {
+    @discardableResult
+    func save() -> Bool {
         stopRecording()
-        guard loadError == nil else { return }
+        guard loadError == nil else { return false }
         for (index, slot) in slots.enumerated() {
             for agent in Agent.allCases {
                 guard let preset = slot.presets[agent] else { continue }
                 if preset.model.trimmingCharacters(in: .whitespaces).isEmpty {
                     expanded.insert(slot.id)
                     say(loc("Preset %@: enter a model for %@.", index + 1, agent.displayName), error: true)
-                    return
+                    return false
                 }
                 let invalid = [preset.model, preset.effort].contains { value in
                     value.unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F || (0x80...0x9F).contains($0.value) || $0 == "\\" }
@@ -438,28 +439,30 @@ final class SettingsModel: ObservableObject {
                 if invalid {
                     expanded.insert(slot.id)
                     say(loc("Preset %@: %@ cannot contain control characters or backslashes.", index + 1, agent.displayName), error: true)
-                    return
+                    return false
                 }
             }
         }
         guard SlashCommandConfig.modifiersAreUsable(Array(modifiers)) else {
             say(loc("Pick Control, Option or Command for the shortcut. Shift alone would take over typing in the terminal."), error: true)
-            return
+            return false
         }
         let config = draft
         let duplicates = config.duplicateShortcuts()
         if !duplicates.isEmpty {
             let list = duplicates.map { KeyboardLayoutLabel.macDisplay(for: $0.hotkey) }.joined(separator: ", ")
             say(loc("Two shortcuts use the same keys (%@). Change one before saving.", list), error: true)
-            return
+            return false
         }
         do {
             try store.save(config)
             saved = config
             say(loc("Saved"))
             onSaved()
+            return true
         } catch {
             say(loc("Could not save: %@", error.localizedDescription), error: true)
+            return false
         }
     }
 
@@ -602,6 +605,16 @@ struct SettingsView: View {
                 }
                 .padding(.vertical, 4)
             } else {
+                if let warningText = model.draft.unknownKeyWarning {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Text(warningText).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button(loc("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([model.store.url]) }
+                    }
+                    .padding(.vertical, 2)
+                }
                 ForEach(Array(model.slots.enumerated()), id: \.element.id) { index, slot in
                     PresetRow(shortcut: KeyboardLayoutLabel.macDisplay(for: model.effectiveShortcut(forSlotIndex: index)),
                               isCustomShortcut: slot.shortcut != nil,
@@ -624,7 +637,7 @@ struct SettingsView: View {
                     Button { model.add() } label: { Label(loc("Add Preset"), systemImage: "plus") }
                         .disabled(model.slots.count >= SlashCommandConfig.maxSlots)
                     Spacer()
-                    Button(model.refreshingModels ? loc("Refreshing…") : loc("Refresh Model Lists")) { model.refreshModelLists() }
+                    Button(model.refreshingModels ? loc("Refreshing…") : loc("Refresh Antigravity Models")) { model.refreshModelLists() }
                         .disabled(model.refreshingModels)
                         .help(loc("Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself."))
                 }
@@ -648,12 +661,21 @@ struct SettingsView: View {
             LabeledContent(loc("Modifier keys")) {
                 HStack(spacing: 6) {
                     ForEach([("control", "⌃"), ("option", "⌥"), ("shift", "⇧"), ("command", "⌘")], id: \.0) { key, symbol in
-                        Toggle(symbol, isOn: Binding(
-                            get: { model.modifiers.contains(key) },
-                            set: { on in if on { model.modifiers.insert(key) } else { model.modifiers.remove(key) } }))
-                            .toggleStyle(.button)
-                            .help(key.capitalized)
-                            .accessibilityLabel(Text(key.capitalized))
+                        let selected = model.modifiers.contains(key)
+                        Button {
+                            if selected { model.modifiers.remove(key) } else { model.modifiers.insert(key) }
+                        } label: {
+                            Text(symbol)
+                                .font(.system(.body, design: .rounded).weight(selected ? .semibold : .regular))
+                                .frame(minWidth: 28, minHeight: 24)
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.accentColor : Color.primary.opacity(0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.18), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .help(key.capitalized)
+                        .accessibilityLabel(Text(key.capitalized))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                     Text(loc("+ number")).foregroundStyle(.secondary)
                 }
@@ -799,10 +821,12 @@ private struct ShortcutRecorderButton: View {
     var isTakenByAnotherApp: Bool = false
     let onToggleRecord: () -> Void
     let onReset: () -> Void
+    @State private var hovering = false
 
     private var backgroundFill: Color {
         if isRecording { return Color.accentColor.opacity(0.16) }
         if hasConflict || isTakenByAnotherApp { return Color.orange.opacity(0.16) }
+        if hovering { return Color.accentColor.opacity(0.12) }
         if isCustom { return Color.accentColor.opacity(0.08) }
         return Color.primary.opacity(0.08)
     }
@@ -810,6 +834,7 @@ private struct ShortcutRecorderButton: View {
     private var borderStroke: Color {
         if isRecording { return Color.accentColor }
         if hasConflict || isTakenByAnotherApp { return Color.orange }
+        if hovering { return Color.accentColor.opacity(0.65) }
         if isCustom { return Color.accentColor.opacity(0.45) }
         return Color.primary.opacity(0.15)
     }
@@ -827,6 +852,7 @@ private struct ShortcutRecorderButton: View {
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(borderStroke, lineWidth: isRecording || hasConflict || isTakenByAnotherApp ? 1.5 : 1))
             }
             .buttonStyle(.plain)
+            .onHover { hovering = $0 }
             .help(isRecording ? loc("Press the new shortcut, Esc to cancel, or Delete to reset.") : loc("Click to change shortcut"))
             .accessibilityLabel(Text(isRecording ? loc("Recording shortcut") : loc("Shortcut %@ — click to change", text)))
             if isTakenByAnotherApp && !isRecording {
@@ -908,6 +934,7 @@ private struct PresetRow: View {
                     }
                     .fixedSize()
                     .disabled(missing.isEmpty)
+                    Spacer()
                     if canMoveUp || canMoveDown {
                         Button(action: onMoveUp) { Image(systemName: "arrow.up") }
                             .disabled(!canMoveUp)
@@ -918,7 +945,6 @@ private struct PresetRow: View {
                             .help(loc("Move preset down"))
                             .accessibilityLabel(Text(loc("Move preset down")))
                     }
-                    Spacer()
                     Button(role: .destructive, action: onDelete) { Label(loc("Delete Preset"), systemImage: "trash") }
                 }
             }
@@ -977,8 +1003,8 @@ private struct AgentRow: View {
                 if unlisted {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                        .help(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists.", preset.model, agent.displayName))
-                        .accessibilityLabel(Text(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists.", preset.model, agent.displayName)))
+                        .help(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName))
+                        .accessibilityLabel(Text(loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName)))
                 }
                 Menu {
                     ForEach(models, id: \.self) { name in Button(AgentCatalog.menuLabel(agent: agent, model: name)) { preset.model = name } }
@@ -1021,6 +1047,31 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func updateExternalConflicts(_ ids: Set<Int>) {
         model.externalConflictActionIDs = ids
+    }
+
+    /// Confirm before closing when there are unsaved changes so pressing ⌘W or clicking the close button does not silently leave edits unsaved.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard model.isDirty else { return true }
+        model.stopRecording()
+        let alert = NSAlert()
+        alert.messageText = loc("You have unsaved changes.")
+        alert.informativeText = loc("Save your changes before closing Settings?")
+        alert.addButton(withTitle: loc("Save"))
+        alert.addButton(withTitle: loc("Discard Changes"))
+        alert.addButton(withTitle: loc("Cancel"))
+        alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
+            guard let self, let sender else { return }
+            switch response {
+            case .alertFirstButtonReturn:
+                if self.model.save() { sender.close() }
+            case .alertSecondButtonReturn:
+                self.model.reload()
+                sender.close()
+            default:
+                break
+            }
+        }
+        return false
     }
 
     /// When the window closes, stop re-reading the permission state and end any shortcut recording.

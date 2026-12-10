@@ -20,7 +20,7 @@
 "'%@' is not in the Antigravity model list." = "'%@' غير موجود في قائمة نماذج Antigravity.";
 "'%@' is not in the Grok model list." = "'%@' غير موجود في قائمة نماذج Grok.";
 "'%@' is not in the OpenCode model list." = "'%@' غير موجود في قائمة نماذج OpenCode.";
-"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists." = "'%1$@' غير موجود في قائمة نماذج %2$@ الحالية. اختر نموذجاً من القائمة أو اضغط على تحديث قوائم النماذج.";
+"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models." = "'%1$@' غير موجود في قائمة نماذج %2$@ الحالية. اختر أحدها من القائمة أو اضغط «تحديث نماذج Antigravity».";
 "(no agents set)" = "(لا وكلاء مضبوطون)";
 "+ number" = "+ رقم";
 "A default (%@) that was not there before the switch appeared, so it could not be put back automatically" = "ظهر عنصر افتراضي (%@) لم يكن موجودًا قبل التبديل، لذا تعذّرت إعادته تلقائيًا";
@@ -227,7 +227,6 @@
 "Quit Slash Command" = "إنهاء Slash Command";
 "Raise Effort" = "رفع effort";
 "Read Again" = "قراءة مجددًا";
-"Refresh Model Lists" = "تحديث قوائم النماذج";
 "Refreshing…" = "جارٍ التحديث…";
 "Refused to run a batch file with arguments that cmd.exe could misread." = "لم يُشغَّل الملف الدفعي لأن بعض الوسائط قد يسيء cmd.exe تفسيرها.";
 "Release Notes" = "ملاحظات الإصدار";
@@ -400,3 +399,14 @@
 "These shortcuts use a key that cannot be registered: %@" = "تستخدم هذه الاختصارات مفتاحًا لا يمكن تسجيله: %@";
 "This %@ version (%@) is newer than the last one checked. Update Slash Command or report it." = "إصدار %@ هذا (%@) أحدث من آخر إصدار تم التحقق منه. حدّث Slash Command أو أبلغ عن ذلك.";
 "Warning" = "تحذير";
+"1 unused key in presets file — open Settings…" = "مفتاح واحد غير مستخدم في ملف الإعدادات المسبقة — افتح الإعدادات…";
+"%@ unused keys in presets file — open Settings…" = "%@ مفاتيح غير مستخدمة في ملف الإعدادات المسبقة — افتح الإعدادات…";
+"Add %@ in Settings…" = "أضف %@ في الإعدادات…";
+"All permissions are on" = "جميع الأذونات مفعّلة";
+"Details" = "التفاصيل";
+"Hide Details" = "إخفاء التفاصيل";
+"Refresh Antigravity Models" = "تحديث نماذج Antigravity";
+"You have unsaved changes." = "لديك تغييرات غير محفوظة.";
+"Save your changes before closing Settings?" = "هل تريد حفظ تغييراتك قبل إغلاق الإعدادات؟";
+"Discard Changes" = "تجاهل التغييرات";
+"Cancel" = "إلغاء";

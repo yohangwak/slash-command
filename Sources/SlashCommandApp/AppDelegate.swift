@@ -476,6 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuOpening = 0
     private var headerItem: NSMenuItem?
     private var presetItems: [(item: NSMenuItem, slot: Slot, number: Int)] = []
+    private var missingAgentItem: NSMenuItem?
     private var effortItems: [(item: NSMenuItem, action: Selector)] = []
     private var menuFrontBundleID: String?
 
@@ -576,6 +577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func build(_ menu: NSMenu, front: Front) {
         menu.removeAllItems()
         presetItems = []
+        missingAgentItem = nil
         effortItems = []
         let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         header.isEnabled = false
@@ -586,6 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             recent.isEnabled = false
             menu.addItem(recent)
         }
+        menu.addItem(.separator())
 
         var supported = true
         if case .unsupported = front { supported = false }
@@ -593,13 +596,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var modifierWarning: String?
         var shortcutWarning: String?
         var duplicateShortcutWarning: String?
-        var unknownKeyWarning: String?
+        var unknownKeyCount = 0
         do {
             let config = try store.load()
             modifierWarning = config.modifierWarning
             shortcutWarning = config.shortcutWarning
             duplicateShortcutWarning = config.duplicateShortcutWarning(keyLabel: KeyboardLayoutLabel.display(for:))
-            unknownKeyWarning = config.unknownKeyWarning
+            unknownKeyCount = config.unknownKeys.count
             for (index, slot) in config.slots.enumerated() {
                 let item = NSMenuItem(title: "", action: #selector(menuApply(_:)), keyEquivalent: "")
                 applyHotkey(config.effectiveShortcut(forSlot: index), to: item)
@@ -610,6 +613,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if config.slots.isEmpty {
                 menu.addItem(item(loc("No presets yet — add one in Settings"), #selector(openSettings)))
+            } else {
+                let addAgent = item("", #selector(openSettings))
+                addAgent.isHidden = true
+                menu.addItem(addAgent)
+                missingAgentItem = addAgent
             }
             if config.effortKeys {
                 menu.addItem(.separator())
@@ -637,8 +645,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let duplicateShortcutWarning {
             problems.append(warning(duplicateShortcutWarning, #selector(openSettings)))
         }
-        if let unknownKeyWarning {
-            problems.append(warning(unknownKeyWarning, #selector(openSettings)))
+        if unknownKeyCount > 0 {
+            let text = unknownKeyCount == 1
+                ? loc("1 unused key in presets file — open Settings…")
+                : loc("%@ unused keys in presets file — open Settings…", String(unknownKeyCount))
+            problems.append(warning(text, #selector(openSettings)))
         }
         let takenFailed = hotKeys.lastFailed.filter { $0.kind == .takenByAnotherApp }
         if !takenFailed.isEmpty {
@@ -687,15 +698,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             headerItem?.title = loc("%@ — no agent found in the front session", appName)
             usable = false
         }
+        var matchedAny = false
         for entry in presetItems {
-            if let title = entry.slot.menuTitle(for: agent) {
+            if let title = entry.slot.compactMenuTitle(for: agent) {
                 entry.item.title = title
                 entry.item.action = usable ? #selector(menuApply(_:)) : nil
+                matchedAny = true
             } else if let agent {
                 // This number has no setting for that agent — pressing it now does nothing.
                 let name = entry.slot.name.isEmpty ? loc("Preset %@", entry.number) : entry.slot.name
                 entry.item.title = loc("%@ — not set for %@", name, agent.displayName)
                 entry.item.action = nil
+            }
+        }
+        if let missingAgentItem {
+            if let agent, !presetItems.isEmpty, !matchedAny {
+                missingAgentItem.title = loc("Add %@ in Settings…", agent.displayName)
+                missingAgentItem.isHidden = false
+            } else {
+                missingAgentItem.isHidden = true
             }
         }
         for entry in effortItems {
@@ -719,7 +740,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menuNeedsUpdate(menu)
         }
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        return menu.items.map { item in
+        return menu.items.filter { !$0.isHidden }.map { item in
             if item.isSeparatorItem { return "  ────" }
             let state = item.action == nil || !item.isEnabled ? "·" : "▸"
             let mask = item.keyEquivalentModifierMask

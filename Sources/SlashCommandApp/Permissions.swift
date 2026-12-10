@@ -90,26 +90,59 @@ final class PermissionsModel: ObservableObject {
     }
 }
 
-/// The "Permissions" row: for each permission, its state and a button that opens that settings pane. One line when it is on; when something needs doing, it says what to do.
+/// The "Permissions" row: collapsed to a single summary row when every permission is on, and expanded automatically when anything needs attention.
 struct PermissionsSection: View {
     @ObservedObject var model: PermissionsModel
+    @State private var showDetails = false
+
+    private var installedAutomated: [(name: String, bundleID: String)] {
+        Permissions.installedAutomatedTerminals
+    }
+
+    private var allReady: Bool {
+        model.accessibility && installedAutomated.allSatisfy { model.automation[$0.bundleID] == .allowed }
+    }
+
+    private var readySummary: String {
+        ([SettingsNames.accessibility] + installedAutomated.map(\.name)).joined(separator: " · ")
+    }
 
     var body: some View {
         Section {
-            row(title: SettingsNames.accessibility,
-                state: model.accessibility ? .ok : .problem,
-                status: model.accessibility ? loc("On") : loc("Off"),
-                detail: model.accessibility
-                    ? loc("Used to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off.")
-                    : loc("Needed to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off. Turn on Slash Command in the list that opens (use + if it is not listed)."),
-                action: Permissions.openAccessibility)
-            ForEach(Permissions.installedAutomatedTerminals, id: \.bundleID) { terminal in
-                let state = model.automation[terminal.bundleID] ?? .notAsked
-                row(title: loc("Automation → %@", terminal.name),
-                    state: state == .allowed ? .ok : (state == .denied ? .problem : .unknown),
-                    status: status(state),
-                    detail: detail(state, terminal: terminal.name),
-                    action: Permissions.openAutomation)
+            if allReady && !showDetails {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Color.green)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(loc("All permissions are on"))
+                        Text(readySummary).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    }
+                    Spacer(minLength: 8)
+                    Button(loc("Details")) { showDetails = true }
+                }
+            } else {
+                row(title: SettingsNames.accessibility,
+                    state: model.accessibility ? .ok : .problem,
+                    status: model.accessibility ? loc("On") : loc("Off"),
+                    detail: model.accessibility
+                        ? loc("Used to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off.")
+                        : loc("Needed to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off. Turn on Slash Command in the list that opens (use + if it is not listed)."),
+                    action: Permissions.openAccessibility)
+                ForEach(installedAutomated, id: \.bundleID) { terminal in
+                    let state = model.automation[terminal.bundleID] ?? .notAsked
+                    row(title: loc("Automation → %@", terminal.name),
+                        state: state == .allowed ? .ok : (state == .denied ? .problem : .unknown),
+                        status: status(state),
+                        detail: detail(state, terminal: terminal.name),
+                        action: Permissions.openAutomation)
+                }
+                if allReady {
+                    HStack {
+                        Spacer()
+                        Button(loc("Hide Details")) { showDetails = false }
+                    }
+                }
             }
         } header: {
             Text(loc("Permissions"))

@@ -231,6 +231,18 @@ public struct Slot: Codable, Equatable, Sendable {
         return name.isEmpty ? value : "\(name) — \(value)"
     }
 
+    /// Compact menu title for the status bar menu so inactive presets do not stretch menu width.
+    /// When the front agent is known, matches `menuTitle(for:)`. When unknown, uses `name` or up to two model names (`opus · gpt-6.2-astra +3`).
+    public func compactMenuTitle(for agent: Agent?) -> String? {
+        if let agent { return menuTitle(for: agent) }
+        if !name.isEmpty { return name }
+        let agents = Agent.allCases.filter { presets[$0] != nil }
+        let models = agents.prefix(2).compactMap { presets[$0]?.model }
+        guard !models.isEmpty else { return loc("No agents set") }
+        let more = agents.count - models.count
+        return models.joined(separator: " · ") + (more > 0 ? " +\(more)" : "")
+    }
+
     /// The one-liner to show in the list: `claude opus · high  /  codex gpt-6-astra · high`, with the name appended if there is one.
     public var listing: String {
         let parts = Agent.allCases.compactMap { agent in presets[agent].map { "\(agent.rawValue) \($0.model) · \($0.effort)" } }
