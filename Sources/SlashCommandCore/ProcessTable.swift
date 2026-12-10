@@ -63,9 +63,10 @@ enum ProcessTable {
         return info.e_tdev
     }
 
-    /// Whether `pid` is still the same process (matching `started`) and in the foreground process group of its terminal (`pbi_pgid == e_tpgid`).
-    /// Single-process `proc_pidinfo` check — avoids scanning the full process table before each write.
-    static func isForeground(pid: Int32, started: UInt64) -> Bool {
+    /// Whether `pid` is still the same process (matching `started`), in the foreground process group of its terminal (`pbi_pgid == e_tpgid`),
+    /// and still running `agent` (guards against `exec` replacing the process image while keeping pid and start time).
+    /// Single-process lookup — avoids scanning the full process table before each write.
+    static func isForeground(pid: Int32, started: UInt64, agent: Agent? = nil) -> Bool {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
@@ -73,8 +74,17 @@ enum ProcessTable {
         guard actualStarted == started,
               info.e_tdev != UInt32.max,
               info.pbi_status != UInt32(SSTOP),
-              info.pbi_status != UInt32(SZOMB) else { return false }
-        return info.pbi_pgid != 0 && info.pbi_pgid != UInt32.max && info.pbi_pgid == info.e_tpgid
+              info.pbi_status != UInt32(SZOMB),
+              info.pbi_pgid != 0,
+              info.pbi_pgid != UInt32.max,
+              info.pbi_pgid == info.e_tpgid else { return false }
+        guard let agent else { return true }
+        guard let (arguments, environment) = commandLine(of: pid) else { return false }
+        let entry = Entry(pid: pid, parent: Int32(info.pbi_ppid), hasTerminal: true, terminalDevice: info.e_tdev,
+                          processGroup: Int32(bitPattern: info.pbi_pgid), foregroundGroup: Int32(bitPattern: info.e_tpgid),
+                          arguments: arguments, environment: environment,
+                          executable: executablePath(of: pid), started: actualStarted)
+        return AgentProcesses.agent(of: entry) == agent
     }
 
     static func executablePath(of pid: Int32) -> String {

@@ -141,8 +141,27 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
                                                  device: { _ in nil }))
     }
 
-    func testSinglePIDForegroundCheckRejectsMismatchedStartOrMissingPID() {
-        XCTAssertFalse(ProcessTable.isForeground(pid: getpid(), started: 0))
+    func testOrcaSoleInheritedTTYIsRefused() {
+        // Even if the outer tty's processes are missing from the snapshot, a lone tty whose parent already carries the handle
+        // (forked background session or nested screen/zellij pane) is refused.
+        let otherTTYClaude = process(5, parent: 3, tty: 9, front: 5, handle: "term_a", "claude")
+        let parents: [Int32: Int32] = [5: 3, 3: 1]
+        let envs: [Int32: [String]] = [3: ["ORCA_TERMINAL_HANDLE=term_a"]]
+        XCTAssertNil(AgentProcesses.agentProcess(orcaHandle: "term_a",
+                                                 entries: [otherTTYClaude],
+                                                 parents: parents,
+                                                 isTmux: { _ in false },
+                                                 environment: { envs[$0] },
+                                                 device: { _ in nil }))
+    }
+
+    func testSinglePIDForegroundCheckRejectsMismatchedStartMissingPIDOrDifferentProgram() {
+        let pid = getpid()
+        XCTAssertFalse(ProcessTable.isForeground(pid: pid, started: 0))
+        if let started = ProcessTable.startTime(of: pid) {
+            // The test runner process is not Claude Code, so even if it has a foreground tty, agent identity must not match.
+            XCTAssertFalse(ProcessTable.isForeground(pid: pid, started: started, agent: .claude))
+        }
         XCTAssertFalse(ProcessTable.isForeground(pid: -1, started: 1))
         XCTAssertFalse(ProcessTable.isForeground(pid: 999_999_999, started: 1))
     }
@@ -154,6 +173,15 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
            5     3     5     5 ttys009 claude ORCA_TERMINAL_HANDLE=term_a
         """
         XCTAssertNil(AgentProcesses.agentProcess(orcaHandle: "term_a", psOutput: ps, startTime: { UInt64($0) * 10 }))
+
+        // An unrelated variable ending with ORCA_TERMINAL_HANDLE on another tty must not poison the single valid tty.
+        let withUnrelatedVar = """
+          10     2    10    11 ttys007 /bin/zsh ORCA_TERMINAL_HANDLE=term_a
+          11    10    11    11 ttys007 claude ORCA_TERMINAL_HANDLE=term_a
+          20     1    20    20 ttys008 /bin/zsh SAVED_ORCA_TERMINAL_HANDLE=term_a
+        """
+        XCTAssertEqual(AgentProcesses.agentProcess(orcaHandle: "term_a", psOutput: withUnrelatedVar, startTime: { UInt64($0) * 10 }),
+                       AgentProcess(agent: .claude, pid: 11, started: 110))
     }
 
     // MARK: Ghostty 1.3 (no tty): title and folder only name candidates
@@ -251,8 +279,9 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
         runner.stillInFront = { claude.sent.isEmpty }
         XCTAssertThrowsError(try runner.run(Plans.claude(AgentPreset(model: "sonnet", effort: "low")))) {
             XCTAssertEqual(String(describing: $0), loc("Stopped: the agent is no longer running in front in this terminal, so nothing more was sent."))
+            XCTAssertEqual(($0 as? SlashCommandError)?.reason, .targetMoved)
         }
-        XCTAssertFalse(claude.sent.contains("\r"), "Enter must not be sent after the agent left the foreground")
+        XCTAssertEqual(claude.sent, ["\u{13}/model sonnet"], "Only the command text before leaving foreground should be sent; Enter must not follow")
     }
 
     func testMidSwitchForegroundLossStopsDriversBeforeCommit() throws {
@@ -276,8 +305,10 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
             grokDefaults: GrokDefaults(url: grokURL),
             makeIO: { _ in grokSim }, sleep: { _ in },
             stillInFront: { _ in written(grokSim).isEmpty }, untestedVersion: { _ in nil })
-        XCTAssertThrowsError(try grokSwitcher.apply(slot: 1, to: grokTarget))
-        XCTAssertFalse(written(grokSim).contains("\r"), "Grok must not send Enter after leaving foreground")
+        XCTAssertThrowsError(try grokSwitcher.apply(slot: 1, to: grokTarget)) {
+            XCTAssertEqual(($0 as? SlashCommandError)?.reason, .targetMoved)
+        }
+        XCTAssertEqual(written(grokSim), ["/model grok-4.6 low"], "Grok must send only the command text and stop before Enter")
 
         // Antigravity: leaves foreground after typing /model, before Enter.
         let agyURL = dir.appendingPathComponent("agy.json")
@@ -290,8 +321,10 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
             antigravityDefaults: AntigravityDefaults(url: agyURL),
             makeIO: { _ in agySim }, sleep: { _ in },
             stillInFront: { _ in written(agySim).isEmpty }, untestedVersion: { _ in nil })
-        XCTAssertThrowsError(try agySwitcher.apply(slot: 1, to: agyTarget))
-        XCTAssertFalse(written(agySim).contains("\r"), "Antigravity must not send Enter after leaving foreground")
+        XCTAssertThrowsError(try agySwitcher.apply(slot: 1, to: agyTarget)) {
+            XCTAssertEqual(($0 as? SlashCommandError)?.reason, .targetMoved)
+        }
+        XCTAssertEqual(written(agySim), ["/model"], "Antigravity must send only /model and stop before Enter")
 
         // OpenCode: leaves foreground after typing /models, before Enter.
         let ocURL = dir.appendingPathComponent("oc.json")
@@ -304,7 +337,9 @@ final class ForegroundAgentTests: KoreanMessagesTestCase {
             opencodeDefaults: OpenCodeDefaults(url: ocURL),
             makeIO: { _ in ocSim }, sleep: { _ in },
             stillInFront: { _ in written(ocSim).isEmpty }, untestedVersion: { _ in nil })
-        XCTAssertThrowsError(try ocSwitcher.apply(slot: 1, to: ocTarget))
-        XCTAssertFalse(written(ocSim).contains("\r"), "OpenCode must not send Enter after leaving foreground")
+        XCTAssertThrowsError(try ocSwitcher.apply(slot: 1, to: ocTarget)) {
+            XCTAssertEqual(($0 as? SlashCommandError)?.reason, .targetMoved)
+        }
+        XCTAssertEqual(written(ocSim), ["/models"], "OpenCode must send only /models and stop before Enter")
     }
 }

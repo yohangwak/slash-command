@@ -351,35 +351,37 @@ enum AgentProcesses {
         }
         guard !withHandle.isEmpty else { return nil }
         let byDevice = Dictionary(grouping: withHandle, by: \.terminalDevice)
+        let entryDevices = Dictionary(entries.map { ($0.pid, $0.terminalDevice) }, uniquingKeysWith: { first, _ in first })
+        let entryEnvironments = Dictionary(entries.map { ($0.pid, $0.environment) }, uniquingKeysWith: { first, _ in first })
+        func ttyRoot(of pid: Int32, on tty: UInt32) -> Int32 {
+            var root = pid
+            var hops = 0
+            while let parent = parents[root], parent > 1, hops < 64 {
+                let parentDevice = entryDevices[parent] ?? device(parent)
+                guard parentDevice == tty else { break }
+                root = parent
+                hops += 1
+            }
+            return root
+        }
+        enum TTYOwnership { case own, inherited, unknown }
+        func ownership(of tty: UInt32, group: [ProcessTable.Entry]) -> TTYOwnership {
+            let roots = Set(group.map { ttyRoot(of: $0.pid, on: tty) })
+            var hasOriginRoot = false
+            for root in roots {
+                guard let parent = parents[root], parent > 1,
+                      let parentEnv = entryEnvironments[parent] ?? environment(parent) else { continue }
+                if parentEnv.contains(marker) { return .inherited }
+                hasOriginRoot = true
+            }
+            return hasOriginRoot ? .own : .unknown
+        }
         let ownEntries: [ProcessTable.Entry]
-        if byDevice.count == 1 {
-            ownEntries = byDevice.values.first!
+        if byDevice.count == 1, let (tty, group) = byDevice.first {
+            guard ownership(of: tty, group: group) != .inherited else { return nil }
+            ownEntries = group
         } else {
-            let entryDevices = Dictionary(entries.map { ($0.pid, $0.terminalDevice) }, uniquingKeysWith: { first, _ in first })
-            let entryEnvironments = Dictionary(entries.map { ($0.pid, $0.environment) }, uniquingKeysWith: { first, _ in first })
-            func ttyRoot(of pid: Int32, on tty: UInt32) -> Int32 {
-                var root = pid
-                var hops = 0
-                while let parent = parents[root], parent > 1, hops < 64 {
-                    let parentDevice = entryDevices[parent] ?? device(parent)
-                    guard parentDevice == tty else { break }
-                    root = parent
-                    hops += 1
-                }
-                return root
-            }
-            func isOwnTTY(_ tty: UInt32, group: [ProcessTable.Entry]) -> Bool {
-                let roots = Set(group.map { ttyRoot(of: $0.pid, on: tty) })
-                var hasOriginRoot = false
-                for root in roots {
-                    guard let parent = parents[root], parent > 1,
-                          let parentEnv = entryEnvironments[parent] ?? environment(parent) else { continue }
-                    if parentEnv.contains(marker) { return false }
-                    hasOriginRoot = true
-                }
-                return hasOriginRoot
-            }
-            let own = byDevice.filter { isOwnTTY($0.key, group: $0.value) }
+            let own = byDevice.filter { ownership(of: $0.key, group: $0.value) == .own }
             guard own.count == 1, let only = own.values.first else { return nil }
             ownEntries = only
         }
@@ -432,9 +434,7 @@ enum AgentProcesses {
             parents[pid] = String(fields[1])
             let tty = String(fields[4])
             let rest = String(fields[5])
-            guard tty != "??", let range = rest.range(of: marker) else { continue }
-            let after = rest[range.upperBound...].first
-            guard after == nil || after == " " else { continue }
+            guard tty != "??", rest.split(separator: " ").contains(Substring(marker)) else { continue }
             ttys.insert(tty)
             guard let group = Int32(fields[2]), group > 0, Int32(fields[3]) == group,
                   let agent = agent(forCommandLine: rest) else { continue }

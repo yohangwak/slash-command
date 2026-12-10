@@ -183,12 +183,12 @@ public struct Switcher {
         self.untestedVersion = untestedVersion
     }
 
-    /// The real check for `stillInFront`: the same pid with the same start time, still in the foreground group of its terminal (`pbi_pgid == e_tpgid`).
+    /// The real check for `stillInFront`: the same pid with the same start time, still in the foreground group of its terminal (`pbi_pgid == e_tpgid`), and still that agent.
     /// A target without a process proof (a terminal on another computer, Ghostty 1.3, a target named on the command line) has nothing to check here.
     public static func isStillInFront(_ target: Target) -> Bool {
         guard case .process(let pid, let started) = target.proof else { return true }
         #if os(macOS)
-        return ProcessTable.isForeground(pid: pid, started: started)
+        return ProcessTable.isForeground(pid: pid, started: started, agent: target.agent)
         #else
         return true
         #endif
