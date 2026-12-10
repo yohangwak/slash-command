@@ -99,7 +99,7 @@ public struct ClaudeDriver: AgentDriver {
     public static let agent: Agent = .claude
     public static let displayName = "Claude Code"
     public static var grammar: any AgentGrammar { ClaudeGrammar() }
-    public static let testedVersions = ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337"]
+    public static let testedVersions = ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337", "2.1.340"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -260,7 +260,7 @@ extension GrokDriver: AgentDriver {
     public static let agent: Agent = .grok
     public static let displayName = "Grok"
     public static var grammar: any AgentGrammar { GrokGrammar() }
-    public static let testedVersions = ["1.0.46", "1.0.50", "2.0.9"]
+    public static let testedVersions = ["1.0.46", "1.0.50", "2.0.9", "2.0.15"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }

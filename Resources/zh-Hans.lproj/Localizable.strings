@@ -20,7 +20,7 @@
 "'%@' is not in the Antigravity model list." = "Antigravity 模型列表中没有“%@”。";
 "'%@' is not in the Grok model list." = "Grok 模型列表中没有“%@”。";
 "'%@' is not in the OpenCode model list." = "OpenCode 模型列表中没有“%@”。";
-"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists." = "“%1$@”不在当前的 %2$@ 模型列表中。请从菜单中选择，或点击“刷新模型列表”。";
+"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models." = "“%1$@”不在当前 %2$@ 模型列表中。请从菜单中选择或点击“刷新 Antigravity 模型”。";
 "(no agents set)" = "（未设置）";
 "+ number" = "+ 数字";
 "A default (%@) that was not there before the switch appeared, so it could not be put back automatically" = "切换前没有的默认值（%@）出现了，因此无法自动还原";
@@ -227,7 +227,6 @@
 "Quit Slash Command" = "退出 Slash Command";
 "Raise Effort" = "提高 effort";
 "Read Again" = "重新读取";
-"Refresh Model Lists" = "刷新模型列表";
 "Refreshing…" = "正在刷新…";
 "Refused to run a batch file with arguments that cmd.exe could misread." = "参数可能被 cmd.exe 误读，因此未运行该批处理文件。";
 "Release Notes" = "发行说明";
@@ -400,3 +399,15 @@
 "These shortcuts use a key that cannot be registered: %@" = "以下快捷键使用了无法注册的按键：%@";
 "This %@ version (%@) is newer than the last one checked. Update Slash Command or report it." = "此 %@ 版本（%@）比上次检查的版本更新。请更新 Slash Command 或反馈问题。";
 "Warning" = "警告";
+"1 unused key in presets file — open Settings…" = "预设文件中有 1 个未使用的键 — 打开设置…";
+"%@ unused keys in presets file — open Settings…" = "预设文件中有 %@ 个未使用的键 — 打开设置…";
+"Add %@ in Settings…" = "在设置中添加 %@…";
+"All permissions are on" = "所有权限已开启";
+"Details" = "详情";
+"Hide Details" = "收起详情";
+"Refresh Antigravity Models" = "刷新 Antigravity 模型";
+"You have unsaved changes." = "有尚未保存的更改。";
+"Save your changes before closing Settings?" = "关闭设置前要保存更改吗？";
+"Discard Changes" = "放弃更改";
+"Cancel" = "取消";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "“%1$@”不在当前 %2$@ 模型列表中。请从菜单中选择。";

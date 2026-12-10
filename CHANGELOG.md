@@ -2,8 +2,19 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.0.6
 
+- **macOS menu bar UX**:
+  - Added a separator between the status header and preset items for clearer visual hierarchy.
+  - Inactive presets (when a non-terminal app is in front) now show a compact summary (`opus · gpt-6.2-astra +3` or the preset name) and unused-key warnings collapse to a short count (`3 unused keys in presets file — open Settings…`) so the menu stays compact instead of stretching wide.
+  - When the frontmost agent has no entry in any preset, the menu now offers a clickable **Add \<Agent\> in Settings…** action right below the presets.
+- **macOS Settings UX**:
+  - When all required permissions are already granted, the **Permissions** section collapses to a single green summary row with a **Details** toggle, keeping presets and shortcuts visible without scrolling.
+  - Modifier key toggles (`⌃` `⌥` `⇧` `⌘`) now highlight active selections with the accent color for clear contrast in both Light and Dark modes.
+  - Moved the preset reorder buttons (`↑` / `↓`) next to **Delete Preset** so they are visually grouped with preset actions rather than **Add Agent**, added hover emphasis to shortcut badges, clarified the refresh button label as **Refresh Antigravity Models**, displayed unused-key details directly in Settings, and added a confirmation sheet when closing Settings with unsaved changes.
+- **Verified versions & reliability**:
+  - Verified live on `Mac-Home-2` across Orca 1.4.304 (terminal + Chat UI), Ghostty 1.4.0 (direct + tmux), iTerm2 3.7.7, WezTerm 0.1.0, and kitty 0.49.2; added **Claude Code 2.1.340** and **Grok 2.0.15** to `testedVersions`.
+  - WezTerm frontmost lookup errors now include a non-empty fallback detail (`cli list / list-clients`) when `wezterm cli` succeeds without a matching focused pane.
 - **Windows Orca target safety**: refuse to send keys when Orca's state database has split `workspaceSession` into `profile_state_document_parts_meta` (Orca 1.4.255 and later, where the legacy `profile_state_documents` row is stale) or when that authority check cannot be read, reporting a clear message instead of targeting a hidden tab or misreporting a non-terminal tab. Earlier versions (1.4.254 and earlier) continue to use the legacy row.
 - **Diagnostics**: `slashcommand probe-orca` also records the sidebar's current workspace and the workspace Orca's runtime reports as active, to measure how far the runtime lags the window.
 

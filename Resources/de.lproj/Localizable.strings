@@ -20,7 +20,7 @@
 "'%@' is not in the Antigravity model list." = "„%@“ steht nicht in der Antigravity-Modellliste.";
 "'%@' is not in the Grok model list." = "„%@“ steht nicht in der Grok-Modellliste.";
 "'%@' is not in the OpenCode model list." = "„%@“ steht nicht in der OpenCode-Modellliste.";
-"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists." = "„%1$@“ ist nicht in der aktuellen %2$@-Modellliste. Wähle eines aus dem Menü oder klicke auf Modelllisten aktualisieren.";
+"'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models." = "„%1$@“ steht nicht in der aktuellen %2$@-Modellliste. Wählen Sie eines aus dem Menü oder klicken Sie auf „Antigravity-Modelle aktualisieren“.";
 "(no agents set)" = "(keine Agenten festgelegt)";
 "+ number" = "+ Nummer";
 "A default (%@) that was not there before the switch appeared, so it could not be put back automatically" = "Nach dem Wechsel ist ein Standardeintrag (%@) aufgetaucht, der vorher nicht da war; er konnte nicht automatisch zurückgesetzt werden";
@@ -227,7 +227,6 @@
 "Quit Slash Command" = "Slash Command beenden";
 "Raise Effort" = "effort erhöhen";
 "Read Again" = "Erneut lesen";
-"Refresh Model Lists" = "Modelllisten aktualisieren";
 "Refreshing…" = "Wird aktualisiert …";
 "Refused to run a batch file with arguments that cmd.exe could misread." = "Die Batchdatei wurde nicht ausgeführt, weil cmd.exe einige Argumente falsch auslegen könnte.";
 "Release Notes" = "Versionshinweise";
@@ -400,3 +399,15 @@
 "These shortcuts use a key that cannot be registered: %@" = "Diese Kurzbefehle verwenden eine Taste, die nicht registriert werden kann: %@";
 "This %@ version (%@) is newer than the last one checked. Update Slash Command or report it." = "Diese %@-Version (%@) ist neuer als die zuletzt geprüfte. Aktualisiere Slash Command oder melde es.";
 "Warning" = "Warnung";
+"1 unused key in presets file — open Settings…" = "1 ungenutzter Schlüssel in der Voreinstellungsdatei — Einstellungen öffnen…";
+"%@ unused keys in presets file — open Settings…" = "%@ ungenutzte Schlüssel in der Voreinstellungsdatei — Einstellungen öffnen…";
+"Add %@ in Settings…" = "%@ in den Einstellungen hinzufügen…";
+"All permissions are on" = "Alle Berechtigungen sind aktiviert";
+"Details" = "Details";
+"Hide Details" = "Details ausblenden";
+"Refresh Antigravity Models" = "Antigravity-Modelle aktualisieren";
+"You have unsaved changes." = "Es gibt ungesicherte Änderungen.";
+"Save your changes before closing Settings?" = "Änderungen vor dem Schließen der Einstellungen sichern?";
+"Discard Changes" = "Änderungen verwerfen";
+"Cancel" = "Abbrechen";
+"'%@' is not in the current %@ model list. Pick one from the menu." = "„%1$@“ steht nicht in der aktuellen %2$@-Modellliste. Wählen Sie eines aus dem Menü.";

@@ -663,11 +663,16 @@ final class ConfigTests: KoreanMessagesTestCase {
         XCTAssertEqual(slot.menuTitle(for: .codex), "gpt-6-astra · xhigh")
         XCTAssertNil(slot.menuTitle(for: .opencode), "Without that agent's settings, that number does nothing")
         XCTAssertEqual(slot.menuTitle(for: nil), "Claude Code opus · high, Codex gpt-6-astra · xhigh +1")
+        XCTAssertEqual(slot.compactMenuTitle(for: .claude), "opus · high")
+        XCTAssertNil(slot.compactMenuTitle(for: .opencode))
+        XCTAssertEqual(slot.compactMenuTitle(for: nil), "opus · gpt-6-astra +1")
         XCTAssertEqual(slot.agents, [.claude, .codex, .grok])
         slot.name = "밤샘"
         XCTAssertEqual(slot.menuTitle(for: .claude), "밤샘 — opus · high")
         XCTAssertEqual(slot.menuTitle(for: nil), "밤샘")
+        XCTAssertEqual(slot.compactMenuTitle(for: nil), "밤샘")
         XCTAssertEqual(Slot().summary(), loc("No agents set"))
+        XCTAssertEqual(Slot().compactMenuTitle(for: nil), loc("No agents set"))
     }
 
     #if os(macOS)

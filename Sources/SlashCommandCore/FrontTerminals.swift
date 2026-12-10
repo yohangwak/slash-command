@@ -274,8 +274,9 @@ extension Detector {
               let pane = WezTermFront.focusedPane(clients: Data(clients.out.utf8), panes: Data(panes.out.utf8), frontPID: frontPID),
               let device = TTYProcesses.device(ofTTY: pane.tty) else {
             let detail = (clients.ok ? panes.err : clients.err).trimmingCharacters(in: .whitespacesAndNewlines)
-            let shown = String(detail.suffix(160))
-            throw SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", shown), reason: .ioFailed).quotingOutput([shown])
+            let shown = detail.isEmpty ? "cli list / list-clients" : String(detail.suffix(160))
+            let err = SlashCommandError(loc("Could not read the frontmost %@ terminal: %@", "WezTerm", shown), reason: .ioFailed)
+            throw detail.isEmpty ? err : err.quotingOutput([shown])
         }
         return try session(host: .wezterm(socket: socket, pane: pane.id), appName: "WezTerm", label: pane.title, table: ProcessTable.snapshot(), device: device)
     }

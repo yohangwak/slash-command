@@ -91,7 +91,7 @@
 /* %@ effort — English comes from the sentence in code. */
 /* %@ model — English comes from the sentence in code. */
 /* %@ — always the newest %@ (pick a full name from the menu to stay on one version) — English comes from the sentence in code. */
-/* '%@' is not in the current %@ model list. Pick one from the menu or press Refresh Model Lists. — English comes from the sentence in code. */
+/* '%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models. — English comes from the sentence in code. */
 /* Choose a %@ model — English comes from the sentence in code. */
 /* Move preset down — English comes from the sentence in code. */
 /* Move preset up — English comes from the sentence in code. */
@@ -121,3 +121,15 @@
 /* Stopped: the agent is no longer running in front in this terminal, so nothing more was sent. — English comes from the sentence in code. */
 /* Not switched: this agent saves the choice as its default for new sessions, and this Ghostty version does not show whether the agent runs on this computer, so that default could not be put back. Update Ghostty to 1.4 or later, or turn keepDefaults off. — English comes from the sentence in code. */
 /* Nothing was run: the command did not appear in the Claude Code input box. Check the terminal, then press again. — English comes from the sentence in code. */
+/* 1 unused key in presets file — open Settings… — English comes from the sentence in code. */
+/* %@ unused keys in presets file — open Settings… — English comes from the sentence in code. */
+/* Add %@ in Settings… — English comes from the sentence in code. */
+/* All permissions are on — English comes from the sentence in code. */
+/* Details — English comes from the sentence in code. */
+/* Hide Details — English comes from the sentence in code. */
+/* Refresh Antigravity Models — English comes from the sentence in code. */
+/* You have unsaved changes. — English comes from the sentence in code. */
+/* Save your changes before closing Settings? — English comes from the sentence in code. */
+/* Discard Changes — English comes from the sentence in code. */
+/* Cancel — English comes from the sentence in code. */
+/* '%@' is not in the current %@ model list. Pick one from the menu. — English comes from the sentence in code. */
