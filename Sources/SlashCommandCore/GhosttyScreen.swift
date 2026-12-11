@@ -11,16 +11,20 @@ public enum GhosttyScreen {
 
     /// The time (0.5 s) during which Ghostty returns the screen text without rebuilding it, plus some margin.
     public static let cacheMs = 520
-    /// Within this window after a fresh AX build, identical text is a cache hit from Ghostty rather than a newly rebuilt
-    /// cache entry (50 ms margin below Ghostty's 500 ms TTL).
+    /// Within this window after a fresh AX build, identical text is treated as a cache hit for *polling sleep hints* only.
+    /// Safety-critical `waitUntilFresh()` always uses the conservative `lastFetch` timestamp of the most recent read.
     static let cacheHitWindowMs = 450
 
     private static let clock = NSLock()
+    /// Most recent read timestamp (always updated conservatively on every read; used by `waitUntilFresh()`).
     nonisolated(unsafe) private static var lastFetch: DispatchTime?
+    /// Estimated AX cache build timestamp (used only to pace `remainingCacheMs()` polling sleeps).
+    nonisolated(unsafe) private static var estimatedBuild: DispatchTime?
     nonisolated(unsafe) private static var lastLines: [String]?
 
-    /// Pure cache-age tracker for `lines()`. Keeps the original cache build timestamp when an identical read arrives
-    /// well inside Ghostty's 500 ms AX cache TTL so repeated polls do not push the expiry forward.
+    /// Pure cache-age tracker for `remainingCacheMs()` polling hints. Keeps the estimated build timestamp when an
+    /// identical read arrives inside the cache hit window so repeated polls do not push the polling wake-up forward.
+    /// Never used to shorten `waitUntilFresh()`.
     static func recordRead(nowNs: UInt64, lines: [String]?, lastFetchNs: UInt64?, lastLines: [String]?) -> (UInt64, [String]?) {
         guard let prevNs = lastFetchNs, nowNs >= prevNs else {
             return (nowNs, lines)
@@ -39,12 +43,13 @@ public enum GhosttyScreen {
     }
 
     /// Approximate milliseconds until Ghostty's AX cache expires and can reflect newly drawn text.
+    /// Used only to pace polling loops (never to authorize a decision as fresh).
     public static func remainingCacheMs() -> Int {
         clock.lock()
-        let last = lastFetch
+        let build = estimatedBuild
         clock.unlock()
-        guard let last else { return 0 }
-        return remainingCacheMs(nowNs: DispatchTime.now().uptimeNanoseconds, lastFetchNs: last.uptimeNanoseconds)
+        guard let build else { return 0 }
+        return remainingCacheMs(nowNs: DispatchTime.now().uptimeNanoseconds, lastFetchNs: build.uptimeNanoseconds)
     }
 
     /// Waits until `cacheMs` has passed since our last read, so that reading now gives a fresh screen.
@@ -69,13 +74,15 @@ public enum GhosttyScreen {
         let fetched = fetch()
         let now = DispatchTime.now()
         clock.lock()
-        let (updatedNs, updatedLines) = recordRead(
+        // Conservative timestamp for `waitUntilFresh()` always moves to `now`.
+        lastFetch = now
+        let (updatedBuildNs, updatedLines) = recordRead(
             nowNs: now.uptimeNanoseconds,
             lines: fetched,
-            lastFetchNs: lastFetch?.uptimeNanoseconds,
+            lastFetchNs: estimatedBuild?.uptimeNanoseconds,
             lastLines: lastLines
         )
-        lastFetch = DispatchTime(uptimeNanoseconds: updatedNs)
+        estimatedBuild = DispatchTime(uptimeNanoseconds: updatedBuildNs)
         lastLines = updatedLines
         clock.unlock()
         return fetched
@@ -93,9 +100,9 @@ public enum GhosttyScreen {
         if area == nil, let window = attribute(element, kAXFocusedWindowAttribute) {
             let win = window as! AXUIElement
             // Ghostty/macOS can momentarily return AXApplication itself as AXFocusedWindow (e.g. display sleep or focus
-            // transition), whose children cycle back to AXApplication. Only walk genuine AXWindow elements.
-            if role(win) == (kAXWindowRole as String) {
-                let areas = textAreas(in: win)
+            // transition), whose children cycle back to AXApplication. Only walk genuine AXWindow elements, and fail
+            // closed (nil) if the walk hits its node budget so an unfocused pane can never be mistaken for the only pane.
+            if role(win) == (kAXWindowRole as String), let areas = textAreas(in: win) {
                 area = focusedArea(in: areas) { (attribute($0, kAXFocusedAttribute) as? Bool) == true }
             }
         }
@@ -132,7 +139,9 @@ public enum GhosttyScreen {
         kAXScrollBarRole as String,
     ]
 
-    /// Bounded, cycle-safe DFS for text areas inside an AXWindow. Extracted with closures so unit tests can exercise cycles and node budgets.
+    /// Bounded, cycle-safe DFS for text areas inside an AXWindow.
+    /// Returns `nil` if the node budget is exhausted before finishing the walk, so callers fail closed instead of
+    /// picking an unfocused pane as if it were the only pane in the window.
     static func collectTextAreas<Node>(
         from root: Node,
         maxDepth: Int = 12,
@@ -140,32 +149,47 @@ public enum GhosttyScreen {
         role: (Node) -> String?,
         children: (Node) -> [Node],
         equals: (Node, Node) -> Bool
-    ) -> [Node] {
+    ) -> [Node]? {
         var found: [Node] = []
-        var visited: [Node] = []
+        var visited: [(node: Node, minDepth: Int)] = []
         var remaining = maxNodes
+        var truncated = false
         func walk(_ node: Node, depth: Int) {
-            guard remaining > 0 else { return }
-            if visited.contains(where: { equals($0, node) }) { return }
-            visited.append(node)
-            remaining -= 1
+            if truncated { return }
+            if let idx = visited.firstIndex(where: { equals($0.node, node) }) {
+                // Re-visit only if reached at a strictly shallower depth (so a shared node first seen at maxDepth can still expand).
+                guard depth < visited[idx].minDepth else { return }
+                guard remaining > 0 else {
+                    truncated = true
+                    return
+                }
+                visited[idx].minDepth = depth
+                remaining -= 1
+            } else {
+                guard remaining > 0 else {
+                    truncated = true
+                    return
+                }
+                visited.append((node, depth))
+                remaining -= 1
+            }
             let nodeRole = role(node)
             if nodeRole == (kAXTextAreaRole as String) {
-                found.append(node)
+                if !found.contains(where: { equals($0, node) }) { found.append(node) }
                 return
             }
             if let nodeRole, skipWalkRoles.contains(nodeRole) { return }
             guard depth < maxDepth else { return }
             for child in children(node) {
-                if remaining <= 0 { break }
+                if truncated { return }
                 walk(child, depth: depth + 1)
             }
         }
         walk(root, depth: 0)
-        return found
+        return truncated ? nil : found
     }
 
-    private static func textAreas(in window: AXUIElement) -> [AXUIElement] {
+    private static func textAreas(in window: AXUIElement) -> [AXUIElement]? {
         collectTextAreas(
             from: window,
             role: { role($0) },

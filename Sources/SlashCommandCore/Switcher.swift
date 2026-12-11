@@ -599,10 +599,11 @@ public struct Runner {
             values.compactMap { $0 == Step.steppedEffort ? stepped : $0 }
         }
         steps: for step in steps {
+            let previousStepReadFresh = screenIsFresh
+            screenIsFresh = false
             if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             switch step {
             case .text(let text):
-                screenIsFresh = false
                 try requireInFront()
                 let isCommit = text == "\r" || text == "s" || (!text.isEmpty && text.allSatisfy { $0.isASCII && $0.isNumber })
                 if isCommit {
@@ -613,7 +614,6 @@ public struct Runner {
                 let line = text.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }.map(String.init).joined()
                 if line.hasPrefix("/") { typedCommand = line }
             case .key(let key):
-                screenIsFresh = false
                 try requireInFront()
                 switch key {
                 case .enter:
@@ -721,8 +721,7 @@ public struct Runner {
                     throw error
                 }
             case .expectInput(let agent, let acceptSwitchTo, let fresh, let timeoutMs, let abort, let failure):
-                let needFresh = fresh && !screenIsFresh
-                screenIsFresh = false
+                let needFresh = fresh && !previousStepReadFresh
                 switch try waitForInput(agent: agent, acceptSwitchTo: wanted(acceptSwitchTo), fresh: needFresh, timeoutMs: timeoutMs) {
                 case .ready:
                     break

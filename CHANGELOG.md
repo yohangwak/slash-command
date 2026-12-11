@@ -6,9 +6,9 @@ Notable changes to Slash Command. Versions follow [Semantic Versioning](https://
 
 - **Grok 2.0.15 switching fix**: recognise Grok 2.0.15's updated bottom hint `Ctrl+.:shortcuts` alongside `Ctrl+x:shortcuts` in `GrokScreen.box` and `GrokScreen.idle` so switching works cleanly in Ghostty and other terminals instead of failing after typing `/model …`.
 - **Ghostty 1.4 responsiveness & hang prevention**:
-  - Keep Ghostty's AX cache build timestamp when an identical read arrives inside the 500 ms cache window instead of pushing the expiry forward on every poll, and let polling loops (`poll` and `waitForInput`) sleep until cache expiry rather than firing repeated AppleScript focus checks every 30 ms (~60–70% fewer AppleScript calls).
-  - Skip the redundant 520 ms fresh-screen wait in Claude Code's command flow when `waitForStamp` has already confirmed the command result on a fresh screen (~0.68 s faster when the defaults file mtime does not change).
-  - Guard `GhosttyScreen` AX traversal against self-referential `AXApplication` cycles (observed when macOS returns `AXApplication` for `AXFocusedWindow` during display sleep / focus transitions) with role filtering, visited tracking, and a node budget.
+  - Pace Ghostty polling loops (`poll` and `waitForInput`) using an estimated AX cache expiry while keeping `waitUntilFresh()` conservative on the latest read, reducing AppleScript focus checks by ~60–70% without relaxing stale-screen safety.
+  - Skip the redundant 520 ms fresh-screen wait in Claude Code's command flow only when the immediately preceding `waitForStamp` step already confirmed the command result on a fresh screen (~0.68 s faster when the defaults file mtime does not change).
+  - Guard `GhosttyScreen` AX traversal against self-referential `AXApplication` cycles (observed when macOS returns `AXApplication` for `AXFocusedWindow` during display sleep / focus transitions) with role filtering, depth-aware visited tracking, and a fail-closed node budget.
   - Documented Ghostty's 0.5 s AX cache and the `tmux` inside Ghostty 1.4 fast path (~0.4 s) in [docs/terminals.md](docs/terminals.md).
 - **Verified versions & safety fixes**:
   - Verified live on `Mac-Home-2` across Ghostty 1.4.0 (direct and tmux) and added **Claude Code 2.1.341, 2.1.345** and **Codex 0.175.0** to `testedVersions`.

@@ -125,16 +125,29 @@ final class Release107Tests: XCTestCase {
         )
         XCTAssertEqual(found, [2], "should find the text area inside AXGroup while ignoring cycles and AXMenuBar")
 
-        // 3. Node budget bounds traversal on wide trees.
+        // 3. Node budget fails closed (returns nil) on wide trees so a truncated walk never picks an unfocused pane.
         var wideVisits = 0
-        _ = GhosttyScreen.collectTextAreas(
+        let truncated = GhosttyScreen.collectTextAreas(
             from: 0,
             maxNodes: 10,
             role: { (_: Int) -> String? in wideVisits += 1; return "AXGroup" },
             children: { (id: Int) -> [Int] in [id * 2 + 1, id * 2 + 2] },
             equals: ==
         )
+        XCTAssertNil(truncated, "exhausting the node budget must fail closed rather than returning a partial pane list")
         XCTAssertEqual(wideVisits, 10)
+
+        // 4. Shared node first reached at maxDepth is still expanded when reached later at a shallower depth.
+        let dagRoles = [0: "AXWindow", 1: "AXGroup", 2: "AXGroup", 3: "AXGroup", 4: "AXTextArea"]
+        let dagTree = [0: [1, 3], 1: [2], 2: [3], 3: [4]]
+        let dagFound = GhosttyScreen.collectTextAreas(
+            from: 0,
+            maxDepth: 3,
+            role: { (id: Int) -> String? in dagRoles[id] },
+            children: { (id: Int) -> [Int] in dagTree[id] ?? [] },
+            equals: ==
+        )
+        XCTAssertEqual(dagFound, [4], "node 3 seen at depth 3 via 0->1->2->3 (not expanded) must still expand via 0->3 at depth 1")
     }
     #endif
 
@@ -193,6 +206,32 @@ final class Release107Tests: XCTestCase {
         let confirmations = try runner.run(steps)
         XCTAssertEqual(confirmations, ["Set model to Opus 5.5 and saved as your default for new sessions"])
         XCTAssertEqual(io.freshCalls, 0, "waitForStamp already confirmed the result on a fresh screen; expectInput should not wait another cache cycle")
+    }
+
+    func testRunnerKeepsFreshReadWhenAnotherStepRunsBetweenExpectResultAndExpectInput() throws {
+        let rule = String(repeating: "─", count: 40)
+        let before = [rule, "❯ ", rule, "  ? for shortcuts"]
+        let after = [
+            "❯ /model opus",
+            "  ⎿  Set model to Opus 5.5 and saved as your default for new sessions",
+            rule,
+            "❯ ",
+            rule,
+            "  ? for shortcuts",
+        ]
+        let io = MockLagIO(screen: before, lagMs: 520)
+        io.onScreen = { call in
+            if call >= 2 { io.currentScreen = after }
+        }
+        let steps: [Step] = [
+            .arm,
+            .expectResult(prefix: "Set model to", command: "/model", timeoutMs: 2000, failure: "no reply"),
+            .closePicker,
+            .expectInput(agent: .claude, fresh: true, timeoutMs: 2000, abort: [], failure: "no input"),
+        ]
+        let runner = Runner(io: io, sleep: { _ in }, stamp: { 100 }, initial: ScreenSnapshot(lines: before, draft: nil))
+        _ = try runner.run(steps)
+        XCTAssertEqual(io.freshCalls, 1, "an intervening step (.closePicker) must clear screenIsFresh so explicit fresh: true still waits")
     }
 
     func testRunnerStillDoesFreshReadWhenWaitForStampPassedByFileStampOnly() throws {
