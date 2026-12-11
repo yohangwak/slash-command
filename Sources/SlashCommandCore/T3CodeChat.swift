@@ -82,9 +82,10 @@ public enum T3CodeChat {
         public let rawTitle: String
         public let label: String
         public let selected: Bool
-        public let enabled: Bool
+        /// `nil` when `AXEnabled` could not be read (fail closed rather than skipping an intermediate level).
+        public let enabled: Bool?
 
-        public init(rawTitle: String, label: String, selected: Bool, enabled: Bool) {
+        public init(rawTitle: String, label: String, selected: Bool, enabled: Bool?) {
             self.rawTitle = rawTitle
             self.label = label
             self.selected = selected
@@ -269,6 +270,21 @@ public enum T3CodeChat {
         let candidates = rows.enumerated().filter { !$0.element.isShowMore && !$0.element.displayName.isEmpty && !$0.element.unavailable }
         guard !candidates.isEmpty else { return .missing }
 
+        // OpenCode `provider/model` form: exclusively verified by BOTH provider and model (never bypass via plain name normalization).
+        if agent == .opencode, let slash = trimmed.firstIndex(of: "/") {
+            let wantedProvider = normalizedKey(String(trimmed[..<slash]))
+            let wantedModel = normalizedKey(String(trimmed[trimmed.index(after: slash)...]))
+            guard !wantedProvider.isEmpty, !wantedModel.isEmpty else { return .missing }
+            let providerQualified = candidates.filter { row in
+                guard normalizedKey(row.element.displayName) == wantedModel,
+                      let rowProvider = row.element.providerLabel else { return false }
+                return normalizedKey(rowProvider) == wantedProvider
+            }
+            if providerQualified.count == 1 { return .found(providerQualified[0].offset) }
+            if providerQualified.count > 1 { return .ambiguous }
+            return .missing
+        }
+
         // 1. Exact case-insensitive display name match.
         let lowerWanted = trimmed.lowercased()
         let exact = candidates.filter { $0.element.displayName.lowercased() == lowerWanted }
@@ -300,21 +316,6 @@ public enum T3CodeChat {
                     }
                     return .ambiguous
                 }
-            }
-        }
-
-        // 4. OpenCode `provider/model` form: require BOTH provider and model to match (never strip provider and pick another provider's row).
-        if agent == .opencode, let slash = trimmed.firstIndex(of: "/") {
-            let wantedProvider = normalizedKey(String(trimmed[..<slash]))
-            let wantedModel = normalizedKey(String(trimmed[trimmed.index(after: slash)...]))
-            if !wantedProvider.isEmpty, !wantedModel.isEmpty {
-                let providerQualified = candidates.filter { row in
-                    guard normalizedKey(row.element.displayName) == wantedModel,
-                          let rowProvider = row.element.providerLabel else { return false }
-                    return normalizedKey(rowProvider) == wantedProvider
-                }
-                if providerQualified.count == 1 { return .found(providerQualified[0].offset) }
-                if providerQualified.count > 1 { return .ambiguous }
             }
         }
 
@@ -381,18 +382,20 @@ public enum T3CodeChat {
     public static func matchEffort(_ wanted: String, in options: [EffortOption]) -> Int? {
         let target = canonicalEffort(wanted)
         guard !target.isEmpty else { return nil }
-        let matches = options.enumerated().filter { $0.element.enabled && canonicalEffort($0.element.label) == target }
+        let matches = options.enumerated().filter { $0.element.enabled == true && canonicalEffort($0.element.label) == target }
         return matches.count == 1 ? matches[0].offset : nil
     }
 
     /// Steps one level up or down in T3 Code's effort radio list (ordered lowest → highest), without wrapping.
+    /// Fails closed if an intermediate option's enabled state could not be read (`nil`) instead of skipping over it.
     public static func neighborEffort(up: Bool, in options: [EffortOption]) -> Result<Int, EffortStepError> {
         let selected = options.enumerated().filter(\.element.selected)
         guard selected.count == 1, let current = selected.first else { return .failure(.unknownCurrent) }
         let step = up ? 1 : -1
         var index = current.offset + step
         while index >= 0 && index < options.count {
-            if options[index].enabled { return .success(index) }
+            guard let enabled = options[index].enabled else { return .failure(.unknownCurrent) }
+            if enabled { return .success(index) }
             index += step
         }
         return .failure(.atEdge(current.element.label))
@@ -471,7 +474,7 @@ struct T3CodeChatDriver {
         let activeRoute = expectedRoute ?? initial.url.flatMap(T3CodeChat.normalizedRoute(url:))
 
         var openedPicker = false
-        defer { if openedPicker { closeDialogIfOpen() } }
+        defer { if openedPicker { closeDialogIfOpen(route: activeRoute) } }
         try openDialog(markOpened: { openedPicker = true })
 
         let (agent, dialog) = try resolveAuthoritativeProvider()
@@ -507,7 +510,10 @@ struct T3CodeChatDriver {
                             verifiedInDialog = true
                             break
                         }
-                    } else if bridge.readTrigger()?.expanded == false {
+                    } else if let closedTrigger = bridge.readTrigger(),
+                              closedTrigger.expanded == false,
+                              !closedTrigger.scanCut, !closedTrigger.windowChanged,
+                              T3CodeChat.triggerReflects(description: closedTrigger.description, modelDisplay: chosenModelDisplay, effortLabel: nil) {
                         dialogAutoClosedOnModelSelect = true
                         verifiedInDialog = true
                         break
@@ -532,13 +538,20 @@ struct T3CodeChatDriver {
         var chosenEffortLabel: String?
 
         if wantEffort {
-            // If an undocked picker auto-closed after model selection, reopen it on the verified same thread to read the new model's effort list fresh.
+            // If an undocked picker auto-closed after model selection, run full preflight (route, window, terminal focus, trigger state)
+            // before reopening and verify the newly selected model is active before changing effort.
             if dialogAutoClosedOnModelSelect {
-                closeDialogIfOpen()
-                try requireSameTarget(route: activeRoute, duringSwitch: true)
+                closeDialogIfOpen(route: activeRoute)
+                _ = try requireReadyTrigger(expectedRoute: activeRoute, duringSwitch: true)
                 try openDialog(markOpened: { openedPicker = true })
                 guard let fresh = bridge.readDialog() else {
                     throw SlashCommandError(loc("T3 Code's model picker closed unexpectedly."), reason: .agentUIChanged, disposition: .stoppedMidway)
+                }
+                let selectedNow = fresh.rows.filter(\.selected)
+                let modelConfirmedInReopened = selectedNow.count == 1
+                    && T3CodeChat.normalizedKey(selectedNow[0].displayName) == T3CodeChat.normalizedKey(chosenModelDisplay)
+                guard modelConfirmedInReopened else {
+                    throw SlashCommandError(loc("Could not confirm the model change in T3 Code."), reason: .ioFailed, disposition: .stoppedMidway)
                 }
                 currentDialog = fresh
             } else if modelWasChanged {
@@ -598,7 +611,7 @@ struct T3CodeChatDriver {
         let activeRoute = expectedRoute ?? initial.url.flatMap(T3CodeChat.normalizedRoute(url:))
 
         var openedPicker = false
-        defer { if openedPicker { closeDialogIfOpen() } }
+        defer { if openedPicker { closeDialogIfOpen(route: activeRoute) } }
         try openDialog(markOpened: { openedPicker = true })
 
         let (agent, dialog) = try resolveAuthoritativeProvider()
@@ -653,47 +666,49 @@ struct T3CodeChatDriver {
 
     // MARK: - Helpers
 
-    private func requireReadyTrigger() throws -> T3CodeChat.TriggerSnapshot {
+    private func requireReadyTrigger(expectedRoute routeOverride: String? = nil, duringSwitch: Bool = false) throws -> T3CodeChat.TriggerSnapshot {
+        let disposition: SlashCommandError.Disposition = duringSwitch ? .stoppedMidway : .nothingSent
+        let targetRoute = routeOverride ?? expectedRoute
         guard let trigger = bridge.readTrigger(), !trigger.scanCut else {
-            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable)
+            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable, disposition: disposition)
         }
         if trigger.windowChanged {
-            throw SlashCommandError(loc("The target terminal is no longer in front"), reason: .targetMoved)
+            throw SlashCommandError(loc("The target terminal is no longer in front"), reason: .targetMoved, disposition: disposition)
         }
         guard let url = trigger.url else {
-            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable)
+            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable, disposition: disposition)
         }
         guard let route = T3CodeChat.normalizedRoute(url: url) else {
-            throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent)
+            throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent, disposition: disposition)
         }
-        if let expectedRoute, route != expectedRoute {
-            throw SlashCommandError(loc("The target terminal is no longer in front"), reason: .targetMoved)
+        if let targetRoute, route != targetRoute {
+            throw SlashCommandError(loc("The target terminal is no longer in front"), reason: .targetMoved, disposition: disposition)
         }
         switch trigger.focusState {
         case .terminal:
-            throw SlashCommandError(loc("Not switched: T3 Code's built-in terminal is not supported. Click the chat composer to switch the chat model, or use Ghostty, Orca, iTerm2, WezTerm or kitty for terminal agents."), reason: .noAgent)
+            throw SlashCommandError(loc("Not switched: T3 Code's built-in terminal is not supported. Click the chat composer to switch the chat model, or use Ghostty, Orca, iTerm2, WezTerm or kitty for terminal agents."), reason: .noAgent, disposition: disposition)
         case .unreadable:
-            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable)
+            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable, disposition: disposition)
         case .chat:
             break
         }
         if trigger.triggerCount == 0 {
-            throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent)
+            throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent, disposition: disposition)
         }
         if trigger.triggerCount > 1 {
-            throw SlashCommandError(loc("Not switched: T3 Code shows more than one model picker, so the active chat cannot be told apart."), reason: .targetAmbiguous)
+            throw SlashCommandError(loc("Not switched: T3 Code shows more than one model picker, so the active chat cannot be told apart."), reason: .targetAmbiguous, disposition: disposition)
         }
         guard T3CodeChat.parseTriggerDescription(trigger.description) != nil else {
-            throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
+            throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent, disposition: disposition)
         }
         guard let enabled = trigger.enabled, let expanded = trigger.expanded else {
-            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable)
+            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable, disposition: disposition)
         }
         guard enabled else {
-            throw SlashCommandError(loc("Not switched: T3 Code's model picker is currently disabled."), reason: .agentNotReady)
+            throw SlashCommandError(loc("Not switched: T3 Code's model picker is currently disabled."), reason: .agentNotReady, disposition: disposition)
         }
         guard !expanded, !trigger.hasOpenDialog else {
-            throw SlashCommandError(loc("Not switched: a picker or dialog is already open in T3 Code. Close it first, then press again."), reason: .agentNotReady)
+            throw SlashCommandError(loc("Not switched: a picker or dialog is already open in T3 Code. Close it first, then press again."), reason: .agentNotReady, disposition: disposition)
         }
         return trigger
     }
@@ -722,18 +737,25 @@ struct T3CodeChatDriver {
         throw SlashCommandError(loc("T3 Code's model picker did not open."), reason: .agentUIChanged)
     }
 
-    private func closeDialogIfOpen() {
-        if let state = bridge.readTrigger(), state.expanded == true {
+    /// Closes ONLY the picker we opened on the pinned window and route — never presses a trigger in another window or chat.
+    private func closeDialogIfOpen(route: String?) {
+        guard let state = bridge.readTrigger(), !state.scanCut, !state.windowChanged,
+              let url = state.url, let currentRoute = T3CodeChat.normalizedRoute(url: url),
+              route == nil || currentRoute == route else { return }
+        if state.expanded == true {
             _ = bridge.pressTrigger()
         }
         for _ in 0..<25 {
-            if let state = bridge.readTrigger(), state.expanded == false, !state.hasOpenDialog { return }
+            guard let next = bridge.readTrigger(), !next.scanCut, !next.windowChanged,
+                  let nextURL = next.url, let nextRoute = T3CodeChat.normalizedRoute(url: nextURL),
+                  route == nil || nextRoute == route else { return }
+            if next.expanded == false, !next.hasOpenDialog { return }
             sleep(20)
         }
     }
 
     private func closeAndVerify(route: String?, modelDisplay: String, effortLabel: String?) throws {
-        closeDialogIfOpen()
+        closeDialogIfOpen(route: route)
         for _ in 0..<20 {
             if let after = bridge.readTrigger(), !after.scanCut, !after.windowChanged,
                let url = after.url, let currentRoute = T3CodeChat.normalizedRoute(url: url),

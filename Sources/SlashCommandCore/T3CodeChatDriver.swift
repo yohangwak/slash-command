@@ -121,7 +121,13 @@ final class T3CodeAXBridge: T3CodeChatBridge {
         let url = urlString(of: webArea)
         let focusState = readFocusState()
         let scan = scanForTriggersAndDialogs(under: webArea)
-        cachedTrigger = (!scan.cut && scan.triggers.count == 1) ? scan.triggers[0] : nil
+        if windowChanged {
+            cachedTrigger = nil
+        } else if !scan.cut, scan.triggers.count == 1 {
+            cachedTrigger = scan.triggers[0]
+        } else {
+            cachedTrigger = nil
+        }
 
         let description: String
         let expanded: Bool?
@@ -254,7 +260,7 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                         ?? ""
                     let clean = T3CodeChat.cleanEffortLabel(raw)
                     let selected = intAttribute(child, "AXValue") == 1
-                    let enabled = boolAttribute(child, "AXEnabled") == true
+                    let enabled = boolAttribute(child, "AXEnabled")
                     if !clean.isEmpty {
                         effortElements.append(child)
                         efforts.append(T3CodeChat.EffortOption(rawTitle: raw, label: clean, selected: selected, enabled: enabled))

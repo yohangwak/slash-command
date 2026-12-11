@@ -136,16 +136,18 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(T3CodeChat.matchModel("sonnet", in: claudeRows, agent: .claude), .found(3))
         XCTAssertEqual(T3CodeChat.matchModel("nonexistent", in: claudeRows, agent: .claude), .missing)
 
-        // OpenCode provider/model must NOT silently drop the provider and pick another provider's model.
+        // OpenCode provider/model must NOT silently drop the provider or match via plain normalized name.
         let opencodeRows = [
             T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , DeepSeek", selected: true),
             T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenRouter", selected: false),
             T3CodeChat.parseModelRow(rawValue: "Kimi K2.5", selected: false),
+            T3CodeChat.parseModelRow(rawValue: "Provider A Foo , Provider B", selected: false),
         ]
         XCTAssertEqual(T3CodeChat.matchModel("deepseek/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(0))
         XCTAssertEqual(T3CodeChat.matchModel("openrouter/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(1))
         XCTAssertEqual(T3CodeChat.matchModel("other-provider/deepseek-v4.1", in: opencodeRows, agent: .opencode), .missing)
         XCTAssertEqual(T3CodeChat.matchModel("moonshot/kimi-k2.5", in: opencodeRows, agent: .opencode), .missing)
+        XCTAssertEqual(T3CodeChat.matchModel("provider-a/foo", in: opencodeRows, agent: .opencode), .missing)
         XCTAssertEqual(T3CodeChat.matchModel("Kimi K2.5", in: opencodeRows, agent: .opencode), .found(2))
     }
 
@@ -170,6 +172,14 @@ final class T3CodeChatTests: XCTestCase {
             T3CodeChat.EffortOption(rawTitle: "Extra High", label: "Extra High", selected: true, enabled: true),
         ]
         XCTAssertEqual(T3CodeChat.neighborEffort(up: true, in: atTop), .failure(.atEdge("Extra High")))
+
+        // Unreadable AXEnabled (nil) on the next intermediate level must abort instead of skipping over it.
+        let unreadableMiddle = [
+            T3CodeChat.EffortOption(rawTitle: "Medium", label: "Medium", selected: true, enabled: true),
+            T3CodeChat.EffortOption(rawTitle: "High", label: "High", selected: false, enabled: nil),
+            T3CodeChat.EffortOption(rawTitle: "Extra High", label: "Extra High", selected: false, enabled: true),
+        ]
+        XCTAssertEqual(T3CodeChat.neighborEffort(up: true, in: unreadableMiddle), .failure(.unknownCurrent))
     }
 
     func testTriggerReflectsRequiresExactModelAndEffortTokens() {
@@ -204,8 +214,11 @@ final class T3CodeChatTests: XCTestCase {
         var windowChanged = false
         var dialogUnreadable = false
         var autoCloseOnModelSelect = false
+        var focusTerminalAfterModelSelect = false
+        var skipModelUpdateOnRowPress = false
         var failRowPress = false
         var failEffortPress = false
+        var switchWindowAfterOpen = false
 
         var activeTabIndex = 0
         var providerTabs: [(label: String, enabled: Bool)] = [
@@ -259,6 +272,10 @@ final class T3CodeChatTests: XCTestCase {
             pressTriggerCount += 1
             let next = !(expanded ?? false)
             expanded = next
+            if next && switchWindowAfterOpen {
+                windowChanged = true
+                dialogUnreadable = true
+            }
             if !next { lingeringDialogReads = lingeringOnClose }
             return true
         }
@@ -300,18 +317,21 @@ final class T3CodeChatTests: XCTestCase {
                 rowsByTab[activeLabel] = list
                 return true
             }
-            currentModel = row.displayName
-            currentProvider = row.providerLabel ?? activeLabel
-            if let nextEfforts = effortsByModel[currentModel], !nextEfforts.contains(where: { $0.label == currentEffort }) {
-                currentEffort = nextEfforts.first?.label
+            if !skipModelUpdateOnRowPress {
+                currentModel = row.displayName
+                currentProvider = row.providerLabel ?? activeLabel
+                if let nextEfforts = effortsByModel[currentModel], !nextEfforts.contains(where: { $0.label == currentEffort }) {
+                    currentEffort = nextEfforts.first?.label
+                }
             }
             if autoCloseOnModelSelect { expanded = false }
+            if focusTerminalAfterModelSelect { focusState = .terminal }
             return true
         }
 
         func pressEffort(index: Int) -> Bool {
             if failEffortPress { return false }
-            guard let list = effortsByModel[currentModel], list.indices.contains(index), list[index].enabled else { return false }
+            guard let list = effortsByModel[currentModel], list.indices.contains(index), list[index].enabled == true else { return false }
             currentEffort = list[index].label
             return true
         }
@@ -458,6 +478,16 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(bridge.pressTriggerCount, 2)
     }
 
+    func testDriverDoesNotCloseDifferentWindowsPickerOnTimeout() {
+        let bridge = makeStandardBridge()
+        bridge.switchWindowAfterOpen = true
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .agentUIChanged)
+        }
+        XCTAssertEqual(bridge.pressTriggerCount, 1, "Must NOT press trigger in window B after focus moved away from window A")
+    }
+
     func testDriverFailClosedPreflightAndUnreadableSafetyChecks() {
         // Non-thread route (Settings)
         let settingsBridge = makeStandardBridge()
@@ -558,6 +588,28 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(bridge.expanded, false)
         // Opened once for model, auto-closed, reopened for effort, closed after effort.
         XCTAssertEqual(bridge.pressTriggerCount, 3)
+
+        // If focus moves to the embedded terminal before reopening, refuse without reopening.
+        let termBridge = makeStandardBridge()
+        termBridge.autoCloseOnModelSelect = true
+        termBridge.focusTerminalAfterModelSelect = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: termBridge, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "gpt-6.2-astra", effort: "xhigh")
+        }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
+        }
+        XCTAssertEqual(termBridge.pressTriggerCount, 1)
+
+        // If auto-close happened without actually switching the model, refuse before touching effort.
+        let staleBridge = makeStandardBridge()
+        staleBridge.autoCloseOnModelSelect = true
+        staleBridge.skipModelUpdateOnRowPress = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: staleBridge, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "gpt-6.2-astra", effort: "xhigh")
+        }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .ioFailed)
+        }
+        XCTAssertEqual(staleBridge.currentEffort, "Medium", "Must not mutate effort on the previous model")
     }
 
     func testDriverStepEffortUpAndEdge() throws {
