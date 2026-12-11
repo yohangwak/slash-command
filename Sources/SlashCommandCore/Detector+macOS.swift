@@ -28,11 +28,12 @@ extension Detector {
         switch bundleID {
         case ghosttyBundleID: return try ghostty()
         case orcaBundleID: return try orca(pid: frontProcess(known: frontPID, bundleID: orcaBundleID))
+        case t3CodeBundleID: return try t3Code(pid: frontProcess(known: frontPID, bundleID: t3CodeBundleID))
         case itermBundleID: return try iterm()
         case weztermBundleID: return try wezterm(frontPID: frontProcess(known: frontPID, bundleID: weztermBundleID))
         case kittyBundleID: return try kitty(frontPID: frontProcess(known: frontPID, bundleID: kittyBundleID))
         default:
-            throw SlashCommandError(loc("%@ is not supported. Press it in a Ghostty, Orca, iTerm2, WezTerm or kitty terminal.", appName), reason: .unsupportedApp)
+            throw SlashCommandError(loc("%@ is not supported. Press it in Ghostty, Orca, T3 Code, iTerm2, WezTerm or kitty.", appName), reason: .unsupportedApp)
         }
     }
 
@@ -222,6 +223,34 @@ extension Detector {
     static func orcaChatAgent(named name: String) -> Agent? {
         if name == "opencode2" { return .opencode }
         return Agent(rawValue: name)
+    }
+
+    // MARK: T3 Code
+
+    /// Passively inspects T3 Code's frontmost window without clicking or opening the model picker.
+    /// The returned `Target.agent` is a passive best-effort guess for `where`, `doctor`, and the menu bar;
+    /// active switching in `T3CodeChatDriver` always resolves the authoritative provider tab inside the picker.
+    public static func t3Code(pid: pid_t? = nil) throws -> Target {
+        switch T3CodeView.inspect(pid: pid) {
+        case .ready(let resolvedPID, _, let inferredAgent):
+            return Target(host: .t3CodeChat(pid: resolvedPID), agent: inferredAgent, label: "chat")
+        case .notTrusted:
+            var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to see and switch T3 Code chats. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility), reason: .needsAccessibility)
+            error.needsAccessibility = true
+            throw error
+        case .notRunning:
+            throw SlashCommandError(loc("T3 Code is not running."), reason: .noAgent)
+        case .pageNotReady:
+            throw SlashCommandError(loc("Not sent: T3 Code is still making its window readable to Slash Command. Wait a moment and press again."), reason: .screenUnreadable)
+        case .notAChat:
+            throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent)
+        case .focusedInTerminal:
+            throw SlashCommandError(loc("Not switched: T3 Code's built-in terminal is not supported. Click the chat composer to switch the chat model, or use Ghostty, Orca, iTerm2, WezTerm or kitty for terminal agents."), reason: .noAgent)
+        case .ambiguousTriggers:
+            throw SlashCommandError(loc("Not switched: T3 Code shows more than one model picker, so the active chat cannot be told apart."), reason: .targetAmbiguous)
+        case .unsupportedPicker:
+            throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
+        }
     }
 
 }

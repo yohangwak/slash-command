@@ -4,6 +4,8 @@ public enum TerminalHost: Equatable, Sendable {
     case ghostty(terminalID: String)
     case orca(handle: String)
     case orcaChat(sessionID: String)
+    /// T3 Code chat composer on macOS (driven via Accessibility, zero keys).
+    case t3CodeChat(pid: Int32)
     /// tmux pane (`%3`, `session:window.pane`). `socket` is the `tmux -L` name or the `-S` path (a path if it contains `/`).
     case tmux(socket: String?, pane: String)
     /// kitty window id and remote-control socket (`unix:/path`).
@@ -20,6 +22,7 @@ public enum TerminalHost: Equatable, Sendable {
         switch self {
         case .ghostty: return "Ghostty"
         case .orca, .orcaChat: return "Orca"
+        case .t3CodeChat: return "T3 Code"
         case .tmux: return "tmux"
         case .kitty: return "kitty"
         case .wezterm: return "WezTerm"
@@ -84,7 +87,8 @@ public enum Detector {
     public static let itermBundleID = "com.googlecode.iterm2"
     public static let ghosttyBundleID = "com.mitchellh.ghostty"
     public static let orcaBundleID = "com.stablyai.orca"
-    public static let supportedBundleIDs: Set<String> = [ghosttyBundleID, orcaBundleID, itermBundleID, weztermBundleID, kittyBundleID]
+    public static let t3CodeBundleID = "com.t3tools.t3code"
+    public static let supportedBundleIDs: Set<String> = [ghosttyBundleID, orcaBundleID, t3CodeBundleID, itermBundleID, weztermBundleID, kittyBundleID]
 
     /// The agent whose input box is «visible» on screen. nil if it cannot be narrowed to one (both visible or neither visible).
     static func agent(onScreen lines: [String]) -> Agent? {

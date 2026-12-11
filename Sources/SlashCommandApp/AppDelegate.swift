@@ -75,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let orca = NSRunningApplication.runningApplications(withBundleIdentifier: Detector.orcaBundleID).first {
             prepareOrca(pid: orca.processIdentifier)
         }
+        if let t3 = NSRunningApplication.runningApplications(withBundleIdentifier: Detector.t3CodeBundleID).first {
+            prepareT3Code(pid: t3.processIdentifier)
+        }
         // The first time only: if Accessibility is off, first show the window that has the permission row (after that it is opened from the menu).
         if !Permissions.accessibility, !UserDefaults.standard.bool(forKey: "permissionsIntroShown") {
             UserDefaults.standard.set(true, forKey: "permissionsIntroShown")
@@ -191,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Re-learn each time a terminal comes to the front — so the value is ready before the menu is opened.
         refreshAutomation()
         if let app, app.bundleIdentifier == Detector.orcaBundleID { prepareOrca(pid: app.processIdentifier) }
+        if let app, app.bundleIdentifier == Detector.t3CodeBundleID { prepareT3Code(pid: app.processIdentifier) }
     }
 
     /// Orca makes its tabs readable up to a minute after it is first asked (`OrcaView.StripReading.pageNotReady`): ask as soon as it
@@ -201,6 +205,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard GhosttyScreen.trusted() else { return }
         orcaRequest += 1
         askOrca(pid: pid, request: orcaRequest, attempt: 1)
+    }
+
+    private func prepareT3Code(pid: pid_t) {
+        guard GhosttyScreen.trusted() else { return }
+        orcaPreparing.async {
+            _ = T3CodeView.prepare(pid: pid)
+        }
     }
 
     private func askOrca(pid: pid_t, request: Int, attempt: Int) {
@@ -690,7 +701,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var usable = true
         switch front {
         case .unsupported:
-            headerItem?.title = loc("Works in Ghostty, Orca, iTerm2, WezTerm and kitty")
+            headerItem?.title = loc("Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty")
             usable = false
         case .checking(let appName):
             headerItem?.title = appName

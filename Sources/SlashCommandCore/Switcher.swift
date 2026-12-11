@@ -59,6 +59,7 @@ public struct SwitchResult: Equatable, Sendable {
 
     public var logSummary: String {
         if case .orcaChat = target.host { return "Orca chat options verified" }
+        if case .t3CodeChat = target.host { return "T3 Code chat options verified" }
         return summary
     }
 
@@ -262,7 +263,7 @@ public struct Switcher {
                 return LaggingIO(base: io, lagMs: lag)
             }
             return io
-        case .orcaChat:
+        case .orcaChat, .t3CodeChat:
             throw SlashCommandError(unreadable(target.host), reason: .unsupportedApp)
         case .tmux(let socket, let pane):
             guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found."), reason: .ioFailed) }
@@ -307,6 +308,8 @@ public struct Switcher {
             return loc("Not switched: could not read the Orca terminal screen.")
         case .orcaChat:
             return loc("Terminal screen and keyboard operations are not supported in Orca chats.")
+        case .t3CodeChat:
+            return loc("Terminal screen and keyboard operations are not supported in T3 Code chats.")
         case .tmux, .kitty, .wezterm, .iterm:
             return loc("Not switched: could not read the %@ screen. Check that the target is still there.", host.appName)
         }
@@ -409,6 +412,25 @@ public struct Switcher {
                 throw error.target == nil ? error.with(target: target) : error
             }
         }
+        if case .t3CodeChat(let pid) = target.host {
+            #if os(macOS)
+            do {
+                guard slot >= 1, slot <= config.slots.count else {
+                    throw SlashCommandError(loc("There is no preset %@ (there are %@).", slot, config.slots.count), reason: .presetInvalid)
+                }
+                let switched = try T3CodeView.makeDriver(pid: pid).apply { authoritativeAgent in
+                    try self.preset(slot: slot, agent: authoritativeAgent, requiresModel: false)
+                }
+                let finalTarget = Target(host: target.host, agent: switched.agent, label: target.label)
+                return SwitchResult(target: finalTarget, slotName: config.slots[slot - 1].name, preset: switched.preset,
+                                    warning: nil, confirmations: switched.outcome.confirmations, pendingRestore: nil, chatOutcome: switched.outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
+            }
+            #else
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
+            #endif
+        }
         let chosenSlot: Slot
         let chosenPreset: AgentPreset
         let raw: TerminalIO
@@ -454,6 +476,21 @@ public struct Switcher {
             } catch let error as SlashCommandError {
                 throw error.target == nil ? error.with(target: target) : error
             }
+        }
+        if case .t3CodeChat(let pid) = target.host {
+            #if os(macOS)
+            do {
+                let stepped = try T3CodeView.makeDriver(pid: pid).stepEffort(up: up)
+                let finalTarget = Target(host: target.host, agent: stepped.agent, label: target.label)
+                let preset = AgentPreset(model: stepped.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
+                return SwitchResult(target: finalTarget, slotName: "", preset: preset,
+                                    warning: nil, confirmations: stepped.outcome.confirmations, pendingRestore: nil, chatOutcome: stepped.outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
+            }
+            #else
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
+            #endif
         }
         let raw: TerminalIO
         do {

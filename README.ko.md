@@ -12,7 +12,7 @@
 Slash Command 는 macOS 메뉴 막대 앱이자 Windows 트레이 앱입니다. 터미널에서 **⌥⌘1 … ⌥⌘9**(Windows 에서는 **Shift+Alt+1 … 9**) 를 누르면 맨 앞 세션의 에이전트가 그 번호 프리셋의 **모델 + effort** 로 바뀝니다. **⌥⌘=** 와 **⌥⌘-** 는 effort 만 한 단계 올리고 내립니다.
 
 **Claude Code, Codex, Grok, Antigravity, OpenCode** 를 macOS 에서는 **Ghostty, Orca, iTerm2, WezTerm, kitty**, Windows 에서는 **Windows Terminal, WezTerm, Orca(1.4.254 이하)** 에서 지원합니다.
-macOS 에서는 Orca 의 채팅 UI 에서도 다섯 에이전트(Claude Code, Codex, Grok, Antigravity, OpenCode)를 모두 지원합니다.
+macOS 에서는 **Orca 채팅 UI** 와 **T3 Code 채팅 UI** 에서도 다섯 에이전트(Claude Code, Codex, Grok, Antigravity, OpenCode)를 모두 지원합니다.
 
 - **키 한 번.** `/model` 을 치고, 행을 찾고, effort 를 맞추는 일을 대신합니다.
 - **대화 도중에도 됩니다.** 쓰던 글은 입력창에 그대로 남습니다.
@@ -43,10 +43,10 @@ brew install --cask yohangwak/tap/slash-command
 
 | 권한 | 쓰는 곳 |
 |---|---|
-| **손쉬운 사용** (macOS 27 에서는 *기기 제어 및 데이터 접근* 목록) | Ghostty 화면 읽기, Orca 에서 화면에 보이는 탭 알기, iTerm2 의 입력 방송(Broadcast Input)이 꺼져 있는지 확인 |
+| **손쉬운 사용** (macOS 27 에서는 *기기 제어 및 데이터 접근* 목록) | Ghostty 화면 읽기, Orca 에서 화면에 보이는 탭 알기, T3 Code 채팅 전환, iTerm2 의 입력 방송(Broadcast Input)이 꺼져 있는지 확인 |
 | **자동화** (Slash Command → Ghostty, Slash Command → iTerm2) | 터미널에 글자 넣기. 그 터미널에서 단축키를 처음 누를 때 macOS 가 묻습니다 |
 
-WezTerm 과 kitty 는 둘 다 필요 없고, Orca 는 손쉬운 사용만 필요합니다. kitty 는 원격 제어를 켜야 합니다. 자세한 것은 [Terminals](docs/terminals.md)를 보세요.
+WezTerm 과 kitty 는 둘 다 필요 없고, Orca 와 T3 Code 는 손쉬운 사용만 필요합니다. kitty 는 원격 제어를 켜야 합니다. 자세한 것은 [Terminals](docs/terminals.md)를 보세요.
 
 로그인할 때 자동으로 띄우려면 설정의 **일반** 에서 **로그인할 때 실행** 을 켭니다.
 
@@ -133,6 +133,7 @@ slashcommand run 2 claude      # 프리셋 2 로 새 세션을 엽니다
 |---|---|
 | Ghostty | 손쉬운 사용과 자동화가 필요합니다. Ghostty 안의 tmux 는 Ghostty 1.4 가 필요합니다 |
 | Orca | 손쉬운 사용(화면에 보이는 탭을 알기 위해). 사이드바를 켜 두세요 |
+| T3 Code | 채팅 UI 전용. 손쉬운 사용만 필요(키 입력 없음). 내장 터미널 서랍은 미지원 |
 | iTerm2 | 자동화가 필요하고, 입력 방송 확인에 손쉬운 사용이 필요합니다 |
 | WezTerm | 설정할 것 없음 |
 | kitty | 먼저 원격 제어를 켭니다 |
