@@ -18,6 +18,8 @@ public protocol TerminalIO {
     func snapshot() -> ScreenSnapshot?
     /// The most the screen read can lag behind the real one (ms). 0 means the screen at the moment of reading.
     var screenLagMs: Int { get }
+    /// Estimated milliseconds until the next screen read can reflect newly drawn content (0 when reads are immediate or cache has already expired).
+    var nextFreshReadMs: Int { get }
     /// A screen that is not stale. A terminal that can be stale waits and reads until fresh content is guaranteed.
     func freshSnapshot() -> ScreenSnapshot?
 }
@@ -42,6 +44,7 @@ public extension TerminalIO {
     }
 
     var screenLagMs: Int { 0 }
+    var nextFreshReadMs: Int { 0 }
 
     func freshSnapshot() -> ScreenSnapshot? { snapshot() }
 }

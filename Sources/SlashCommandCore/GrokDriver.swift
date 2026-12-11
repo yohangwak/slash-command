@@ -40,6 +40,13 @@ public enum GrokScreen {
 
     static let placeholders: Set<String> = ["Build anything"]
 
+    /// Shortcut hints shown at the bottom of Grok's input box (1.x–2.0.9 used `Ctrl+x:shortcuts`; 2.0.15 uses `Ctrl+.:shortcuts`).
+    static let shortcutHints = ["Ctrl+x:shortcuts", "Ctrl+.:shortcuts"]
+
+    static func hasShortcutHint(_ footer: String) -> Bool {
+        shortcutHints.contains { footer.contains($0) }
+    }
+
     /// The hint-line slot of a just-opened session: one release channel marker (`[stable]`); in a short window the version precedes it (`Grok Build  1.0.50 [stable]`).
     static func isChannelTag(_ footer: String) -> Bool {
         footer.range(of: "^(Grok Build +[0-9][^ ]* +)?\\[[a-z0-9-]+\\]$", options: .regularExpression) != nil
@@ -49,7 +56,7 @@ public enum GrokScreen {
     public static func box(_ screen: [String]) -> Box? {
         var lines = screen.map { $0.trimmingCharacters(in: .whitespaces) }
         while lines.last?.isEmpty == true { lines.removeLast() }
-        guard lines.count >= 3, let footer = lines.last, footer.contains("Ctrl+x:shortcuts") || isChannelTag(footer) else { return nil }
+        guard lines.count >= 3, let footer = lines.last, hasShortcutHint(footer) || isChannelTag(footer) else { return nil }
         lines.removeLast()
         while lines.last?.isEmpty == true { lines.removeLast() }
         guard lines.count >= 2, let bottom = lines.last, bottom.hasPrefix("╰"), bottom.hasSuffix("╯") else { return nil }
@@ -152,7 +159,7 @@ public enum GrokScreen {
     public static func idle(_ screen: [String]) -> Bool {
         guard let box = box(screen), !working(screen) else { return false }
         let footer = hint(box.footer)
-        let known = footer == "Shift+Tab:mode │ Ctrl+x:shortcuts" || footer == "Ctrl+x:shortcuts"
+        let known = shortcutHints.contains { footer == "Shift+Tab:mode │ \($0)" || footer == $0 }
             || (footer.hasPrefix("Space:prompt") && !footer.contains("cancel")) || isChannelTag(box.footer.trimmingCharacters(in: .whitespaces))
         return known && (box.input.isEmpty || placeholders.contains(box.input))
     }
