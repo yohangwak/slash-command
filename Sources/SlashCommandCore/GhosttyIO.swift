@@ -104,6 +104,7 @@ public struct GhosttyIO: TerminalIO {
     /// Ghostty gives back the same on-screen text via accessibility for 0.5 s after it last gave it out
     /// (measured 2026-10-06: text changed right after a read shows up only 507 ms later, and after a 0.7 s pause it shows immediately).
     public var screenLagMs: Int { GhosttyScreen.cacheMs }
+    public var nextFreshReadMs: Int { GhosttyScreen.remainingCacheMs() }
 
     /// The screen read through accessibility is that of "the focused terminal in Ghostty". Checks that it is the target terminal.
     /// (2026-10-06: when the user moved to their own window behind the test window, the screen of that non-target window was read.)

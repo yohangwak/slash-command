@@ -205,6 +205,7 @@ public final class GuardedIO: TerminalIO {
     }
 
     public var screenLagMs: Int { base.screenLagMs }
+    public var nextFreshReadMs: Int { base.nextFreshReadMs }
 
     public func freshSnapshot() -> ScreenSnapshot? {
         let snap = base.freshSnapshot()

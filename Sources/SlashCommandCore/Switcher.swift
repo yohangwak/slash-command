@@ -110,6 +110,7 @@ struct TracingIO: TerminalIO {
     func draft() -> String? { let r = base.draft(); trace.mark("read draft"); return r }
     func snapshot() -> ScreenSnapshot? { let r = base.snapshot(); trace.mark("read"); return r }
     var screenLagMs: Int { base.screenLagMs }
+    var nextFreshReadMs: Int { base.nextFreshReadMs }
     var lastFailure: String? { base.lastFailure }
     func freshSnapshot() -> ScreenSnapshot? { let r = base.freshSnapshot(); trace.mark("fresh read"); return r }
 }
@@ -132,6 +133,7 @@ final class WriteCountingIO: TerminalIO {
     func draft() -> String? { base.draft() }
     func snapshot() -> ScreenSnapshot? { base.snapshot() }
     var screenLagMs: Int { base.screenLagMs }
+    var nextFreshReadMs: Int { base.nextFreshReadMs }
     var lastFailure: String? { base.lastFailure }
     func freshSnapshot() -> ScreenSnapshot? { base.freshSnapshot() }
 }
@@ -590,10 +592,15 @@ public struct Runner {
         var typedCommand: String?
         // The step `stepEffort` moved to. Used to accept a confirmation dialog only when it asks about «that step».
         var stepped: String?
+        // True right after `waitForStamp` confirmed the result on a fresh screen with no keys sent since,
+        // so an immediately following `expectInput(fresh: true)` does not wait another full cache cycle.
+        var screenIsFresh = false
         func wanted(_ values: [String]) -> [String] {
             values.compactMap { $0 == Step.steppedEffort ? stepped : $0 }
         }
         steps: for step in steps {
+            let previousStepReadFresh = screenIsFresh
+            screenIsFresh = false
             if let reason = io.lastFailure { throw SlashCommandError(reason, reason: .targetMoved) }
             switch step {
             case .text(let text):
@@ -663,14 +670,17 @@ public struct Runner {
                                                    armedStamp: armedStamp, armedLines: armedLines,
                                                    timeoutMs: timeoutMs, failure: failure) {
                         confirmations.append(seen)
+                        screenIsFresh = true
                     } else {
                         unseen.append((prefix, typedCommand))
+                        screenIsFresh = false
                     }
                 } else {
                     let found = try waitForResult(prefix: prefix, command: command, acceptSwitchTo: wanted(acceptSwitchTo),
                                                   armedStamp: armedStamp, armedLines: armedLines,
                                                   timeoutMs: timeoutMs, failure: failure)
                     confirmations.append(found.result)
+                    screenIsFresh = false
                 }
             case .selectRow(let label, let via, let timeoutMs, let abort, let failure):
                 if try !selectRow(label: label, via: via, timeoutMs: timeoutMs) {
@@ -711,7 +721,8 @@ public struct Runner {
                     throw error
                 }
             case .expectInput(let agent, let acceptSwitchTo, let fresh, let timeoutMs, let abort, let failure):
-                switch try waitForInput(agent: agent, acceptSwitchTo: wanted(acceptSwitchTo), fresh: fresh, timeoutMs: timeoutMs) {
+                let needFresh = fresh && !previousStepReadFresh
+                switch try waitForInput(agent: agent, acceptSwitchTo: wanted(acceptSwitchTo), fresh: needFresh, timeoutMs: timeoutMs) {
                 case .ready:
                     break
                 case .declined:
@@ -991,9 +1002,11 @@ public struct Runner {
             }
             if condition(lines) { return true }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
-            if max(real, simulated) >= timeoutMs { return false }
-            sleep(Runner.pollMs)
-            simulated += Runner.pollMs
+            let elapsed = max(real, simulated)
+            if elapsed >= timeoutMs { return false }
+            let delay = min(max(Runner.pollMs, io.nextFreshReadMs), max(1, timeoutMs - elapsed))
+            sleep(delay)
+            simulated += delay
         }
     }
 
@@ -1309,9 +1322,11 @@ public struct Runner {
             // If the confirmation dialog went away and the picker is visible again, the user chose "No, go back".
             if awaiting, asking == nil, Picker.isOpen(snap.lines) { return .declined }
             let real = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
-            if max(real, simulated) >= deadline { return .timedOut }
-            sleep(Runner.pollMs)
-            simulated += Runner.pollMs
+            let elapsed = max(real, simulated)
+            if elapsed >= deadline { return .timedOut }
+            let delay = min(max(Runner.pollMs, io.nextFreshReadMs), max(1, deadline - elapsed))
+            sleep(delay)
+            simulated += delay
         }
     }
 

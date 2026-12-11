@@ -2,6 +2,18 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.7
+
+- **Grok 2.0.15 switching fix**: recognise Grok 2.0.15's updated bottom hint `Ctrl+.:shortcuts` alongside `Ctrl+x:shortcuts` in `GrokScreen.box` and `GrokScreen.idle` so switching works cleanly in Ghostty and other terminals instead of failing after typing `/model …`.
+- **Ghostty 1.4 responsiveness & hang prevention**:
+  - Pace Ghostty polling loops (`poll` and `waitForInput`) using an estimated AX cache expiry while keeping `waitUntilFresh()` conservative on the latest read, reducing AppleScript focus checks by ~60–70% without relaxing stale-screen safety.
+  - Skip the redundant 520 ms fresh-screen wait in Claude Code's command flow only when the immediately preceding `waitForStamp` step already confirmed the command result on a fresh screen (~0.68 s faster when the defaults file mtime does not change).
+  - Guard `GhosttyScreen` AX traversal against self-referential `AXApplication` cycles (observed when macOS returns `AXApplication` for `AXFocusedWindow` during display sleep / focus transitions) with role filtering, depth-aware visited tracking, and a fail-closed node budget.
+  - Documented Ghostty's 0.5 s AX cache and the `tmux` inside Ghostty 1.4 fast path (~0.4 s) in [docs/terminals.md](docs/terminals.md).
+- **Verified versions & safety fixes**:
+  - Verified live on `Mac-Home-2` across Ghostty 1.4.0 (direct and tmux) and added **Claude Code 2.1.341, 2.1.345** and **Codex 0.175.0** to `testedVersions`.
+  - Claude Code command confirmation now requires the input box to hold only the single command line (blocking Enter when extra draft or blank lines remain below it), and OpenCode post-choice failures report accurately instead of `Nothing was changed` when the session already moved to the new model (#93).
+
 ## 1.0.6
 
 - **macOS menu bar UX**:
