@@ -48,7 +48,7 @@ public enum T3CodeView {
                 if trigger.triggerCount == 0 { return .notAChat }
                 if trigger.triggerCount > 1 { return .ambiguousTriggers }
                 guard trigger.enabled != nil, trigger.expanded != nil else { return .unreadable }
-                guard let info = T3CodeChat.parseTriggerDescription(trigger.description) else { return .unsupportedPicker }
+                guard let info = T3CodeChat.parseTriggerDescription(trigger.description, visibleLabel: trigger.visibleLabel) else { return .unsupportedPicker }
                 return .ready(pid: resolvedPID, route: route, trigger: info, inferredAgent: T3CodeChat.inferAgent(fromTriggerModel: info.modelDisplay))
             case .pageNotReady:
                 sawWindowWithoutWebArea = true
@@ -130,20 +130,24 @@ final class T3CodeAXBridge: T3CodeChatBridge {
         }
 
         let description: String
+        let visibleLabel: String?
         let expanded: Bool?
         let enabled: Bool?
         if let trigger = scan.triggers.first, scan.triggers.count == 1 {
             description = (stringAttribute(trigger, "AXDescription") ?? stringAttribute(trigger, "AXTitle") ?? "")
+            visibleLabel = firstStaticText(under: trigger)
             expanded = boolAttribute(trigger, "AXExpanded")
             enabled = boolAttribute(trigger, "AXEnabled")
         } else {
             description = ""
+            visibleLabel = nil
             expanded = nil
             enabled = nil
         }
 
         return .ready(T3CodeChat.TriggerSnapshot(
             description: description,
+            visibleLabel: visibleLabel,
             expanded: expanded,
             enabled: enabled,
             url: url,
@@ -174,11 +178,8 @@ final class T3CodeAXBridge: T3CodeChatBridge {
 
         var providerElements: [AXUIElement] = []
         var providers: [T3CodeChat.ProviderTab] = []
-        var rowElements: [AXUIElement] = []
-        var rows: [T3CodeChat.ModelRow] = []
-        var effortElements: [AXUIElement] = []
-        var efforts: [T3CodeChat.EffortOption] = []
-        var hasEffortGroup = false
+        var rawRowItems: [(element: AXUIElement, rawValue: String, selected: Bool, isExpandable: Bool, isCollapsible: Bool, favLabel: String?)] = []
+        var effortGroups: [(label: String, elements: [AXUIElement], options: [T3CodeChat.EffortOption])] = []
 
         var seen: Set<Node> = [Node(appElement)]
         var visited = 0
@@ -226,8 +227,15 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                             ?? nonEmpty(stringAttribute(child, "AXDescription"))
                             ?? ""
                         if !raw.isEmpty {
-                            rowElements.append(child)
-                            rows.append(T3CodeChat.parseModelRow(rawValue: raw, selected: selectedAttr ?? false))
+                            let rowChildren = children(of: child)
+                            let favButton = rowChildren.first { stringAttribute($0, "AXRole") == "AXButton" }
+                            let favLabel = favButton.flatMap { nonEmpty(stringAttribute($0, "AXDescription")) ?? nonEmpty(stringAttribute($0, "AXTitle")) }
+                            // Disclosure rows (`Show more` / `Show less` in any locale) have no favorite button and no `" , "` provider separator.
+                            let expandedAttr = boolAttribute(child, "AXExpanded")
+                            let isDisclosure = favButton == nil && !raw.contains(" , ")
+                            let isExpandable = isDisclosure && expandedAttr == false
+                            let isCollapsible = isDisclosure && expandedAttr == true
+                            rawRowItems.append((child, raw, selectedAttr ?? false, isExpandable, isCollapsible, favLabel))
                         }
                         continue
                     }
@@ -235,9 +243,8 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                     let label = nonEmpty(stringAttribute(child, "AXTitle"))
                         ?? nonEmpty(stringAttribute(child, "AXDescription"))
                         ?? ""
-                    if label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("show more") {
-                        rowElements.append(child)
-                        rows.append(T3CodeChat.parseModelRow(rawValue: label, selected: false))
+                    if !label.isEmpty, boolAttribute(child, "AXExpanded") == false {
+                        rawRowItems.append((child, label, false, true, false, nil))
                     }
                     continue
                 }
@@ -246,7 +253,8 @@ final class T3CodeAXBridge: T3CodeChatBridge {
             }
         }
 
-        func collectEfforts(under group: AXUIElement, depth: Int) {
+        func collectEfforts(under group: AXUIElement, depth: Int,
+                            elements: inout [AXUIElement], options: inout [T3CodeChat.EffortOption]) {
             guard depth <= maxDepth else { return }
             if visited >= maxNodes { cut = true; return }
             let node = Node(group)
@@ -262,11 +270,11 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                     let selected = intAttribute(child, "AXValue") == 1
                     let enabled = boolAttribute(child, "AXEnabled")
                     if !clean.isEmpty {
-                        effortElements.append(child)
-                        efforts.append(T3CodeChat.EffortOption(rawTitle: raw, label: clean, selected: selected, enabled: enabled))
+                        elements.append(child)
+                        options.append(T3CodeChat.EffortOption(rawTitle: raw, label: clean, selected: selected, enabled: enabled))
                     }
                 } else {
-                    collectEfforts(under: child, depth: depth + 1)
+                    collectEfforts(under: child, depth: depth + 1, elements: &elements, options: &options)
                     if cut { return }
                 }
             }
@@ -280,15 +288,12 @@ final class T3CodeAXBridge: T3CodeChatBridge {
             visited += 1
 
             let role = stringAttribute(element, "AXRole") ?? ""
-            if role == "AXToolbar" {
-                let label = (stringAttribute(element, "AXDescription") ?? stringAttribute(element, "AXTitle") ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if label == "providers" {
-                    seen.remove(node)
-                    collectProviders(under: element, depth: depth)
-                    return
-                }
-            } else if role == "AXList" {
+            // Match the provider sidebar toolbar structurally (locale-independent: T3 Code translates "Providers").
+            if role == "AXToolbar", providers.isEmpty {
+                seen.remove(node)
+                collectProviders(under: element, depth: depth)
+                return
+            } else if role == "AXList", rawRowItems.isEmpty {
                 seen.remove(node)
                 collectRows(under: element, depth: depth)
                 return
@@ -296,12 +301,14 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                 let label = nonEmpty(stringAttribute(element, "AXDescription"))
                     ?? nonEmpty(stringAttribute(element, "AXTitle"))
                     ?? ""
-                if T3CodeChat.isEffortRadioGroup(label: label) {
-                    hasEffortGroup = true
-                    seen.remove(node)
-                    collectEfforts(under: element, depth: depth)
-                    return
+                seen.remove(node)
+                var elems: [AXUIElement] = []
+                var opts: [T3CodeChat.EffortOption] = []
+                collectEfforts(under: element, depth: depth, elements: &elems, options: &opts)
+                if !opts.isEmpty {
+                    effortGroups.append((label, elems, opts))
                 }
+                return
             }
             for child in children(of: element) {
                 walkDialog(child, depth: depth + 1)
@@ -311,10 +318,34 @@ final class T3CodeAXBridge: T3CodeChatBridge {
 
         walkDialog(dialog, depth: 0)
         guard !cut else { return nil }
+
+        let activeTabLabel = providers.first(where: \.selected)?.label
+        let rowElements = rawRowItems.map(\.element)
+        let rows = rawRowItems.map { item in
+            T3CodeChat.parseModelRow(
+                rawValue: item.rawValue,
+                selected: item.selected,
+                isExpandable: item.isExpandable,
+                isCollapsible: item.isCollapsible,
+                favoriteButtonLabel: item.favLabel,
+                activeProviderLabel: activeTabLabel
+            )
+        }
+
+        // Select the effort radio group (locale-independent: matches localized effort group names OR effort level labels,
+        // never confusing a secondary radio group like Service Tier Standard/Fast).
+        let chosenEffortGroup = effortGroups.first { T3CodeChat.isEffortRadioGroup(label: $0.label) }
+            ?? effortGroups.first { T3CodeChat.looksLikeEffortOptions($0.options) }
+
         cachedProviders = providerElements
         cachedRows = rowElements
-        cachedEfforts = effortElements
-        return T3CodeChat.DialogSnapshot(providers: providers, rows: rows, efforts: efforts, hasEffortGroup: hasEffortGroup)
+        cachedEfforts = chosenEffortGroup?.elements ?? []
+        return T3CodeChat.DialogSnapshot(
+            providers: providers,
+            rows: rows,
+            efforts: chosenEffortGroup?.options ?? [],
+            hasEffortGroup: chosenEffortGroup != nil
+        )
     }
 
     func pressProvider(index: Int) -> Bool {
@@ -356,6 +387,17 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                 }
             }
             level = next
+        }
+        return nil
+    }
+
+    private func firstStaticText(under element: AXUIElement) -> String? {
+        for child in children(of: element) {
+            let role = stringAttribute(child, "AXRole") ?? ""
+            if role == "AXStaticText", let text = nonEmpty(stringAttribute(child, "AXValue")) {
+                return text
+            }
+            if let nested = firstStaticText(under: child) { return nested }
         }
         return nil
     }

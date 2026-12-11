@@ -13,6 +13,9 @@ public enum T3CodeChat {
     /// Snapshot of the composer model picker trigger and window state, read passively through Accessibility.
     public struct TriggerSnapshot: Equatable, Sendable {
         public let description: String
+        /// Visible label text inside the trigger button (`<span data-chat-provider-model-picker-label>`).
+        /// In compare drafts this holds comma-separated models (`"Model A, Model B"` or `"Model A, Model B, 1 more"`).
+        public let visibleLabel: String?
         /// `nil` when `AXExpanded` could not be read (treated as unreadable, fail closed).
         public let expanded: Bool?
         /// `nil` when `AXEnabled` could not be read (treated as unreadable, fail closed).
@@ -27,10 +30,11 @@ public enum T3CodeChat {
         /// True when the pinned window is no longer the frontmost/main window.
         public let windowChanged: Bool
 
-        public init(description: String, expanded: Bool?, enabled: Bool?, url: String?,
+        public init(description: String, visibleLabel: String? = nil, expanded: Bool?, enabled: Bool?, url: String?,
                     focusState: FocusState, triggerCount: Int, hasOpenDialog: Bool,
                     scanCut: Bool = false, windowChanged: Bool = false) {
             self.description = description
+            self.visibleLabel = visibleLabel
             self.expanded = expanded
             self.enabled = enabled
             self.url = url
@@ -62,16 +66,20 @@ public enum T3CodeChat {
     public struct ModelRow: Equatable, Sendable {
         public let rawValue: String
         public let displayName: String
+        /// Provider instance name rendered after the comma (`", OpenCode"`, `", Claude"`, `", Codex"`).
         public let providerLabel: String?
+        /// Optional backend / sub-provider badge rendered after the provider name (e.g. `"DeepSeek"` or `"OpenRouter"` under OpenCode).
+        public let backendLabel: String?
         public let selected: Bool
         public let isShowMore: Bool
         public let unavailable: Bool
 
         public init(rawValue: String, displayName: String, providerLabel: String?,
-                    selected: Bool, isShowMore: Bool, unavailable: Bool = false) {
+                    backendLabel: String? = nil, selected: Bool, isShowMore: Bool, unavailable: Bool = false) {
             self.rawValue = rawValue
             self.displayName = displayName
             self.providerLabel = providerLabel
+            self.backendLabel = backendLabel
             self.selected = selected
             self.isShowMore = isShowMore
             self.unavailable = unavailable
@@ -118,6 +126,90 @@ public enum T3CodeChat {
         case atEdge(String)
     }
 
+    // MARK: - T3 Code 0.1.15 Localized Labels (all 11 shipped locales: de, en, es, fr, ja, ko, pl, pt-BR, ru, sv, zh)
+
+    private static let chooseModelsLabels: Set<String> = [
+        "choose models", "choisir des modèles", "elegir modelos", "escolher modelos",
+        "modelle wählen", "välj modeller", "wybierz modele", "выберите модели",
+        "モデルを選択", "选择模型", "모델 선택",
+    ]
+
+    private static let favoritesLabels: Set<String> = [
+        "favorites", "favoris", "favoriten", "favoriter", "favoritos", "ulubione",
+        "избранное", "お気に入り", "收藏", "즐겨찾기",
+    ]
+
+    private static let showMoreLabels: Set<String> = [
+        "show more", "afficher plus", "mehr anzeigen", "mostrar mais", "mostrar más",
+        "pokaż więcej", "visa fler", "visa mer", "показать больше", "показать ещё",
+        "さらに表示", "显示更多", "더 보기",
+    ]
+
+    private static let showLessLabels: Set<String> = [
+        "show less", "show fewer", "afficher moins", "mostrar menos", "pokaż mniej",
+        "visa färre", "visa mindre", "weniger anzeigen", "показать меньше", "свернуть",
+        "收起", "表示を減らす", "간략히 보기",
+    ]
+
+    private static let effortGroupLabels: Set<String> = [
+        "reasoning", "reasoning effort", "effort", "thinking", "thought level",
+        // de
+        "denken", "denkaufwand", "aufwand", "denkmodus",
+        // es
+        "razonamiento", "esfuerzo de razonamiento", "esfuerzo",
+        // fr
+        "raisonnement", "effort de raisonnement", "réflexion",
+        // ja
+        "推論", "推論レベル", "思考",
+        // ko
+        "추론", "추론 수준", "사고",
+        // pl
+        "rozumowanie", "wysiłek rozumowania", "wysiłek", "myślenie",
+        // pt-BR
+        "raciocínio", "esforço de raciocínio", "esforço",
+        // ru
+        "рассуждение", "усилие рассуждения", "усилие",
+        // sv
+        "resonemang", "resonemangsnivå", "ansträngning", "tänkande",
+        // zh
+        "推理", "推理强度", "思考",
+    ]
+
+    private static let defaultBadgeSuffixes: [String] = [
+        "Default", "Domyślne", "Domyślny", "Padrão", "Par défaut",
+        "Predeterminada", "Predeterminado", "Standard", "По умолчанию",
+        "デフォルト", "默认", "기본값", "기본",
+    ]
+
+    private static let unavailableBadgeSuffixes: [String] = [
+        "Unavailable", "Indisponible", "Indisponível", "Inte tillgänglig", "Inte tillgängligt",
+        "Nicht verfügbar", "Niedostępne", "Niedostępny", "No disponible",
+        "Недоступен", "Недоступна", "Недоступно", "不可用", "利用不可", "사용할 수 없음", "이용 불가",
+    ]
+
+    private static let newBadgeSuffixes: [String] = [
+        "New", "Neu", "Nouveau", "Novo", "Nowy", "Nuevo", "Ny", "Новая", "新", "新規", "신규",
+    ]
+
+    private static let canonicalEffortAliases: [String: String] = {
+        var map: [String: String] = [:]
+        func register(_ canonical: String, _ labels: [String]) {
+            for label in labels {
+                map[normalizedKey(label)] = canonical
+            }
+        }
+        register("none", ["None", "Aucun", "Aucune", "Brak", "Inga", "Ingen", "Keine", "Keins", "Nadie", "Nenhum", "Nenhuma", "Niemand", "Ninguna", "Ninguno", "Ninguém", "Personne", "Нет", "Ничего", "なし", "无", "없음"])
+        register("off", ["Off", "Aus", "Av", "Desactivado", "Desativadas", "Desativado", "Desligado", "Désactivé", "Wył.", "Wyłączona", "Wyłączone", "Wyłączony", "Éteint", "Выкл.", "オフ", "关闭", "꺼짐", "끔"])
+        register("minimal", ["Minimal", "Minimalny", "Mínimo", "Минимальный", "最低", "最小", "최소"])
+        register("low", ["Low", "Baixo", "Bajo", "Faible", "Låg", "Niedrig", "Niski", "Низкий", "低", "낮음"])
+        register("medium", ["Medium", "Medel", "Medio", "Mittel", "Moyen", "Médio", "Średni", "Средний", "中", "보통"])
+        register("high", ["High", "Alto", "Hoch", "Hög", "Wysoki", "Élevé", "Высокий", "高", "높음"])
+        register("xhigh", ["Extra High", "xhigh", "xh", "extrahigh", "Bardzo wysoki", "Extra hög", "Muito alto", "Muy alto", "Sehr hoch", "Très élevé", "Очень высокий", "极高", "超高", "매우 높음"])
+        register("max", ["Max", "Max.", "Maks", "Maks.", "Máx.", "Máximo", "Макс.", "Максимальный", "最大", "최대"])
+        register("ultra", ["Ultra"])
+        return map
+    }()
+
     /// Non-chat routes in T3 Code that may still contain a `ProviderModelPicker` (such as settings) or no chat composer.
     private static let nonThreadFirstSegments: Set<String> = [
         "welcome", "settings", "prs", "issues", "usage", "projects", "onboarding", "login", "auth",
@@ -149,31 +241,38 @@ public enum T3CodeChat {
     }
 
     /// Parses the composer trigger button's `AXDescription` (e.g. `"GPT-6.2-Astra, High · Standard"` or `"Claude Opus 5.5, Medium"`).
-    /// Rejects empty labels and T3 Code's multi-model `"Choose models"` trigger.
-    public static func parseTriggerDescription(_ description: String) -> TriggerInfo? {
+    /// Rejects empty labels, localized `"Choose models"` labels, and multi-model compare triggers (whose visible label joins models with `", "`).
+    public static func parseTriggerDescription(_ description: String, visibleLabel: String? = nil) -> TriggerInfo? {
         let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed.lowercased() == "choose models" { return nil }
+        if chooseModelsLabels.contains(trimmed.lowercased()) { return nil }
+        if let visible = visibleLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !visible.isEmpty {
+            if chooseModelsLabels.contains(visible.lowercased()) { return nil }
+            // In compare mode (`ProviderModelPicker.tsx:261-283`), `multipleLabel` joins 2+ model names with `", "`.
+            if visible.contains(", ") { return nil }
+        }
         if let comma = trimmed.range(of: ", ") {
             let model = trimmed[..<comma.lowerBound].trimmingCharacters(in: .whitespaces)
             let detail = trimmed[comma.upperBound...].trimmingCharacters(in: .whitespaces)
             guard !model.isEmpty else { return nil }
+            // A compare draft with 3+ models has multiple `", "` separators in `allModelNames`.
+            if detail.contains(", ") { return nil }
             return TriggerInfo(modelDisplay: model, detail: detail.isEmpty ? nil : detail)
         }
         return TriggerInfo(modelDisplay: trimmed, detail: nil)
     }
 
     public static func isFavoritesTab(_ label: String) -> Bool {
-        label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "favorites"
+        favoritesLabels.contains(label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     /// Maps a T3 Code `Providers` toolbar tab name or row provider label to a Slash Command agent.
     /// Supports both standard names (`"Claude"`, `"Codex"`, `"Grok Build"`, `"Antigravity"`, `"OpenCode"`)
     /// and user-named instances whose display name starts with that provider name (e.g. `"Codex Work"`).
-    /// Returns `nil` for `"Favorites"` and unsupported providers (such as `"Pi"`, `"Muse"`, `"Kiro"`).
+    /// Returns `nil` for Favorites and unsupported providers (such as `"Pi"`, `"Muse"`, `"Kiro"`).
     public static func agent(forProviderLabel label: String) -> Agent? {
         let normalized = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalized.isEmpty, normalized != "favorites" else { return nil }
+        guard !normalized.isEmpty, !favoritesLabels.contains(normalized) else { return nil }
         let rules: [(prefixes: [String], agent: Agent)] = [
             (["claude code", "claude"], .claude),
             (["codex"], .codex),
@@ -213,47 +312,108 @@ public enum T3CodeChat {
         return .opencode
     }
 
-    /// Parses one model row's `AXValue` inside T3 Code's `AXList`, e.g. `"Claude Opus 5.5 , Claude Add to favorites ⌘1"` or `"Show more"`.
-    public static func parseModelRow(rawValue: String, selected: Bool) -> ModelRow {
+    /// Parses one model row's `AXValue` inside T3 Code's `AXList`.
+    /// Real T3 Code markup (`ModelListRow.tsx:79-120`) renders:
+    /// `"{displayName} , {providerDisplayName} [{subProvider}] [New] [Unavailable] [{favoriteButtonLabel}] [⌘N]"`.
+    /// - `isExpandable`: `true` when the AX row is a collapsed disclosure row (`Show more` in any locale).
+    /// - `favoriteButtonLabel`: exact localized label of the child favorite `AXButton`, when read from AX.
+    /// - `activeProviderLabel`: the currently selected provider tab's display name (e.g. `"OpenCode"` or `"OpenCode Work"`),
+    ///   used to separate `providerLabel` from OpenCode's trailing `backendLabel` (`subProvider`).
+    public static func parseModelRow(rawValue: String, selected: Bool,
+                                     isExpandable: Bool = false,
+                                     isCollapsible: Bool = false,
+                                     favoriteButtonLabel: String? = nil,
+                                     activeProviderLabel: String? = nil) -> ModelRow {
         var text = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased()
-        if lower.hasPrefix("show more") || lower.hasPrefix("show fewer") || lower.hasPrefix("show less") {
+        if isExpandable || showMoreLabels.contains(lower) || lower.hasPrefix("show more") {
             return ModelRow(rawValue: rawValue, displayName: text, providerLabel: nil,
-                            selected: selected, isShowMore: lower.hasPrefix("show more"))
+                            backendLabel: nil, selected: selected, isShowMore: true)
         }
-        // Strip trailing favorite action and keyboard shortcut badges (`Add to favorites ⌘1`, `Remove from favorites ⌘2`).
-        let actionMarkers = [
-            " Add to favorites", " Remove from favorites",
-            " Favorite", " Unfavorite",
-        ]
-        for marker in actionMarkers {
+        if isCollapsible || showLessLabels.contains(lower) || lower.hasPrefix("show less") || lower.hasPrefix("show fewer") {
+            return ModelRow(rawValue: rawValue, displayName: "", providerLabel: nil,
+                            backendLabel: nil, selected: false, isShowMore: false)
+        }
+
+        // Strip trailing shortcut glyphs like `⌘1` or `Ctrl+1`.
+        text = text.replacingOccurrences(of: #"\s+(?:⌘|Ctrl\+)\d+\s*$"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+
+        // Strip exact localized favorite toggle label captured from the row's child AXButton (works in all locales).
+        if let fav = favoriteButtonLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !fav.isEmpty,
+           let range = text.range(of: " " + fav, options: [.caseInsensitive, .backwards]) {
+            text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+
+        // Strip English favorite action markers for text-only fixtures / snapshots.
+        for marker in [" Add to favorites", " Remove from favorites", " Favorite", " Unfavorite"] {
             if let range = text.range(of: marker, options: [.caseInsensitive]) {
                 text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
             }
         }
-        // Strip trailing shortcut glyphs like `⌘1` or `Ctrl+1` if a row omits the favorite text.
+        // Re-strip trailing shortcut glyphs in case a favorite marker preceded them in synthetic text.
         text = text.replacingOccurrences(of: #"\s+(?:⌘|Ctrl\+)\d+\s*$"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
 
         var unavailable = false
-        if let range = text.range(of: #"\s+Unavailable$"#, options: [.regularExpression, .caseInsensitive]) {
-            unavailable = true
-            text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+        for suffix in unavailableBadgeSuffixes {
+            if let range = text.range(of: " " + suffix, options: [.caseInsensitive, .anchored, .backwards]) {
+                unavailable = true
+                text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                break
+            }
         }
-        if let range = text.range(of: #"\s+New$"#, options: [.regularExpression, .caseInsensitive]) {
-            text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+        for suffix in newBadgeSuffixes {
+            if let range = text.range(of: " " + suffix, options: [.caseInsensitive, .anchored, .backwards]) {
+                text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                break
+            }
         }
 
-        // In Favorites or provider-qualified rows, T3 Code renders `"<Model Name> , <Provider Name>"`.
         var displayName = text
         var providerLabel: String?
+        var backendLabel: String?
         if let sep = text.range(of: " , ") {
             displayName = String(text[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
             let right = String(text[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
-            if !right.isEmpty { providerLabel = right }
+            if !right.isEmpty {
+                let split = splitProviderAndBackend(right, activeProviderLabel: activeProviderLabel)
+                providerLabel = split.provider
+                backendLabel = split.backend
+            }
         }
         return ModelRow(rawValue: rawValue, displayName: displayName, providerLabel: providerLabel,
-                        selected: selected, isShowMore: false, unavailable: unavailable)
+                        backendLabel: backendLabel, selected: selected, isShowMore: false, unavailable: unavailable)
+    }
+
+    /// Separates T3 Code's `"{providerDisplayName} {subProvider}"` (e.g. `"OpenCode DeepSeek"` or `"OpenCode Work OpenRouter"`)
+    /// into `(provider, backend)`.
+    private static func splitProviderAndBackend(_ text: String, activeProviderLabel: String?) -> (provider: String?, backend: String?) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return (nil, nil) }
+
+        var prefixes: [String] = []
+        if let active = activeProviderLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !active.isEmpty, !isFavoritesTab(active) {
+            prefixes.append(active)
+        }
+        prefixes += ["OpenCode", "Claude Code", "Claude", "Codex", "Grok Build", "Grok", "Antigravity"]
+
+        let lower = trimmed.lowercased()
+        for prefix in prefixes {
+            let pLower = prefix.lowercased()
+            if lower == pLower {
+                return (trimmed, nil)
+            }
+            if lower.hasPrefix(pLower + " ") {
+                let provider = String(trimmed.prefix(prefix.count))
+                let rest = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if !rest.isEmpty {
+                    return (provider, rest)
+                }
+            }
+        }
+        return (trimmed, nil)
     }
 
     static func normalizedKey(_ text: String) -> String {
@@ -262,7 +422,7 @@ public enum T3CodeChat {
 
     /// Matches a preset's model string against the visible rows of T3 Code's model list.
     /// Handles exact display names (`"Claude Opus 5.5"`), CLI slugs (`"claude-opus-5-5"`, `"gpt-6.2-astra"`, `"grok-4.7"`),
-    /// OpenCode `"provider/model"` ids (only when the row verifies the requested provider — never silently dropping the provider),
+    /// OpenCode `"backend/model"` ids (matched against `row.backendLabel` — the real `subProvider` badge rendered after `", OpenCode"`),
     /// and Claude family aliases (`"opus"`, `"sonnet"`, `"haiku"`, `"fable"`, `"default"`).
     public static func matchModel(_ wanted: String, in rows: [ModelRow], agent: Agent) -> ModelMatch {
         let trimmed = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -270,18 +430,24 @@ public enum T3CodeChat {
         let candidates = rows.enumerated().filter { !$0.element.isShowMore && !$0.element.displayName.isEmpty && !$0.element.unavailable }
         guard !candidates.isEmpty else { return .missing }
 
-        // OpenCode `provider/model` form: exclusively verified by BOTH provider and model (never bypass via plain name normalization).
+        // OpenCode `backend/model` form: exclusively verified by BOTH backend (`subProvider`) and model.
         if agent == .opencode, let slash = trimmed.firstIndex(of: "/") {
-            let wantedProvider = normalizedKey(String(trimmed[..<slash]))
+            let wantedBackend = normalizedKey(String(trimmed[..<slash]))
             let wantedModel = normalizedKey(String(trimmed[trimmed.index(after: slash)...]))
-            guard !wantedProvider.isEmpty, !wantedModel.isEmpty else { return .missing }
-            let providerQualified = candidates.filter { row in
-                guard normalizedKey(row.element.displayName) == wantedModel,
-                      let rowProvider = row.element.providerLabel else { return false }
-                return normalizedKey(rowProvider) == wantedProvider
+            guard !wantedBackend.isEmpty, !wantedModel.isEmpty else { return .missing }
+            let qualified = candidates.filter { row in
+                guard normalizedKey(row.element.displayName) == wantedModel else { return false }
+                if let backend = row.element.backendLabel {
+                    return normalizedKey(backend) == wantedBackend
+                }
+                // Fallback only when a row has a non-instance provider label (not "OpenCode") directly after the comma.
+                if let prov = row.element.providerLabel, T3CodeChat.agent(forProviderLabel: prov) == nil {
+                    return normalizedKey(prov) == wantedBackend
+                }
+                return false
             }
-            if providerQualified.count == 1 { return .found(providerQualified[0].offset) }
-            if providerQualified.count > 1 { return .ambiguous }
+            if qualified.count == 1 { return .found(qualified[0].offset) }
+            if qualified.count > 1 { return .ambiguous }
             return .missing
         }
 
@@ -353,29 +519,34 @@ public enum T3CodeChat {
         return 0
     }
 
-    /// Whether an `AXRadioGroup`'s label identifies the reasoning/effort selector in T3 Code (`TraitsPicker.tsx`).
+    /// Whether an `AXRadioGroup`'s label identifies the reasoning/effort selector in T3 Code (`TraitsPicker.tsx`, all 11 locales).
     public static func isEffortRadioGroup(label: String) -> Bool {
-        let normalized = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return ["reasoning", "reasoning effort", "effort", "thinking", "thought level"].contains(normalized)
+        effortGroupLabels.contains(label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
-    /// Strips T3 Code's `" Default"` badge suffix from a radio button title (e.g. `"Medium Default"` → `"Medium"`).
+    /// Whether a list of radio button titles looks like T3 Code's effort levels (in any of T3 Code's 11 locales) rather than another option such as Service Tier.
+    public static func looksLikeEffortOptions(_ options: [EffortOption]) -> Bool {
+        let known: Set<String> = ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+        let hits = options.filter { known.contains(canonicalEffort($0.label)) }.count
+        return hits >= 2
+    }
+
+    /// Strips T3 Code's localized `"Default"` badge suffix from a radio button title (e.g. `"Medium Default"` → `"Medium"`, `"中 デフォルト"` → `"中"`).
     public static func cleanEffortLabel(_ raw: String) -> String {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let range = text.range(of: #"\s+Default$"#, options: [.regularExpression, .caseInsensitive]) {
-            text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+        for suffix in defaultBadgeSuffixes {
+            if let range = text.range(of: " " + suffix, options: [.caseInsensitive, .anchored, .backwards]) {
+                text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                break
+            }
         }
         return text
     }
 
+    /// Normalizes an effort label (in English or any of T3 Code's 11 shipped locales) to a canonical key (`low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `minimal`, `none`, `off`).
     public static func canonicalEffort(_ raw: String) -> String {
         let key = normalizedKey(cleanEffortLabel(raw))
-        switch key {
-        case "extrahigh", "xhigh", "xh":
-            return "xhigh"
-        default:
-            return key
-        }
+        return canonicalEffortAliases[key] ?? key
     }
 
     /// Finds the unique enabled effort option matching `wanted`.
@@ -403,8 +574,9 @@ public enum T3CodeChat {
 
     /// Verifies that the composer trigger's post-close `AXDescription` matches the exact expected model and (when set) effort token.
     /// Never uses substring matching (`"High"` never matches `"Extra High"`, `"Claude Opus 5.5"` never matches `"Claude Opus 5.5 1M"`).
-    public static func triggerReflects(description: String, modelDisplay: String, effortLabel: String?) -> Bool {
-        guard let info = parseTriggerDescription(description) else { return false }
+    public static func triggerReflects(description: String, visibleLabel: String? = nil,
+                                       modelDisplay: String, effortLabel: String?) -> Bool {
+        guard let info = parseTriggerDescription(description, visibleLabel: visibleLabel) else { return false }
         let actualModel = normalizedKey(info.modelDisplay)
         let expectedModel = normalizedKey(modelDisplay)
         guard !actualModel.isEmpty, actualModel == expectedModel else {
@@ -484,6 +656,7 @@ struct T3CodeChatDriver {
         var currentDialog = dialog
         var chosenModelDisplay: String
         var chosenModelProvider: String?
+        var chosenModelBackend: String?
         var modelWasChanged = false
         var dialogAutoClosedOnModelSelect = false
 
@@ -492,9 +665,13 @@ struct T3CodeChatDriver {
                   T3CodeChat.normalizedKey(candidate.displayName) == T3CodeChat.normalizedKey(chosenModelDisplay) else {
                 return false
             }
+            if let wantedBackend = chosenModelBackend {
+                guard let actualBackend = candidate.backendLabel else { return false }
+                guard T3CodeChat.normalizedKey(actualBackend) == T3CodeChat.normalizedKey(wantedBackend) else { return false }
+            }
             if let wantedProvider = chosenModelProvider {
                 guard let actualProvider = candidate.providerLabel else { return false }
-                return T3CodeChat.normalizedKey(actualProvider) == T3CodeChat.normalizedKey(wantedProvider)
+                guard T3CodeChat.normalizedKey(actualProvider) == T3CodeChat.normalizedKey(wantedProvider) else { return false }
             }
             return true
         }
@@ -505,6 +682,7 @@ struct T3CodeChatDriver {
             let row = currentDialog.rows[matchedIndex]
             chosenModelDisplay = row.displayName
             chosenModelProvider = row.providerLabel
+            chosenModelBackend = row.backendLabel
             if !row.selected {
                 try requireSameTarget(route: activeRoute, duringSwitch: false)
                 guard bridge.pressRow(index: matchedIndex) else {
@@ -528,16 +706,17 @@ struct T3CodeChatDriver {
                     } else if let closedTrigger = bridge.readTrigger(),
                               closedTrigger.expanded == false,
                               !closedTrigger.scanCut, !closedTrigger.windowChanged,
-                              chosenModelProvider == nil,
-                              T3CodeChat.triggerReflects(description: closedTrigger.description, modelDisplay: chosenModelDisplay, effortLabel: nil) {
+                              chosenModelBackend == nil && chosenModelProvider == nil,
+                              T3CodeChat.triggerReflects(description: closedTrigger.description, visibleLabel: closedTrigger.visibleLabel,
+                                                         modelDisplay: chosenModelDisplay, effortLabel: nil) {
                         dialogAutoClosedOnModelSelect = true
                         verifiedInDialog = true
                         break
                     } else if let closedTrigger = bridge.readTrigger(),
                               closedTrigger.expanded == false,
                               !closedTrigger.scanCut, !closedTrigger.windowChanged,
-                              chosenModelProvider != nil {
-                        // Provider-qualified model on an undocked picker: reopen below to confirm both model and provider.
+                              chosenModelBackend != nil || chosenModelProvider != nil {
+                        // Provider/backend-qualified model on an undocked picker: reopen below to confirm both model and backend.
                         dialogAutoClosedOnModelSelect = true
                         verifiedInDialog = true
                         break
@@ -551,7 +730,9 @@ struct T3CodeChatDriver {
             let selectedRows = currentDialog.rows.filter(\.selected)
             if selectedRows.count == 1 {
                 chosenModelDisplay = selectedRows[0].displayName
-            } else if let info = T3CodeChat.parseTriggerDescription(initial.description) {
+                chosenModelProvider = selectedRows[0].providerLabel
+                chosenModelBackend = selectedRows[0].backendLabel
+            } else if let info = T3CodeChat.parseTriggerDescription(initial.description, visibleLabel: initial.visibleLabel) {
                 chosenModelDisplay = info.modelDisplay
             } else {
                 throw SlashCommandError(loc("Not switched: the current model of this T3 Code chat is unknown."), reason: .agentNotReady)
@@ -561,9 +742,7 @@ struct T3CodeChatDriver {
         let wantEffort = !preset.effort.trimmingCharacters(in: .whitespaces).isEmpty
         var chosenEffortLabel: String?
 
-        if wantEffort || (dialogAutoClosedOnModelSelect && chosenModelProvider != nil) {
-            // If an undocked picker auto-closed after model selection, run full preflight (route, window, terminal focus, trigger state),
-            // reopen, resolve the active provider tab (including when Favorites opens first), and confirm both model and provider.
+        if wantEffort || (dialogAutoClosedOnModelSelect && (chosenModelBackend != nil || chosenModelProvider != nil)) {
             if dialogAutoClosedOnModelSelect {
                 closeDialogIfOpen(route: activeRoute)
                 _ = try requireReadyTrigger(expectedRoute: activeRoute, duringSwitch: true)
@@ -681,7 +860,7 @@ struct T3CodeChatDriver {
         }
 
         let modelDisplay = dialog.rows.first(where: \.selected)?.displayName
-            ?? T3CodeChat.parseTriggerDescription(initial.description)?.modelDisplay
+            ?? T3CodeChat.parseTriggerDescription(initial.description, visibleLabel: initial.visibleLabel)?.modelDisplay
             ?? agent.displayName
         try closeAndVerify(route: activeRoute, modelDisplay: modelDisplay, effortLabel: confirmedLabel)
         return Stepped(agent: agent, outcome: OrcaChatDriver.Outcome(modelLabel: modelDisplay, effortLabel: confirmedLabel))
@@ -721,7 +900,7 @@ struct T3CodeChatDriver {
         if trigger.triggerCount > 1 {
             throw SlashCommandError(loc("Not switched: T3 Code shows more than one model picker, so the active chat cannot be told apart."), reason: .targetAmbiguous, disposition: disposition)
         }
-        guard T3CodeChat.parseTriggerDescription(trigger.description) != nil else {
+        guard T3CodeChat.parseTriggerDescription(trigger.description, visibleLabel: trigger.visibleLabel) != nil else {
             throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent, disposition: disposition)
         }
         guard let enabled = trigger.enabled, let expanded = trigger.expanded else {
@@ -784,7 +963,8 @@ struct T3CodeChatDriver {
                let url = after.url, let currentRoute = T3CodeChat.normalizedRoute(url: url),
                route == nil || currentRoute == route,
                after.expanded == false, !after.hasOpenDialog,
-               T3CodeChat.triggerReflects(description: after.description, modelDisplay: modelDisplay, effortLabel: effortLabel) {
+               T3CodeChat.triggerReflects(description: after.description, visibleLabel: after.visibleLabel,
+                                          modelDisplay: modelDisplay, effortLabel: effortLabel) {
                 return
             }
             sleep(20)
@@ -793,61 +973,102 @@ struct T3CodeChatDriver {
                                 reason: .ioFailed, disposition: .stoppedMidway)
     }
 
-    /// Resolves the authoritative provider tab inside the open dialog, handling T3 Code's `Favorites` default tab
-    /// by inspecting the `AXSelected` row's provider suffix or scanning enabled provider tabs without modifying the thread's model.
+    /// Resolves the authoritative provider tab inside the open dialog, verifying single-model mode across ALL enabled provider tabs
+    /// (catching compare drafts whose 2+ selected models sit on different provider tabs!) and handling localized Favorites tabs.
     private func resolveAuthoritativeProvider() throws -> (Agent, T3CodeChat.DialogSnapshot) {
-        guard var dialog = bridge.readDialog() else {
+        guard let initialDialog = bridge.readDialog() else {
             throw SlashCommandError(loc("T3 Code's model picker closed unexpectedly."), reason: .agentUIChanged)
         }
-        let selectedRows = dialog.rows.filter(\.selected)
-        if selectedRows.count > 1 {
+        if initialDialog.rows.filter(\.selected).count > 1 {
             throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
         }
 
-        let activeTabs = dialog.providers.enumerated().filter(\.element.selected)
-        guard activeTabs.count == 1, let activeTab = activeTabs.first else {
+        let activeTabs = initialDialog.providers.enumerated().filter(\.element.selected)
+        guard activeTabs.count == 1, let initialActive = activeTabs.first else {
             throw SlashCommandError(loc("Not switched: could not tell which provider is active in T3 Code."), reason: .targetAmbiguous)
         }
 
-        var authoritativeLabel = activeTab.element.label
+        // Identify all enabled non-Favorites tabs. When tab 0 has a localized Favorites label not in our table,
+        // it is still excluded if real provider tabs at index >= 1 hold the active selection.
+        let nonFavoriteIndices = initialDialog.providers.enumerated().compactMap { index, tab -> Int? in
+            guard tab.enabled else { return nil }
+            if T3CodeChat.isFavoritesTab(tab.label) { return nil }
+            return index
+        }
 
-        if T3CodeChat.isFavoritesTab(authoritativeLabel) {
-            var resolvedTabIndex: Int?
-            if selectedRows.count == 1, let rowProvider = selectedRows[0].providerLabel {
-                let targetKey = T3CodeChat.normalizedKey(rowProvider)
-                let matches = dialog.providers.enumerated().filter {
-                    $0.element.enabled && !T3CodeChat.isFavoritesTab($0.element.label)
-                        && T3CodeChat.normalizedKey($0.element.label) == targetKey
-                }
-                if matches.count == 1 { resolvedTabIndex = matches[0].offset }
-            }
-            if let tabIndex = resolvedTabIndex {
-                let targetLabel = dialog.providers[tabIndex].label
-                dialog = try selectProviderTab(index: tabIndex, expectedLabel: targetLabel)
-                authoritativeLabel = targetLabel
+        // Fast path: locked/started thread where only 1 real provider tab is enabled (compare mode is impossible).
+        if nonFavoriteIndices.count == 1, let onlyIndex = nonFavoriteIndices.first {
+            let targetLabel = initialDialog.providers[onlyIndex].label
+            let dialog: T3CodeChat.DialogSnapshot
+            if initialActive.offset == onlyIndex {
+                dialog = initialDialog
             } else {
-                // Active model is not in Favorites: probe enabled provider tabs (UI-only tab switch) to locate the active row.
-                var found: (label: String, snapshot: T3CodeChat.DialogSnapshot)?
-                for (index, tab) in dialog.providers.enumerated() where tab.enabled && !T3CodeChat.isFavoritesTab(tab.label) {
-                    let candidate = try selectProviderTab(index: index, expectedLabel: tab.label)
-                    let activeInTab = candidate.rows.filter(\.selected)
-                    if activeInTab.count == 1 {
-                        found = (tab.label, candidate)
-                        break
-                    }
-                }
-                guard let found else {
-                    throw SlashCommandError(loc("Not switched: could not tell which provider is active in T3 Code."), reason: .targetAmbiguous)
-                }
-                authoritativeLabel = found.label
-                dialog = found.snapshot
+                dialog = try selectProviderTab(index: onlyIndex, expectedLabel: targetLabel)
+            }
+            if dialog.rows.filter(\.selected).count > 1 {
+                throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
+            }
+            guard let agent = T3CodeChat.agent(forProviderLabel: targetLabel) else {
+                throw SlashCommandError(loc("Not switched: Slash Command does not support this provider in T3 Code."), reason: .noAgent)
+            }
+            return (agent, dialog)
+        }
+
+        // Unlocked draft (2+ enabled provider tabs): inspect every enabled non-Favorites tab (UI-only tab switches,
+        // never mutating the draft) to guarantee exactly 1 selected model across ALL provider tabs before acting.
+        // If tab 0 was an unrecognized localized Favorites tab (index 0, unknown provider) and tabs >= 1 hold a selection,
+        // ignore tab 0's duplicate virtual selection so localized Favorites never false-triggers compare refusal.
+        let tab0MightBeUnknownFavorites = initialDialog.providers.indices.contains(0)
+            && !T3CodeChat.isFavoritesTab(initialDialog.providers[0].label)
+            && T3CodeChat.agent(forProviderLabel: initialDialog.providers[0].label) == nil
+
+        var selectedPerTab: [(index: Int, label: String, count: Int, snapshot: T3CodeChat.DialogSnapshot)] = []
+        var currentIndex = initialActive.offset
+        var currentSnapshot = initialDialog
+
+        for index in nonFavoriteIndices {
+            let label = initialDialog.providers[index].label
+            let snapshot: T3CodeChat.DialogSnapshot
+            if index == currentIndex {
+                snapshot = currentSnapshot
+            } else {
+                snapshot = try selectProviderTab(index: index, expectedLabel: label)
+                currentIndex = index
+                currentSnapshot = snapshot
+            }
+            let count = snapshot.rows.filter(\.selected).count
+            if count > 0 {
+                selectedPerTab.append((index, label, count, snapshot))
             }
         }
 
-        guard let agent = T3CodeChat.agent(forProviderLabel: authoritativeLabel) else {
+        // Filter out an unknown-locale Favorites tab at index 0 if a real provider tab at index >= 1 owns the selection.
+        let realSelections: [(index: Int, label: String, count: Int, snapshot: T3CodeChat.DialogSnapshot)]
+        if tab0MightBeUnknownFavorites, selectedPerTab.contains(where: { $0.index > 0 }) {
+            realSelections = selectedPerTab.filter { $0.index > 0 }
+        } else {
+            realSelections = selectedPerTab
+        }
+
+        let totalSelected = realSelections.reduce(0) { $0 + $1.count }
+        if totalSelected > 1 {
+            throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
+        }
+        guard realSelections.count == 1, let owner = realSelections.first else {
+            throw SlashCommandError(loc("Not switched: could not tell which provider is active in T3 Code."), reason: .targetAmbiguous)
+        }
+
+        guard let agent = T3CodeChat.agent(forProviderLabel: owner.label) else {
             throw SlashCommandError(loc("Not switched: Slash Command does not support this provider in T3 Code."), reason: .noAgent)
         }
-        return (agent, dialog)
+
+        let finalDialog: T3CodeChat.DialogSnapshot
+        if currentIndex == owner.index {
+            finalDialog = currentSnapshot
+        } else {
+            finalDialog = try selectProviderTab(index: owner.index, expectedLabel: owner.label)
+        }
+        return (agent, finalDialog)
     }
 
     private func selectProviderTab(index: Int, expectedLabel: String) throws -> T3CodeChat.DialogSnapshot {

@@ -136,13 +136,17 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(T3CodeChat.matchModel("sonnet", in: claudeRows, agent: .claude), .found(3))
         XCTAssertEqual(T3CodeChat.matchModel("nonexistent", in: claudeRows, agent: .claude), .missing)
 
-        // OpenCode provider/model must NOT silently drop the provider or match via plain normalized name.
+        // OpenCode real ModelListRow representation: `"<Model> , <InstanceName> <subProvider> Add to favorites ⌘N"`.
         let opencodeRows = [
-            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , DeepSeek", selected: true),
-            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenRouter", selected: false),
-            T3CodeChat.parseModelRow(rawValue: "Kimi K2.5", selected: false),
-            T3CodeChat.parseModelRow(rawValue: "Provider A Foo , Provider B", selected: false),
+            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode DeepSeek Add to favorites ⌘1", selected: true, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode OpenRouter Add to favorites ⌘2", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Kimi K2.5 , OpenCode Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Provider A Foo , OpenCode Provider B Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
         ]
+        XCTAssertEqual(opencodeRows[0].providerLabel, "OpenCode")
+        XCTAssertEqual(opencodeRows[0].backendLabel, "DeepSeek")
+        XCTAssertEqual(opencodeRows[1].providerLabel, "OpenCode")
+        XCTAssertEqual(opencodeRows[1].backendLabel, "OpenRouter")
         XCTAssertEqual(T3CodeChat.matchModel("deepseek/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(0))
         XCTAssertEqual(T3CodeChat.matchModel("openrouter/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(1))
         XCTAssertEqual(T3CodeChat.matchModel("other-provider/deepseek-v4.1", in: opencodeRows, agent: .opencode), .missing)
@@ -205,6 +209,7 @@ final class T3CodeChatTests: XCTestCase {
 
     private final class FakeBridge: T3CodeChatBridge {
         var url: String? = "t3code://app/#/draft/123"
+        var visibleLabel: String? = nil
         var focusState: T3CodeChat.FocusState = .chat
         var triggerCount = 1
         var triggerEnabled: Bool? = true
@@ -220,6 +225,10 @@ final class T3CodeChatTests: XCTestCase {
         var failRowPress = false
         var failEffortPress = false
         var switchWindowAfterOpen = false
+        /// Optional second selected model on another provider tab to simulate a compare draft.
+        var compareExtraSelection: (provider: String, model: String)? = nil
+        var pressRowCount = 0
+        var pressEffortCount = 0
 
         var activeTabIndex = 0
         var providerTabs: [(label: String, enabled: Bool)] = [
@@ -232,6 +241,7 @@ final class T3CodeChatTests: XCTestCase {
         var effortsByModel: [String: [T3CodeChat.EffortOption]] = [:]
 
         var currentProvider = "Codex"
+        var currentBackend: String? = nil
         var currentModel = "GPT-6-Astra"
         var currentEffort: String? = "Medium"
         var detailSuffix: String? = "Standard"
@@ -258,6 +268,7 @@ final class T3CodeChatTests: XCTestCase {
             }
             return T3CodeChat.TriggerSnapshot(
                 description: triggerDescription(),
+                visibleLabel: visibleLabel,
                 expanded: expanded,
                 enabled: triggerEnabled,
                 url: url,
@@ -292,9 +303,15 @@ final class T3CodeChatTests: XCTestCase {
             let activeLabel = providerTabs[activeTabIndex].label
             let rows = (rowsByTab[activeLabel] ?? []).map { row in
                 if row.isShowMore { return row }
-                let isSelected = row.displayName == currentModel && (row.providerLabel == nil || row.providerLabel == currentProvider)
+                let matchesPrimary = row.displayName == currentModel
+                    && (row.providerLabel == nil || row.providerLabel == currentProvider)
+                    && (currentBackend == nil || row.backendLabel == currentBackend)
+                let matchesCompare = compareExtraSelection.map { extra in
+                    row.displayName == extra.model && (activeLabel == extra.provider || row.providerLabel == extra.provider)
+                } ?? false
                 return T3CodeChat.ModelRow(rawValue: row.rawValue, displayName: row.displayName,
-                                           providerLabel: row.providerLabel, selected: isSelected,
+                                           providerLabel: row.providerLabel, backendLabel: row.backendLabel,
+                                           selected: matchesPrimary || matchesCompare,
                                            isShowMore: false, unavailable: row.unavailable)
             }
             let efforts = (effortsByModel[currentModel] ?? []).map { opt in
@@ -311,6 +328,7 @@ final class T3CodeChatTests: XCTestCase {
         }
 
         func pressRow(index: Int) -> Bool {
+            pressRowCount += 1
             if failRowPress { return false }
             let activeLabel = providerTabs[activeTabIndex].label
             guard var list = rowsByTab[activeLabel], list.indices.contains(index) else { return false }
@@ -324,6 +342,7 @@ final class T3CodeChatTests: XCTestCase {
             if !skipModelUpdateOnRowPress {
                 currentModel = row.displayName
                 currentProvider = row.providerLabel ?? activeLabel
+                currentBackend = row.backendLabel
                 if let nextEfforts = effortsByModel[currentModel], !nextEfforts.contains(where: { $0.label == currentEffort }) {
                     currentEffort = nextEfforts.first?.label
                 }
@@ -334,6 +353,7 @@ final class T3CodeChatTests: XCTestCase {
         }
 
         func pressEffort(index: Int) -> Bool {
+            pressEffortCount += 1
             if failEffortPress { return false }
             guard let list = effortsByModel[currentModel], list.indices.contains(index), list[index].enabled == true else { return false }
             currentEffort = list[index].label
@@ -625,14 +645,15 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(favSwitched.outcome.modelLabel, "GPT-6.2-Astra")
         XCTAssertEqual(favSwitched.outcome.effortLabel, "Extra High")
 
-        // Same-named OpenCode model under another provider: if selection stayed on DeepSeek, switching to OpenRouter must fail.
+        // Same-named OpenCode model under two real backends (`", OpenCode DeepSeek"` vs `", OpenCode OpenRouter"`):
+        // if selection stayed on DeepSeek, switching to OpenRouter must fail without mutating effort.
         let dupProviderBridge = makeStandardBridge()
         dupProviderBridge.providerTabs = [("OpenCode", true)]
         dupProviderBridge.activeTabIndex = 0
         dupProviderBridge.rowsByTab = [
             "OpenCode": [
-                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , DeepSeek", selected: true),
-                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenRouter", selected: false),
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode DeepSeek Add to favorites ⌘1", selected: true, activeProviderLabel: "OpenCode"),
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode OpenRouter Add to favorites ⌘2", selected: false, activeProviderLabel: "OpenCode"),
             ],
         ]
         dupProviderBridge.effortsByModel = [
@@ -641,7 +662,8 @@ final class T3CodeChatTests: XCTestCase {
                 T3CodeChat.EffortOption(rawTitle: "High", label: "High", selected: false, enabled: true),
             ],
         ]
-        dupProviderBridge.currentProvider = "DeepSeek"
+        dupProviderBridge.currentProvider = "OpenCode"
+        dupProviderBridge.currentBackend = "DeepSeek"
         dupProviderBridge.currentModel = "DeepSeek V4.1"
         dupProviderBridge.currentEffort = "Medium"
         dupProviderBridge.detailSuffix = nil
@@ -652,6 +674,103 @@ final class T3CodeChatTests: XCTestCase {
             XCTAssertEqual((error as? SlashCommandError)?.reason, .ioFailed)
         }
         XCTAssertEqual(dupProviderBridge.currentEffort, "Medium")
+
+        // When the row switch succeeds on OpenRouter backend, it succeeds and updates effort.
+        dupProviderBridge.skipModelUpdateOnRowPress = false
+        let ocSwitched = try T3CodeChatDriver(bridge: dupProviderBridge, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "openrouter/deepseek-v4.1", effort: "high")
+        }
+        XCTAssertEqual(ocSwitched.agent, .opencode)
+        XCTAssertEqual(dupProviderBridge.currentBackend, "OpenRouter")
+        XCTAssertEqual(ocSwitched.outcome.effortLabel, "High")
+    }
+
+    func testDriverRefusesCompareDraftAcrossTwoProviderTabsWithoutClearingSelection() {
+        // 1. Trigger visible label with comma-separated models refuses before opening picker.
+        let triggerCompare = makeStandardBridge()
+        triggerCompare.visibleLabel = "6 Astra, Opus 5.5"
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: triggerCompare, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "gpt-6.2-astra", effort: "high")
+        }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
+        }
+        XCTAssertEqual(triggerCompare.pressTriggerCount, 0)
+
+        // 2. Even without visibleLabel, a compare draft with 1 model in Codex and 1 in Claude is caught across tabs
+        //    before any row or effort button is pressed, and the picker is closed.
+        let crossTabCompare = makeStandardBridge()
+        crossTabCompare.currentProvider = "Codex"
+        crossTabCompare.currentModel = "GPT-6-Astra"
+        crossTabCompare.compareExtraSelection = (provider: "Claude", model: "Claude Opus 5.5")
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: crossTabCompare, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "gpt-6.2-astra", effort: "high")
+        }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
+        }
+        XCTAssertEqual(crossTabCompare.pressRowCount, 0, "Must never press a model row in compare mode")
+        XCTAssertEqual(crossTabCompare.pressEffortCount, 0, "Must never press an effort option in compare mode")
+        XCTAssertEqual(crossTabCompare.expanded, false, "Popover must be closed cleanly")
+    }
+
+    func testDriverWorksInLocalizedJapaneseT3CodePicker() throws {
+        let bridge = FakeBridge()
+        bridge.providerTabs = [
+            ("お気に入り", true),
+            ("Codex", true),
+            ("Claude", true),
+        ]
+        bridge.activeTabIndex = 0 // Opens on localized Favorites
+        bridge.rowsByTab = [
+            "お気に入り": [
+                T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5 , Claude お気に入りから削除 ⌘1", selected: true, favoriteButtonLabel: "お気に入りから削除", activeProviderLabel: "お気に入り"),
+            ],
+            "Codex": [
+                T3CodeChat.parseModelRow(rawValue: "GPT-6.2-Astra , Codex お気に入りに追加", selected: false, favoriteButtonLabel: "お気に入りに追加", activeProviderLabel: "Codex"),
+            ],
+            "Claude": [
+                T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5 , Claude お気に入りから削除 ⌘1", selected: true, favoriteButtonLabel: "お気に入りから削除", activeProviderLabel: "Claude"),
+                T3CodeChat.parseModelRow(rawValue: "さらに表示", selected: false, isExpandable: true),
+            ],
+        ]
+        bridge.hiddenRowsByTab = [
+            "Claude": [
+                T3CodeChat.parseModelRow(rawValue: "Claude Sonnet 5.5 , Claude お気に入りに追加", selected: false, favoriteButtonLabel: "お気に入りに追加", activeProviderLabel: "Claude"),
+            ],
+        ]
+        let jaEfforts = [
+            T3CodeChat.EffortOption(rawTitle: "低", label: T3CodeChat.cleanEffortLabel("低"), selected: false, enabled: true),
+            T3CodeChat.EffortOption(rawTitle: "中 デフォルト", label: T3CodeChat.cleanEffortLabel("中 デフォルト"), selected: true, enabled: true),
+            T3CodeChat.EffortOption(rawTitle: "高", label: T3CodeChat.cleanEffortLabel("高"), selected: false, enabled: true),
+            T3CodeChat.EffortOption(rawTitle: "超高", label: T3CodeChat.cleanEffortLabel("超高"), selected: false, enabled: true),
+        ]
+        bridge.effortsByModel = [
+            "Claude Opus 5.5": jaEfforts,
+            "Claude Sonnet 5.5": jaEfforts,
+        ]
+        bridge.currentProvider = "Claude"
+        bridge.currentModel = "Claude Opus 5.5"
+        bridge.currentEffort = "中"
+        bridge.detailSuffix = nil
+
+        XCTAssertTrue(T3CodeChat.isEffortRadioGroup(label: "推論レベル"))
+        XCTAssertTrue(T3CodeChat.looksLikeEffortOptions(jaEfforts))
+        XCTAssertEqual(T3CodeChat.cleanEffortLabel("中 デフォルト"), "中")
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        let switched = try driver.apply { agent in
+            XCTAssertEqual(agent, .claude)
+            return AgentPreset(model: "sonnet", effort: "xhigh")
+        }
+        XCTAssertEqual(switched.agent, .claude)
+        XCTAssertEqual(switched.outcome.modelLabel, "Claude Sonnet 5.5")
+        XCTAssertEqual(switched.outcome.effortLabel, "超高")
+        XCTAssertEqual(bridge.expanded, false)
+
+        // Step effort down from 超高 → 高 in localized UI
+        let stepped = try driver.stepEffort(up: false)
+        XCTAssertEqual(stepped.agent, .claude)
+        XCTAssertEqual(stepped.outcome.effortLabel, "高")
+        XCTAssertEqual(bridge.expanded, false)
     }
 
     func testDriverStepEffortUpAndEdge() throws {
