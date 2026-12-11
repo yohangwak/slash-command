@@ -483,14 +483,28 @@ struct T3CodeChatDriver {
         let changeModel = !preset.model.trimmingCharacters(in: .whitespaces).isEmpty
         var currentDialog = dialog
         var chosenModelDisplay: String
+        var chosenModelProvider: String?
         var modelWasChanged = false
         var dialogAutoClosedOnModelSelect = false
+
+        func rowMatchesChosen(_ candidate: T3CodeChat.ModelRow) -> Bool {
+            guard candidate.selected,
+                  T3CodeChat.normalizedKey(candidate.displayName) == T3CodeChat.normalizedKey(chosenModelDisplay) else {
+                return false
+            }
+            if let wantedProvider = chosenModelProvider {
+                guard let actualProvider = candidate.providerLabel else { return false }
+                return T3CodeChat.normalizedKey(actualProvider) == T3CodeChat.normalizedKey(wantedProvider)
+            }
+            return true
+        }
 
         if changeModel {
             let (matchedIndex, refreshedDialog) = try findModelRow(wanted: preset.model, agent: agent, dialog: currentDialog)
             currentDialog = refreshedDialog
             let row = currentDialog.rows[matchedIndex]
             chosenModelDisplay = row.displayName
+            chosenModelProvider = row.providerLabel
             if !row.selected {
                 try requireSameTarget(route: activeRoute, duringSwitch: false)
                 guard bridge.pressRow(index: matchedIndex) else {
@@ -505,15 +519,25 @@ struct T3CodeChatDriver {
                     sleep(20)
                     if let updated = bridge.readDialog() {
                         currentDialog = updated
-                        if let match = currentDialog.rows.first(where: { $0.selected && T3CodeChat.normalizedKey($0.displayName) == T3CodeChat.normalizedKey(chosenModelDisplay) }) {
-                            chosenModelDisplay = match.displayName
+                        let matches = currentDialog.rows.filter(rowMatchesChosen)
+                        if matches.count == 1 {
+                            chosenModelDisplay = matches[0].displayName
                             verifiedInDialog = true
                             break
                         }
                     } else if let closedTrigger = bridge.readTrigger(),
                               closedTrigger.expanded == false,
                               !closedTrigger.scanCut, !closedTrigger.windowChanged,
+                              chosenModelProvider == nil,
                               T3CodeChat.triggerReflects(description: closedTrigger.description, modelDisplay: chosenModelDisplay, effortLabel: nil) {
+                        dialogAutoClosedOnModelSelect = true
+                        verifiedInDialog = true
+                        break
+                    } else if let closedTrigger = bridge.readTrigger(),
+                              closedTrigger.expanded == false,
+                              !closedTrigger.scanCut, !closedTrigger.windowChanged,
+                              chosenModelProvider != nil {
+                        // Provider-qualified model on an undocked picker: reopen below to confirm both model and provider.
                         dialogAutoClosedOnModelSelect = true
                         verifiedInDialog = true
                         break
@@ -537,20 +561,16 @@ struct T3CodeChatDriver {
         let wantEffort = !preset.effort.trimmingCharacters(in: .whitespaces).isEmpty
         var chosenEffortLabel: String?
 
-        if wantEffort {
-            // If an undocked picker auto-closed after model selection, run full preflight (route, window, terminal focus, trigger state)
-            // before reopening and verify the newly selected model is active before changing effort.
+        if wantEffort || (dialogAutoClosedOnModelSelect && chosenModelProvider != nil) {
+            // If an undocked picker auto-closed after model selection, run full preflight (route, window, terminal focus, trigger state),
+            // reopen, resolve the active provider tab (including when Favorites opens first), and confirm both model and provider.
             if dialogAutoClosedOnModelSelect {
                 closeDialogIfOpen(route: activeRoute)
                 _ = try requireReadyTrigger(expectedRoute: activeRoute, duringSwitch: true)
                 try openDialog(markOpened: { openedPicker = true })
-                guard let fresh = bridge.readDialog() else {
-                    throw SlashCommandError(loc("T3 Code's model picker closed unexpectedly."), reason: .agentUIChanged, disposition: .stoppedMidway)
-                }
-                let selectedNow = fresh.rows.filter(\.selected)
-                let modelConfirmedInReopened = selectedNow.count == 1
-                    && T3CodeChat.normalizedKey(selectedNow[0].displayName) == T3CodeChat.normalizedKey(chosenModelDisplay)
-                guard modelConfirmedInReopened else {
+                let (reopenedAgent, fresh) = try resolveAuthoritativeProvider()
+                let matches = fresh.rows.filter(rowMatchesChosen)
+                guard reopenedAgent == agent, matches.count == 1 else {
                     throw SlashCommandError(loc("Could not confirm the model change in T3 Code."), reason: .ioFailed, disposition: .stoppedMidway)
                 }
                 currentDialog = fresh
@@ -563,6 +583,9 @@ struct T3CodeChatDriver {
                     sleep(20)
                 }
             }
+        }
+
+        if wantEffort {
             guard currentDialog.hasEffortGroup,
                   let effortIndex = T3CodeChat.matchEffort(preset.effort, in: currentDialog.efforts) else {
                 if modelWasChanged {

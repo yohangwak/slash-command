@@ -214,6 +214,7 @@ final class T3CodeChatTests: XCTestCase {
         var windowChanged = false
         var dialogUnreadable = false
         var autoCloseOnModelSelect = false
+        var reopenOnFavoritesTab = false
         var focusTerminalAfterModelSelect = false
         var skipModelUpdateOnRowPress = false
         var failRowPress = false
@@ -272,6 +273,9 @@ final class T3CodeChatTests: XCTestCase {
             pressTriggerCount += 1
             let next = !(expanded ?? false)
             expanded = next
+            if next && reopenOnFavoritesTab && pressTriggerCount > 1 {
+                activeTabIndex = 0 // Favorites tab
+            }
             if next && switchWindowAfterOpen {
                 windowChanged = true
                 dialogUnreadable = true
@@ -610,6 +614,44 @@ final class T3CodeChatTests: XCTestCase {
             XCTAssertEqual((error as? SlashCommandError)?.reason, .ioFailed)
         }
         XCTAssertEqual(staleBridge.currentEffort, "Medium", "Must not mutate effort on the previous model")
+
+        // Reopening on Favorites tab when the newly selected model is not in Favorites still resolves Codex and applies effort.
+        let favReopenBridge = makeStandardBridge()
+        favReopenBridge.autoCloseOnModelSelect = true
+        favReopenBridge.reopenOnFavoritesTab = true
+        let favSwitched = try T3CodeChatDriver(bridge: favReopenBridge, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "gpt-6.2-astra", effort: "xhigh")
+        }
+        XCTAssertEqual(favSwitched.outcome.modelLabel, "GPT-6.2-Astra")
+        XCTAssertEqual(favSwitched.outcome.effortLabel, "Extra High")
+
+        // Same-named OpenCode model under another provider: if selection stayed on DeepSeek, switching to OpenRouter must fail.
+        let dupProviderBridge = makeStandardBridge()
+        dupProviderBridge.providerTabs = [("OpenCode", true)]
+        dupProviderBridge.activeTabIndex = 0
+        dupProviderBridge.rowsByTab = [
+            "OpenCode": [
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , DeepSeek", selected: true),
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenRouter", selected: false),
+            ],
+        ]
+        dupProviderBridge.effortsByModel = [
+            "DeepSeek V4.1": [
+                T3CodeChat.EffortOption(rawTitle: "Medium", label: "Medium", selected: true, enabled: true),
+                T3CodeChat.EffortOption(rawTitle: "High", label: "High", selected: false, enabled: true),
+            ],
+        ]
+        dupProviderBridge.currentProvider = "DeepSeek"
+        dupProviderBridge.currentModel = "DeepSeek V4.1"
+        dupProviderBridge.currentEffort = "Medium"
+        dupProviderBridge.detailSuffix = nil
+        dupProviderBridge.skipModelUpdateOnRowPress = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: dupProviderBridge, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in
+            AgentPreset(model: "openrouter/deepseek-v4.1", effort: "high")
+        }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .ioFailed)
+        }
+        XCTAssertEqual(dupProviderBridge.currentEffort, "Medium")
     }
 
     func testDriverStepEffortUpAndEdge() throws {
