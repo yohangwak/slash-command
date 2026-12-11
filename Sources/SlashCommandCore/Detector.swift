@@ -5,7 +5,8 @@ public enum TerminalHost: Equatable, Sendable {
     case orca(handle: String)
     case orcaChat(sessionID: String)
     /// T3 Code chat composer on macOS (driven via Accessibility, zero keys).
-    case t3CodeChat(pid: Int32)
+    /// `route` pins the detected thread route so switching chats mid-flight fails closed instead of modifying another thread.
+    case t3CodeChat(pid: Int32, route: String)
     /// tmux pane (`%3`, `session:window.pane`). `socket` is the `tmux -L` name or the `-S` path (a path if it contains `/`).
     case tmux(socket: String?, pane: String)
     /// kitty window id and remote-control socket (`unix:/path`).

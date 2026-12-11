@@ -412,13 +412,13 @@ public struct Switcher {
                 throw error.target == nil ? error.with(target: target) : error
             }
         }
-        if case .t3CodeChat(let pid) = target.host {
+        if case .t3CodeChat(let pid, let route) = target.host {
             #if os(macOS)
             do {
                 guard slot >= 1, slot <= config.slots.count else {
                     throw SlashCommandError(loc("There is no preset %@ (there are %@).", slot, config.slots.count), reason: .presetInvalid)
                 }
-                let switched = try T3CodeView.makeDriver(pid: pid).apply { authoritativeAgent in
+                let switched = try T3CodeView.makeDriver(pid: pid, expectedRoute: route).apply { authoritativeAgent in
                     try self.preset(slot: slot, agent: authoritativeAgent, requiresModel: false)
                 }
                 let finalTarget = Target(host: target.host, agent: switched.agent, label: target.label)
@@ -477,10 +477,10 @@ public struct Switcher {
                 throw error.target == nil ? error.with(target: target) : error
             }
         }
-        if case .t3CodeChat(let pid) = target.host {
+        if case .t3CodeChat(let pid, let route) = target.host {
             #if os(macOS)
             do {
-                let stepped = try T3CodeView.makeDriver(pid: pid).stepEffort(up: up)
+                let stepped = try T3CodeView.makeDriver(pid: pid, expectedRoute: route).stepEffort(up: up)
                 let finalTarget = Target(host: target.host, agent: stepped.agent, label: target.label)
                 let preset = AgentPreset(model: stepped.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
                 return SwitchResult(target: finalTarget, slotName: "", preset: preset,

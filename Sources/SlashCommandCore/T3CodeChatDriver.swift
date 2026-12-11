@@ -8,10 +8,11 @@ import Foundation
 public enum T3CodeView {
     /// Result of a passive inspection (never clicks or opens the model picker).
     public enum Inspection: Equatable, Sendable {
-        case ready(pid: Int32, trigger: T3CodeChat.TriggerInfo, inferredAgent: Agent)
+        case ready(pid: Int32, route: String, trigger: T3CodeChat.TriggerInfo, inferredAgent: Agent)
         case notTrusted
         case notRunning
         case pageNotReady
+        case unreadable
         case notAChat
         case focusedInTerminal
         case ambiguousTriggers
@@ -36,12 +37,19 @@ public enum T3CodeView {
         for attempt in 0..<attempts {
             switch bridge.inspectOnce() {
             case .ready(let trigger):
-                if let url = trigger.url, !T3CodeChat.isThreadRoute(url: url) { return .notAChat }
-                if trigger.focusedInTerminal { return .focusedInTerminal }
+                if trigger.scanCut { return .unreadable }
+                guard let url = trigger.url else { return .unreadable }
+                guard let route = T3CodeChat.normalizedRoute(url: url) else { return .notAChat }
+                switch trigger.focusState {
+                case .terminal: return .focusedInTerminal
+                case .unreadable: return .unreadable
+                case .chat: break
+                }
                 if trigger.triggerCount == 0 { return .notAChat }
                 if trigger.triggerCount > 1 { return .ambiguousTriggers }
+                guard trigger.enabled != nil, trigger.expanded != nil else { return .unreadable }
                 guard let info = T3CodeChat.parseTriggerDescription(trigger.description) else { return .unsupportedPicker }
-                return .ready(pid: resolvedPID, trigger: info, inferredAgent: T3CodeChat.inferAgent(fromTriggerModel: info.modelDisplay))
+                return .ready(pid: resolvedPID, route: route, trigger: info, inferredAgent: T3CodeChat.inferAgent(fromTriggerModel: info.modelDisplay))
             case .pageNotReady:
                 sawWindowWithoutWebArea = true
                 if attempt + 1 < attempts { Thread.sleep(forTimeInterval: 0.1) }
@@ -62,8 +70,8 @@ public enum T3CodeView {
         return (running.first(where: \.isActive) ?? running.first)?.processIdentifier
     }
 
-    static func makeDriver(pid: pid_t) -> T3CodeChatDriver {
-        T3CodeChatDriver(bridge: T3CodeAXBridge(pid: pid))
+    static func makeDriver(pid: pid_t, expectedRoute: String) -> T3CodeChatDriver {
+        T3CodeChatDriver(bridge: T3CodeAXBridge(pid: pid), expectedRoute: expectedRoute)
     }
 }
 
@@ -85,6 +93,8 @@ final class T3CodeAXBridge: T3CodeChatBridge {
     private let pid: pid_t
     private let appElement: AXUIElement
 
+    /// Pinned on the first validated read so switching to another T3 Code window mid-flight fails closed.
+    private var pinnedWindow: AXUIElement?
     private var cachedTrigger: AXUIElement?
     private var cachedProviders: [AXUIElement] = []
     private var cachedRows: [AXUIElement] = []
@@ -99,24 +109,31 @@ final class T3CodeAXBridge: T3CodeChatBridge {
     func inspectOnce() -> RawInspection {
         _ = AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         guard let window = frontWindow() else { return .noWindow }
+        let windowChanged: Bool
+        if let pinned = pinnedWindow {
+            windowChanged = !CFEqual(window, pinned)
+        } else {
+            pinnedWindow = window
+            windowChanged = false
+        }
         guard let webArea = findWebArea(under: window) else { return .pageNotReady }
 
         let url = urlString(of: webArea)
-        let focusedInTerminal = isFocusedInTerminal()
+        let focusState = readFocusState()
         let scan = scanForTriggersAndDialogs(under: webArea)
-        cachedTrigger = scan.triggers.count == 1 ? scan.triggers[0] : nil
+        cachedTrigger = (!scan.cut && scan.triggers.count == 1) ? scan.triggers[0] : nil
 
         let description: String
-        let expanded: Bool
-        let enabled: Bool
+        let expanded: Bool?
+        let enabled: Bool?
         if let trigger = scan.triggers.first, scan.triggers.count == 1 {
             description = (stringAttribute(trigger, "AXDescription") ?? stringAttribute(trigger, "AXTitle") ?? "")
-            expanded = boolAttribute(trigger, "AXExpanded") ?? false
-            enabled = boolAttribute(trigger, "AXEnabled") ?? true
+            expanded = boolAttribute(trigger, "AXExpanded")
+            enabled = boolAttribute(trigger, "AXEnabled")
         } else {
             description = ""
-            expanded = false
-            enabled = false
+            expanded = nil
+            enabled = nil
         }
 
         return .ready(T3CodeChat.TriggerSnapshot(
@@ -124,9 +141,11 @@ final class T3CodeAXBridge: T3CodeChatBridge {
             expanded: expanded,
             enabled: enabled,
             url: url,
-            focusedInTerminal: focusedInTerminal,
+            focusState: focusState,
             triggerCount: scan.triggers.count,
-            hasOpenDialog: !scan.dialogs.isEmpty
+            hasOpenDialog: !scan.dialogs.isEmpty,
+            scanCut: scan.cut,
+            windowChanged: windowChanged
         ))
     }
 
@@ -142,7 +161,9 @@ final class T3CodeAXBridge: T3CodeChatBridge {
     }
 
     func readDialog() -> T3CodeChat.DialogSnapshot? {
-        guard let window = frontWindow(), let webArea = findWebArea(under: window) else { return nil }
+        guard let window = frontWindow() else { return nil }
+        if let pinned = pinnedWindow, !CFEqual(window, pinned) { return nil }
+        guard let webArea = findWebArea(under: window) else { return nil }
         guard let dialog = findOpenDialog(under: webArea) else { return nil }
 
         var providerElements: [AXUIElement] = []
@@ -157,9 +178,11 @@ final class T3CodeAXBridge: T3CodeChatBridge {
         var visited = 0
         let maxNodes = 1000
         let maxDepth = 30
+        var cut = false
 
         func collectProviders(under toolbar: AXUIElement, depth: Int) {
-            guard depth <= maxDepth, visited < maxNodes else { return }
+            guard depth <= maxDepth else { return }
+            if visited >= maxNodes { cut = true; return }
             let node = Node(toolbar)
             guard seen.insert(node).inserted else { return }
             visited += 1
@@ -168,19 +191,21 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                 if role == "AXCheckBox" {
                     let label = nonEmpty(stringAttribute(child, "AXTitle")) ?? nonEmpty(stringAttribute(child, "AXDescription")) ?? ""
                     let selected = intAttribute(child, "AXValue") == 1
-                    let enabled = boolAttribute(child, "AXEnabled") ?? true
+                    let enabled = boolAttribute(child, "AXEnabled") == true
                     if !label.isEmpty {
                         providerElements.append(child)
                         providers.append(T3CodeChat.ProviderTab(label: label, selected: selected, enabled: enabled))
                     }
                 } else {
                     collectProviders(under: child, depth: depth + 1)
+                    if cut { return }
                 }
             }
         }
 
         func collectRows(under list: AXUIElement, depth: Int) {
-            guard depth <= maxDepth, visited < maxNodes else { return }
+            guard depth <= maxDepth else { return }
+            if visited >= maxNodes { cut = true; return }
             let node = Node(list)
             guard seen.insert(node).inserted else { return }
             visited += 1
@@ -211,11 +236,13 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                     continue
                 }
                 collectRows(under: child, depth: depth + 1)
+                if cut { return }
             }
         }
 
         func collectEfforts(under group: AXUIElement, depth: Int) {
-            guard depth <= maxDepth, visited < maxNodes else { return }
+            guard depth <= maxDepth else { return }
+            if visited >= maxNodes { cut = true; return }
             let node = Node(group)
             guard seen.insert(node).inserted else { return }
             visited += 1
@@ -227,19 +254,21 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                         ?? ""
                     let clean = T3CodeChat.cleanEffortLabel(raw)
                     let selected = intAttribute(child, "AXValue") == 1
-                    let enabled = boolAttribute(child, "AXEnabled") ?? true
+                    let enabled = boolAttribute(child, "AXEnabled") == true
                     if !clean.isEmpty {
                         effortElements.append(child)
                         efforts.append(T3CodeChat.EffortOption(rawTitle: raw, label: clean, selected: selected, enabled: enabled))
                     }
                 } else {
                     collectEfforts(under: child, depth: depth + 1)
+                    if cut { return }
                 }
             }
         }
 
         func walkDialog(_ element: AXUIElement, depth: Int) {
-            guard depth <= maxDepth, visited < maxNodes else { return }
+            guard depth <= maxDepth else { return }
+            if visited >= maxNodes { cut = true; return }
             let node = Node(element)
             guard seen.insert(node).inserted else { return }
             visited += 1
@@ -270,11 +299,12 @@ final class T3CodeAXBridge: T3CodeChatBridge {
             }
             for child in children(of: element) {
                 walkDialog(child, depth: depth + 1)
-                if visited >= maxNodes { break }
+                if cut { return }
             }
         }
 
         walkDialog(dialog, depth: 0)
+        guard !cut else { return nil }
         cachedProviders = providerElements
         cachedRows = rowElements
         cachedEfforts = effortElements
@@ -326,16 +356,18 @@ final class T3CodeAXBridge: T3CodeChatBridge {
 
     /// Walks `webArea` in reverse child order (composer and BaseUI portal dialogs live at the end of the DOM, after the message timeline)
     /// while skipping the sidebar navigation and terminal drawer landmarks so long threads never starve the node budget.
-    private func scanForTriggersAndDialogs(under webArea: AXUIElement) -> (triggers: [AXUIElement], dialogs: [AXUIElement]) {
+    private func scanForTriggersAndDialogs(under webArea: AXUIElement) -> (triggers: [AXUIElement], dialogs: [AXUIElement], cut: Bool) {
         var triggers: [AXUIElement] = []
         var dialogs: [AXUIElement] = []
         var seen: Set<Node> = [Node(appElement)]
         var visited = 0
         let maxNodes = 4000
         let maxDepth = 50
+        var cut = false
 
         func walk(_ element: AXUIElement, depth: Int) {
-            guard depth <= maxDepth, visited < maxNodes else { return }
+            guard depth <= maxDepth else { return }
+            if visited >= maxNodes { cut = true; return }
             let node = Node(element)
             guard seen.insert(node).inserted else { return }
             visited += 1
@@ -357,12 +389,12 @@ final class T3CodeAXBridge: T3CodeChatBridge {
             let kids = children(of: element)
             for child in kids.reversed() {
                 walk(child, depth: depth + 1)
-                if visited >= maxNodes { break }
+                if cut { return }
             }
         }
 
         walk(webArea, depth: 0)
-        return (triggers, dialogs)
+        return (triggers, dialogs, cut)
     }
 
     /// Locates the open BaseUI model picker popover (`AXGroup` with `AXSubrole == "AXApplicationDialog"`),
@@ -395,22 +427,29 @@ final class T3CodeAXBridge: T3CodeChatBridge {
         return walk(webArea, depth: 0)
     }
 
-    private func isFocusedInTerminal() -> Bool {
-        guard let focused = elementAttribute(appElement, "AXFocusedUIElement") else { return false }
+    /// Reads keyboard focus via `AXFocusedUIElement`. Returns `.unreadable` when the focus attribute cannot be read
+    /// so unreadable focus never masquerades as "outside the embedded terminal".
+    private func readFocusState() -> T3CodeChat.FocusState {
+        guard let focused = elementAttribute(appElement, "AXFocusedUIElement") else { return .unreadable }
         var ancestors: [(role: String, subrole: String, description: String, classes: [String])] = []
         var current: AXUIElement? = focused
         var seen: Set<Node> = []
-        for _ in 0..<25 {
+        var reachedRoot = false
+        for _ in 0..<40 {
             guard let element = current, seen.insert(Node(element)).inserted else { break }
             let role = stringAttribute(element, "AXRole") ?? ""
             let subrole = stringAttribute(element, "AXSubrole") ?? ""
             let description = stringAttribute(element, "AXDescription") ?? ""
             let classes = (rawAttribute(element, "AXDOMClassList") as? [String]) ?? []
             ancestors.append((role, subrole, description, classes))
-            if role == "AXWebArea" || role == "AXWindow" || role == "AXApplication" { break }
+            if role == "AXWebArea" || role == "AXWindow" || role == "AXApplication" {
+                reachedRoot = true
+                break
+            }
             current = elementAttribute(element, "AXParent")
         }
-        return T3CodeChat.isTerminalFocus(ancestors: ancestors)
+        if T3CodeChat.isTerminalFocus(ancestors: ancestors) { return .terminal }
+        return reachedRoot ? .chat : .unreadable
     }
 
     // MARK: - Low-Level AX Attribute Helpers

@@ -706,8 +706,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .checking(let appName):
             headerItem?.title = appName
         case .agent(let target):
-            agent = target.agent
-            headerItem?.title = "\(target.agent.displayName) · \(target.host.appName)"
+            if case .t3CodeChat = target.host {
+                // T3 Code's passive agent is only inferred from the model name until the picker opens; keep every preset clickable.
+                agent = nil
+                headerItem?.title = target.host.appName
+            } else {
+                agent = target.agent
+                headerItem?.title = "\(target.agent.displayName) · \(target.host.appName)"
+            }
         case .none(let appName):
             headerItem?.title = loc("%@ — no agent found in the front session", appName)
             usable = false

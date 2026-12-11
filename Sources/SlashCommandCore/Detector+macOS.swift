@@ -232,8 +232,8 @@ extension Detector {
     /// active switching in `T3CodeChatDriver` always resolves the authoritative provider tab inside the picker.
     public static func t3Code(pid: pid_t? = nil) throws -> Target {
         switch T3CodeView.inspect(pid: pid) {
-        case .ready(let resolvedPID, _, let inferredAgent):
-            return Target(host: .t3CodeChat(pid: resolvedPID), agent: inferredAgent, label: "chat")
+        case .ready(let resolvedPID, let route, _, let inferredAgent):
+            return Target(host: .t3CodeChat(pid: resolvedPID, route: route), agent: inferredAgent, label: "chat")
         case .notTrusted:
             var error = SlashCommandError(loc("Not sent: Slash Command needs the %@ permission to see and switch T3 Code chats. Turn it on in System Settings → Privacy & Security, then press again.", SettingsNames.accessibility), reason: .needsAccessibility)
             error.needsAccessibility = true
@@ -242,6 +242,8 @@ extension Detector {
             throw SlashCommandError(loc("T3 Code is not running."), reason: .noAgent)
         case .pageNotReady:
             throw SlashCommandError(loc("Not sent: T3 Code is still making its window readable to Slash Command. Wait a moment and press again."), reason: .screenUnreadable)
+        case .unreadable:
+            throw SlashCommandError(loc("Not switched: could not read the T3 Code window."), reason: .screenUnreadable)
         case .notAChat:
             throw SlashCommandError(loc("The frontmost T3 Code view is not a chat."), reason: .noAgent)
         case .focusedInTerminal:

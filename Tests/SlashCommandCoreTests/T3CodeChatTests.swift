@@ -7,21 +7,21 @@ final class T3CodeChatTests: XCTestCase {
     func testT3CodeRegisteredAsSupportedHost() {
         XCTAssertTrue(Detector.supportedBundleIDs.contains(Detector.t3CodeBundleID))
         XCTAssertEqual(Detector.t3CodeBundleID, "com.t3tools.t3code")
-        XCTAssertEqual(TerminalHost.t3CodeChat(pid: 42).appName, "T3 Code")
+        XCTAssertEqual(TerminalHost.t3CodeChat(pid: 42, route: "draft/123").appName, "T3 Code")
     }
 
     func testT3CodeChatRejectsTerminalIOAndLaunchTargetArgs() {
-        let target = Target(host: .t3CodeChat(pid: 42), agent: .claude, label: "chat")
+        let target = Target(host: .t3CodeChat(pid: 42, route: "draft/123"), agent: .claude, label: "chat")
         XCTAssertThrowsError(try Switcher.terminalIO(for: target)) { error in
             XCTAssertEqual((error as? SlashCommandError)?.reason, .unsupportedApp)
         }
-        XCTAssertThrowsError(try Launch.targetArguments(host: .t3CodeChat(pid: 42), agent: .claude)) { error in
+        XCTAssertThrowsError(try Launch.targetArguments(host: .t3CodeChat(pid: 42, route: "draft/123"), agent: .claude)) { error in
             XCTAssertEqual((error as? SlashCommandError)?.reason, .unsupportedApp)
         }
     }
 
     func testSwitchResultLogSummaryNeverLeaksModelTextForT3CodeChat() {
-        let target = Target(host: .t3CodeChat(pid: 42), agent: .codex, label: "chat")
+        let target = Target(host: .t3CodeChat(pid: 42, route: "draft/123"), agent: .codex, label: "chat")
         let result = SwitchResult(
             target: target,
             slotName: "Fast",
@@ -39,6 +39,7 @@ final class T3CodeChatTests: XCTestCase {
 
     func testIsThreadRoute() {
         XCTAssertTrue(T3CodeChat.isThreadRoute(url: "t3code://app/#/draft/abc-123"))
+        XCTAssertEqual(T3CodeChat.normalizedRoute(url: "t3code://app/#/draft/abc-123"), "draft/abc-123")
         XCTAssertTrue(T3CodeChat.isThreadRoute(url: "t3code://app/#/local/thread-99"))
         XCTAssertTrue(T3CodeChat.isThreadRoute(url: "t3code://app/#/env-1/t-2?tab=chat"))
         XCTAssertTrue(T3CodeChat.isThreadRoute(url: "http://127.0.0.1:3773/#/local/thread-1"))
@@ -120,7 +121,7 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertTrue(unavail.unavailable)
     }
 
-    func testMatchModelHandlesExactSlugClaudeAliasAndOpenCodeSlash() {
+    func testMatchModelHandlesExactSlugClaudeAliasAndProviderQualifiedOpenCode() {
         let claudeRows = [
             T3CodeChat.parseModelRow(rawValue: "Claude Opus 4.6 Add to favorites", selected: false),
             T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5 Add to favorites", selected: true),
@@ -135,11 +136,17 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(T3CodeChat.matchModel("sonnet", in: claudeRows, agent: .claude), .found(3))
         XCTAssertEqual(T3CodeChat.matchModel("nonexistent", in: claudeRows, agent: .claude), .missing)
 
+        // OpenCode provider/model must NOT silently drop the provider and pick another provider's model.
         let opencodeRows = [
-            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1", selected: true),
+            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , DeepSeek", selected: true),
+            T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenRouter", selected: false),
             T3CodeChat.parseModelRow(rawValue: "Kimi K2.5", selected: false),
         ]
         XCTAssertEqual(T3CodeChat.matchModel("deepseek/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(0))
+        XCTAssertEqual(T3CodeChat.matchModel("openrouter/deepseek-v4.1", in: opencodeRows, agent: .opencode), .found(1))
+        XCTAssertEqual(T3CodeChat.matchModel("other-provider/deepseek-v4.1", in: opencodeRows, agent: .opencode), .missing)
+        XCTAssertEqual(T3CodeChat.matchModel("moonshot/kimi-k2.5", in: opencodeRows, agent: .opencode), .missing)
+        XCTAssertEqual(T3CodeChat.matchModel("Kimi K2.5", in: opencodeRows, agent: .opencode), .found(2))
     }
 
     func testEffortMatchingAndStepping() {
@@ -165,9 +172,12 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(T3CodeChat.neighborEffort(up: true, in: atTop), .failure(.atEdge("Extra High")))
     }
 
-    func testTriggerReflectsAndTerminalFocus() {
+    func testTriggerReflectsRequiresExactModelAndEffortTokens() {
         XCTAssertTrue(T3CodeChat.triggerReflects(description: "GPT-6.2-Astra, High · Standard", modelDisplay: "GPT-6.2-Astra", effortLabel: "High"))
         XCTAssertTrue(T3CodeChat.triggerReflects(description: "Claude Opus 5.5, Extra High", modelDisplay: "Claude Opus 5.5", effortLabel: "xhigh"))
+        // Substrings must NEVER pass verification.
+        XCTAssertFalse(T3CodeChat.triggerReflects(description: "Claude Opus 5.5, Extra High", modelDisplay: "Claude Opus 5.5", effortLabel: "High"))
+        XCTAssertFalse(T3CodeChat.triggerReflects(description: "Claude Opus 5.5 1M, High", modelDisplay: "Claude Opus 5.5", effortLabel: "High"))
         XCTAssertFalse(T3CodeChat.triggerReflects(description: "GPT-6-Astra, Medium · Standard", modelDisplay: "GPT-6.2-Astra", effortLabel: "High"))
 
         XCTAssertTrue(T3CodeChat.isTerminalFocus(ancestors: [
@@ -185,11 +195,17 @@ final class T3CodeChatTests: XCTestCase {
 
     private final class FakeBridge: T3CodeChatBridge {
         var url: String? = "t3code://app/#/draft/123"
-        var focusedInTerminal = false
+        var focusState: T3CodeChat.FocusState = .chat
         var triggerCount = 1
-        var triggerEnabled = true
-        var expanded = false
+        var triggerEnabled: Bool? = true
+        var expanded: Bool? = false
         var preExistingDialog = false
+        var scanCut = false
+        var windowChanged = false
+        var dialogUnreadable = false
+        var autoCloseOnModelSelect = false
+        var failRowPress = false
+        var failEffortPress = false
 
         var activeTabIndex = 0
         var providerTabs: [(label: String, enabled: Bool)] = [
@@ -218,8 +234,9 @@ final class T3CodeChatTests: XCTestCase {
         }
 
         func readTrigger() -> T3CodeChat.TriggerSnapshot? {
+            let isExpanded = expanded == true
             let lingering: Bool
-            if !expanded && lingeringDialogReads > 0 {
+            if !isExpanded && lingeringDialogReads > 0 {
                 lingeringDialogReads -= 1
                 lingering = true
             } else {
@@ -230,21 +247,24 @@ final class T3CodeChatTests: XCTestCase {
                 expanded: expanded,
                 enabled: triggerEnabled,
                 url: url,
-                focusedInTerminal: focusedInTerminal,
+                focusState: focusState,
                 triggerCount: triggerCount,
-                hasOpenDialog: preExistingDialog || expanded || lingering
+                hasOpenDialog: preExistingDialog || isExpanded || lingering,
+                scanCut: scanCut,
+                windowChanged: windowChanged
             )
         }
 
         func pressTrigger() -> Bool {
             pressTriggerCount += 1
-            expanded.toggle()
-            if !expanded { lingeringDialogReads = lingeringOnClose }
+            let next = !(expanded ?? false)
+            expanded = next
+            if !next { lingeringDialogReads = lingeringOnClose }
             return true
         }
 
         func readDialog() -> T3CodeChat.DialogSnapshot? {
-            guard expanded else { return nil }
+            guard expanded == true, !dialogUnreadable else { return nil }
             let tabs = providerTabs.enumerated().map {
                 T3CodeChat.ProviderTab(label: $0.element.label, selected: $0.offset == activeTabIndex, enabled: $0.element.enabled)
             }
@@ -270,6 +290,7 @@ final class T3CodeChatTests: XCTestCase {
         }
 
         func pressRow(index: Int) -> Bool {
+            if failRowPress { return false }
             let activeLabel = providerTabs[activeTabIndex].label
             guard var list = rowsByTab[activeLabel], list.indices.contains(index) else { return false }
             let row = list[index]
@@ -284,10 +305,12 @@ final class T3CodeChatTests: XCTestCase {
             if let nextEfforts = effortsByModel[currentModel], !nextEfforts.contains(where: { $0.label == currentEffort }) {
                 currentEffort = nextEfforts.first?.label
             }
+            if autoCloseOnModelSelect { expanded = false }
             return true
         }
 
         func pressEffort(index: Int) -> Bool {
+            if failEffortPress { return false }
             guard let list = effortsByModel[currentModel], list.indices.contains(index), list[index].enabled else { return false }
             currentEffort = list[index].label
             return true
@@ -348,7 +371,7 @@ final class T3CodeChatTests: XCTestCase {
 
     func testDriverAppliesModelAndEffortAndClosesPopover() throws {
         let bridge = makeStandardBridge()
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
 
         let switched = try driver.apply { agent in
             XCTAssertEqual(agent, .codex)
@@ -357,7 +380,7 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(switched.agent, .codex)
         XCTAssertEqual(switched.outcome.modelLabel, "GPT-6.2-Astra")
         XCTAssertEqual(switched.outcome.effortLabel, "Extra High")
-        XCTAssertFalse(bridge.expanded, "Popover must be closed after switching")
+        XCTAssertEqual(bridge.expanded, false, "Popover must be closed after switching")
     }
 
     func testDriverResolvesAuthoritativeProviderFromFavoritesSelectedRow() throws {
@@ -368,7 +391,7 @@ final class T3CodeChatTests: XCTestCase {
         bridge.currentEffort = "Medium"
         bridge.detailSuffix = nil
 
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
         let switched = try driver.apply { agent in
             XCTAssertEqual(agent, .claude)
             return AgentPreset(model: "sonnet", effort: "high")
@@ -376,7 +399,7 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(switched.agent, .claude)
         XCTAssertEqual(switched.outcome.modelLabel, "Claude Sonnet 5.5")
         XCTAssertEqual(switched.outcome.effortLabel, "High")
-        XCTAssertFalse(bridge.expanded)
+        XCTAssertEqual(bridge.expanded, false)
     }
 
     func testDriverResolvesAuthoritativeProviderWhenFavoritesDoesNotContainActiveModel() throws {
@@ -386,7 +409,7 @@ final class T3CodeChatTests: XCTestCase {
         bridge.currentModel = "GPT-6-Astra"
         bridge.currentEffort = "Medium"
 
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
         let switched = try driver.apply { agent in
             XCTAssertEqual(agent, .codex)
             return AgentPreset(model: "gpt-6.2-astra", effort: "high")
@@ -394,19 +417,19 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(switched.agent, .codex)
         XCTAssertEqual(switched.outcome.modelLabel, "GPT-6.2-Astra")
         XCTAssertEqual(switched.outcome.effortLabel, "High")
-        XCTAssertFalse(bridge.expanded)
+        XCTAssertEqual(bridge.expanded, false)
     }
 
     func testDriverExpandsShowMoreWhenModelInitiallyHidden() throws {
         let bridge = makeStandardBridge()
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
 
         let switched = try driver.apply { _ in
             AgentPreset(model: "gpt-6.3-mini", effort: "high")
         }
         XCTAssertEqual(switched.outcome.modelLabel, "GPT-6.3-Mini")
         XCTAssertEqual(switched.outcome.effortLabel, "High")
-        XCTAssertFalse(bridge.expanded)
+        XCTAssertEqual(bridge.expanded, false)
     }
 
     func testDriverRefusesUnsupportedProviderAndClosesPopover() {
@@ -417,14 +440,25 @@ final class T3CodeChatTests: XCTestCase {
         bridge.currentProvider = "Pi"
         bridge.currentModel = "Pi Model"
 
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
         XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "x", effort: "high") }) { error in
             XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
         }
-        XCTAssertFalse(bridge.expanded, "defer must close the popover even on refusal")
+        XCTAssertEqual(bridge.expanded, false, "defer must close the popover even on refusal")
     }
 
-    func testDriverFailClosedPreflightChecks() {
+    func testDriverClosesPopoverWhenOpenDialogTimesOut() {
+        let bridge = makeStandardBridge()
+        bridge.dialogUnreadable = true
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .agentUIChanged)
+        }
+        XCTAssertEqual(bridge.expanded, false, "defer must close popover even when openDialog() times out")
+        XCTAssertEqual(bridge.pressTriggerCount, 2)
+    }
+
+    func testDriverFailClosedPreflightAndUnreadableSafetyChecks() {
         // Non-thread route (Settings)
         let settingsBridge = makeStandardBridge()
         settingsBridge.url = "t3code://app/#/settings/general"
@@ -433,13 +467,44 @@ final class T3CodeChatTests: XCTestCase {
         }
         XCTAssertEqual(settingsBridge.pressTriggerCount, 0)
 
+        // Unreadable URL (nil) must fail closed
+        let nilURLBridge = makeStandardBridge()
+        nilURLBridge.url = nil
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: nilURLBridge, sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .screenUnreadable)
+        }
+        XCTAssertEqual(nilURLBridge.pressTriggerCount, 0)
+
+        // Unreadable focus must fail closed
+        let unreadableFocusBridge = makeStandardBridge()
+        unreadableFocusBridge.focusState = .unreadable
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: unreadableFocusBridge, sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .screenUnreadable)
+        }
+        XCTAssertEqual(unreadableFocusBridge.pressTriggerCount, 0)
+
         // Focused in embedded terminal
         let termBridge = makeStandardBridge()
-        termBridge.focusedInTerminal = true
+        termBridge.focusState = .terminal
         XCTAssertThrowsError(try T3CodeChatDriver(bridge: termBridge, sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
             XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
         }
         XCTAssertEqual(termBridge.pressTriggerCount, 0)
+
+        // Unreadable enabled/expanded or scanCut
+        let cutBridge = makeStandardBridge()
+        cutBridge.scanCut = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: cutBridge, sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .screenUnreadable)
+        }
+        XCTAssertEqual(cutBridge.pressTriggerCount, 0)
+
+        let nilEnabledBridge = makeStandardBridge()
+        nilEnabledBridge.triggerEnabled = nil
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: nilEnabledBridge, sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .screenUnreadable)
+        }
+        XCTAssertEqual(nilEnabledBridge.pressTriggerCount, 0)
 
         // Pre-existing dialog open
         let dialogBridge = makeStandardBridge()
@@ -450,16 +515,61 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertEqual(dialogBridge.pressTriggerCount, 0)
     }
 
+    func testDriverRefusesWhenThreadRouteOrWindowMoved() {
+        let routeMoved = makeStandardBridge()
+        routeMoved.url = "t3code://app/#/draft/other-thread"
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: routeMoved, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .targetMoved)
+        }
+        XCTAssertEqual(routeMoved.pressTriggerCount, 0)
+
+        let windowMoved = makeStandardBridge()
+        windowMoved.windowChanged = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: windowMoved, expectedRoute: "draft/123", sleep: { _ in }).apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .targetMoved)
+        }
+        XCTAssertEqual(windowMoved.pressTriggerCount, 0)
+    }
+
+    func testDriverRedactsScreenTextFromErrorLogs() {
+        let bridge = makeStandardBridge()
+        bridge.failRowPress = true
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            let log = SlashCommandError.logText(error)
+            XCTAssertFalse(log.contains("GPT-6.2-Astra"), "AX-read model name must not leak into logText: \(log)")
+        }
+
+        let effortBridge = makeStandardBridge()
+        effortBridge.failEffortPress = true
+        XCTAssertThrowsError(try T3CodeChatDriver(bridge: effortBridge, expectedRoute: "draft/123", sleep: { _ in }).stepEffort(up: true)) { error in
+            let log = SlashCommandError.logText(error)
+            XCTAssertFalse(log.contains("High"), "AX-read effort name must not leak into logText: \(log)")
+        }
+    }
+
+    func testDriverReopensUndockedPickerWhenModelSelectAutoCloses() throws {
+        let bridge = makeStandardBridge()
+        bridge.autoCloseOnModelSelect = true
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        let switched = try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "xhigh") }
+        XCTAssertEqual(switched.outcome.modelLabel, "GPT-6.2-Astra")
+        XCTAssertEqual(switched.outcome.effortLabel, "Extra High")
+        XCTAssertEqual(bridge.expanded, false)
+        // Opened once for model, auto-closed, reopened for effort, closed after effort.
+        XCTAssertEqual(bridge.pressTriggerCount, 3)
+    }
+
     func testDriverStepEffortUpAndEdge() throws {
         let bridge = makeStandardBridge()
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
 
         let up = try driver.stepEffort(up: true)
         XCTAssertEqual(up.agent, .codex)
         XCTAssertEqual(up.outcome.effortLabel, "High")
-        XCTAssertFalse(bridge.expanded)
+        XCTAssertEqual(bridge.expanded, false)
 
-        // Move to Extra High, then assert another step up reports nothingToDo and closes popover.
+        // Move to Extra High, then assert another step up reports nothingToDo, redacts log, and closes popover.
         _ = try driver.stepEffort(up: true)
         XCTAssertEqual(bridge.currentEffort, "Extra High")
         XCTAssertThrowsError(try driver.stepEffort(up: true)) { error in
@@ -467,14 +577,15 @@ final class T3CodeChatTests: XCTestCase {
             XCTAssertEqual(sc?.reason, .agentRefused)
             XCTAssertEqual(sc?.disposition, .nothingToDo)
             XCTAssertTrue(sc?.nothingToDo == true)
+            XCTAssertFalse(SlashCommandError.logText(error).contains("Extra High"))
         }
-        XCTAssertFalse(bridge.expanded)
+        XCTAssertEqual(bridge.expanded, false)
     }
 
     func testDriverWaitsForLingeringClosingDialogBeforeReturning() throws {
         let bridge = makeStandardBridge()
         bridge.lingeringOnClose = 3
-        let driver = T3CodeChatDriver(bridge: bridge, sleep: { _ in })
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
 
         _ = try driver.stepEffort(up: true)
         XCTAssertEqual(bridge.lingeringDialogReads, 0, "Should wait until closing popover portal unmounts so back-to-back presses succeed")
