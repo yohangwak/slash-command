@@ -385,15 +385,15 @@ public enum Picker {
 
 /// Converts a claude preset's model value into a picker row name.
 public enum ClaudeModels {
-    /// Claude Code's aliases and the model each one meant when this version of the app was made (Claude Code 2.1.332, checked 2026-11-28).
+    /// Claude Code's aliases and the model each one meant when this version of the app was made (Claude Code 2.1.358, checked 2026-12-25).
     /// The model is only a note in Settings: the alias is what is sent, so Claude Code picks a newer model as soon as it has one, and only the note
     /// waits for the next version of the app.
     public static let aliases: [(alias: String, model: String)] = [
-        ("fable", "claude-fable-5-2"), ("opus", "claude-opus-5-5"), ("sonnet", "claude-sonnet-5-5"), ("haiku", "claude-haiku-5-5"),
+        ("fable", "claude-fable-5-2"), ("opus", "claude-opus-5-6"), ("sonnet", "claude-sonnet-5-6"), ("haiku", "claude-haiku-5-5"),
     ]
 
     /// The name with its version, as the picker shows it: "claude-opus-5-5" → "Opus 5.5" · "claude-haiku-4-5-20251001" → "Haiku 4.5" ·
-    /// "opus" → "Opus 5.5" (what the alias meant, see `aliases`). nil for a name that has no version in it ("Opus 5.5" already shows it).
+    /// "opus" → "Opus 5.6" (what the alias meant, see `aliases`). nil for a name that has no version in it ("Opus 5.5" already shows it).
     public static func versionName(_ model: String) -> String? {
         let text = model.trimmingCharacters(in: .whitespaces).lowercased()
         if let full = aliases.first(where: { $0.alias == text })?.model { return versionName(full) }
