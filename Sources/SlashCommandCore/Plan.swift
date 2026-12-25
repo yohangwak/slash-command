@@ -125,7 +125,7 @@ public enum Launch {
         switch host {
         case .ghostty(let id): return ["--ghostty", id] + named
         case .orca(let handle): return ["--orca", handle] + named
-        case .orcaChat: throw SlashCommandError(Switcher.unreadable(host), reason: .unsupportedApp)
+        case .orcaChat, .t3CodeChat: throw SlashCommandError(Switcher.unreadable(host), reason: .unsupportedApp)
         case .tmux(let socket, let pane): return ["--tmux", pane] + (socket.map { ["--tmux-socket", $0] } ?? []) + named
         case .kitty(let socket, let window): return ["--kitty", window, "--kitty-socket", socket] + named
         case .wezterm(let socket, let pane): return ["--wezterm", pane] + (socket.map { ["--wezterm-socket", $0] } ?? []) + named

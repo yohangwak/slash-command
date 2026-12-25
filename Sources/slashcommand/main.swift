@@ -275,6 +275,8 @@ do {
         let target = try explicitTarget(args) ?? Detector.frontmost(willAskAutomation: noteAutomationPrompt)
         if case .orcaChat = target.host {
             print("\(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Orca's runtime, no keys"))
+        } else if case .t3CodeChat = target.host {
+            print("\(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Accessibility, no keys"))
         } else {
             print("\(target.host.appName) · \(target.agent.rawValue) · \(target.label)")
         }
@@ -285,6 +287,13 @@ do {
         let target = try explicitTarget(args) ?? Detector.frontmost(willAskAutomation: noteAutomationPrompt)
         if case .orcaChat = target.host {
             print("target        \(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Orca's runtime, no keys"))
+            break
+        }
+        if case .t3CodeChat = target.host {
+            print("target        \(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Accessibility, no keys"))
+            #if os(macOS)
+            print("accessibility \(GhosttyScreen.trusted() ? "allowed" : "not allowed")")
+            #endif
             break
         }
         print("target        \(target.host.appName) · \(target.agent.rawValue) · \(target.label)")

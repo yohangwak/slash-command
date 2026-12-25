@@ -12,7 +12,7 @@
 Slash Command is a macOS menu bar app and a Windows tray app. Press **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** on Windows) in your terminal and the agent in the frontmost session switches to that preset's **model + effort**. **⌥⌘=** and **⌥⌘-** move the effort one level up or down.
 
 It works with **Claude Code, Codex, Grok, Antigravity and OpenCode**, in **Ghostty, Orca, iTerm2, WezTerm and kitty** on macOS and **Windows Terminal, WezTerm and Orca (1.4.254 and earlier)** on Windows.
-On macOS, it also supports Orca's Chat UI for all five agents (Claude Code, Codex, Grok, Antigravity and OpenCode).
+On macOS, it also supports **Orca's Chat UI** and **T3 Code's Chat UI** for all five agents (Claude Code, Codex, Grok, Antigravity and OpenCode).
 
 - **One keystroke** instead of typing `/model`, finding the row, and setting the effort.
 - **Mid-conversation.** Whatever you were typing stays in the input box.
@@ -43,10 +43,10 @@ The permissions in step 4:
 
 | Permission | Why |
 |---|---|
-| **Accessibility** (macOS 27 lists it as *Device Control and Data Access*) | Reading the Ghostty screen, seeing which Orca tab is on screen, and checking that iTerm2's Broadcast Input is off |
+| **Accessibility** (macOS 27 lists it as *Device Control and Data Access*) | Reading the Ghostty screen, seeing which Orca tab is on screen, switching T3 Code chats, and checking that iTerm2's Broadcast Input is off |
 | **Automation** (Slash Command → Ghostty, Slash Command → iTerm2) | Typing into the terminal. macOS asks the first time you press a hotkey there |
 
-WezTerm and kitty need neither, and Orca needs only Accessibility. kitty needs its remote control turned on. See [Terminals](docs/terminals.md).
+WezTerm and kitty need neither, and Orca and T3 Code need only Accessibility. kitty needs its remote control turned on. See [Terminals](docs/terminals.md).
 
 To start it at login, turn on **Open at login** under **General** in Settings.
 
@@ -133,6 +133,7 @@ slashcommand run 2 claude      # open a new session with preset 2
 |---|---|
 | Ghostty | Needs Accessibility and Automation. tmux inside Ghostty needs Ghostty 1.4 |
 | Orca | Accessibility, to see which tab is on screen. Keep the sidebar shown |
+| T3 Code | Chat UI only. Needs Accessibility (no keystrokes). Built-in terminal drawer is not supported |
 | iTerm2 | Needs Automation, and Accessibility to check Broadcast Input |
 | WezTerm | No setup |
 | kitty | Turn on remote control first |

@@ -12,7 +12,7 @@
 Slash Command es una app de la barra de menús de macOS y una app de la bandeja de Windows. Pulsa **⌥⌘1 … ⌥⌘9** (**Shift+Alt+1 … 9** en Windows) en tu terminal y el agente de la sesión en primer plano cambia al **modelo + effort** de ese preajuste. **⌥⌘=** y **⌥⌘-** suben o bajan el effort un nivel.
 
 Funciona con **Claude Code, Codex, Grok, Antigravity y OpenCode**, en **Ghostty, Orca, iTerm2, WezTerm y kitty** en macOS y en **Windows Terminal, WezTerm y Orca (1.4.254 y anteriores)** en Windows.
-En macOS también es compatible con los cinco agentes (Claude Code, Codex, Grok, Antigravity y OpenCode) en la interfaz de chat de Orca.
+En macOS también es compatible con los cinco agentes (Claude Code, Codex, Grok, Antigravity y OpenCode) en la interfaz de chat de **Orca** y **T3 Code**.
 
 - **Una sola pulsación** en lugar de escribir `/model`, buscar la fila y fijar el effort.
 - **En plena conversación.** Lo que estabas escribiendo se queda en el cuadro de entrada.
@@ -43,10 +43,10 @@ Los permisos del paso 4:
 
 | Permiso | Para qué sirve |
 |---|---|
-| **Accesibilidad** (macOS 27 lo muestra como *Device Control and Data Access*) | Leer la pantalla de Ghostty, saber qué pestaña de Orca está en pantalla y comprobar que Broadcast Input de iTerm2 está desactivado |
+| **Accesibilidad** (macOS 27 lo muestra como *Device Control and Data Access*) | Leer la pantalla de Ghostty, saber qué pestaña de Orca está en pantalla, cambiar chats de T3 Code y comprobar que Broadcast Input de iTerm2 está desactivado |
 | **Automatización** (Slash Command → Ghostty, Slash Command → iTerm2) | Escribir en la terminal. macOS lo pregunta la primera vez que pulsas un atajo allí |
 
-WezTerm y kitty no necesitan ninguno de los dos, y Orca solo necesita Accesibilidad. kitty necesita tener activado el control remoto. Consulta [Terminals](docs/terminals.md).
+WezTerm y kitty no necesitan ninguno de los dos, y Orca y T3 Code solo necesitan Accesibilidad. kitty necesita tener activado el control remoto. Consulta [Terminals](docs/terminals.md).
 
 Para que se inicie al iniciar sesión, activa **Abrir al iniciar sesión** en **General** dentro de Ajustes.
 
@@ -133,6 +133,7 @@ slashcommand run 2 claude      # open a new session with preset 2
 |---|---|
 | Ghostty | Necesita Accesibilidad y Automatización. tmux dentro de Ghostty requiere Ghostty 1.4 |
 | Orca | Accesibilidad, para saber qué pestaña está en pantalla. Mantén visible la barra lateral |
+| T3 Code | Solo interfaz de chat. Necesita Accesibilidad (sin pulsaciones de teclas). El panel de terminal integrado no es compatible |
 | iTerm2 | Necesita Automatización, y Accesibilidad para comprobar Broadcast Input |
 | WezTerm | Sin configuración |
 | kitty | Activa primero el control remoto |

@@ -26,7 +26,7 @@ public enum WindowsAppModel {
         return seen.pane
     }
 
-    public static let version = "1.0.7" // scripts/Info.plist
+    public static let version = "1.0.8" // scripts/Info.plist
     public static let effortUp = SlashCommandConfig.effortUpID
     public static let effortDown = SlashCommandConfig.effortDownID
 

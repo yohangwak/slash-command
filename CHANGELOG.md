@@ -2,6 +2,13 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.8
+
+- **T3 Code Chat UI support (macOS)**: one-shortcut model + effort switching and Raise/Lower Effort (`⌥⌘=` / `⌥⌘-`) now work in **T3 Code** (`com.t3tools.t3code`) for Claude Code, Codex, Grok Build, Antigravity, and OpenCode chats (draft and started threads).
+  - Driven entirely through macOS Accessibility (`AXManualAccessibility` + `AXPress`) with zero keystrokes and zero network connections.
+  - Resolves the authoritative provider tab inside the picker (including when the picker opens on **Favorites**), expands **Show more** if needed, supports CLI slugs and Claude aliases (`opus`, `sonnet`, `fable`, `haiku`), closes the picker on exit or error, and reads the composer trigger label back to confirm.
+  - Fails closed on non-chat views (Welcome, Settings, PRs, Issues, Usage), multi-model pickers, already-open dialogs, unsupported providers, and T3 Code's built-in terminal drawer (checked live against T3 Code 0.1.15).
+
 ## 1.0.7
 
 - **Grok 2.0.15 switching fix**: recognise Grok 2.0.15's updated bottom hint `Ctrl+.:shortcuts` alongside `Ctrl+x:shortcuts` in `GrokScreen.box` and `GrokScreen.idle` so switching works cleanly in Ghostty and other terminals instead of failing after typing `/model …`.

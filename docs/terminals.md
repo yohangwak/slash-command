@@ -1,11 +1,12 @@
 # Terminals
 
-The hotkeys work when one of these apps is in front: **Ghostty, Orca, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm, kitty or Ghostty 1.4.
+The hotkeys work when one of these apps is in front: **Ghostty, Orca, T3 Code, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm, kitty or Ghostty 1.4.
 
-Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, and tmux inside Ghostty 1.3.
+Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, T3 Code's built-in terminal drawer, and tmux inside Ghostty 1.3.
 
-| Terminal | Accessibility | Automation | Other setup | Typical time for a switch |
+| Terminal / App | Accessibility | Automation | Other setup | Typical time for a switch |
 |---|---|---|---|---|
+| T3 Code (Chat UI) | Yes | No | None | 0.3 – 0.5 s |
 | Orca | Yes | No | None | 0.1 – 0.4 s |
 | WezTerm | No | No | None | about 0.3 s |
 | kitty | No | No | Remote control on | about 0.7 s |
@@ -29,6 +30,15 @@ Accessibility is required. Since Orca 1.4.255 the state database row the app use
 Workspaces in a paired Orca environment (another computer running its own Orca, added with `orca environment add`) are not supported. Orca's own runtime on this computer does not list, read or write their terminals; only the other computer's Orca does. The app reads the workspace's host from the sidebar and says so instead of sending. Workspaces on an SSH host have not been checked. Orca lists their terminals on this computer, marked with the host, so Grok, Antigravity and OpenCode, which save the choice as their default on that host where the app cannot put it back, switch there only with `keepDefaults` off.
 
 On macOS, shortcuts work in Orca's Chat UI for Claude Code, Codex, Grok, Antigravity and OpenCode. The chat's model and effort are saved through Orca's runtime for your next message in that chat. A terminal tab switched into Chat view with Cmd+Shift+J still works like a terminal. In that view, Orca's model button can keep showing the previous model after a switch while the agent answers using the new one. The app cannot tell that view from the terminal view, so if you rely on that button, turn on **Show a notice after each switch** (`successNotice`) to see the model the agent confirmed.
+
+## T3 Code
+
+On macOS, shortcuts work in **T3 Code**'s Chat UI (`com.t3tools.t3code`) for Claude Code, Codex, Grok Build, Antigravity and OpenCode threads (both draft and started threads).
+
+- Accessibility is required (`AXManualAccessibility`). No keystrokes are sent and no network connections are opened: Slash Command opens the composer's model picker via Accessibility actions, resolves the active provider tab (even when the picker opens on **Favorites**), selects the preset's model and reasoning effort, closes the picker, and reads the composer trigger label back to confirm.
+- Non-chat routes (Welcome, Settings, PRs, Issues, Usage), multi-model compare pickers, already-open dialogs, and unsupported providers are refused without changing anything.
+- **T3 Code's built-in terminal drawer is not supported.** Its terminal renders into a WebAssembly canvas whose screen cannot be read safely through Accessibility. If keyboard focus is inside the terminal drawer, Slash Command refuses instead of touching the chat above it; click the chat composer to switch the chat, or use Ghostty, Orca, iTerm2, WezTerm or kitty for terminal agents.
+- Checked with T3 Code 0.1.15.
 
 ## iTerm2
 
