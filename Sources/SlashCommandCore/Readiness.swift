@@ -386,8 +386,8 @@ public enum Picker {
 /// Converts a claude preset's model value into a picker row name.
 public enum ClaudeModels {
     /// Claude Code's aliases and the model each one meant when this version of the app was made (Claude Code 2.1.358, checked 2026-12-25).
-    /// The model is only a note in Settings: the alias is what is sent, so Claude Code picks a newer model as soon as it has one, and only the note
-    /// waits for the next version of the app.
+    /// Beside an alias the model is only a note in Settings: the alias is what is sent, so Claude Code picks a newer model as soon as it has one,
+    /// and only the note waits for the next version of the app. The models are also the full names in the Settings model menu.
     public static let aliases: [(alias: String, model: String)] = [
         ("fable", "claude-fable-5-2"), ("opus", "claude-opus-5-6"), ("sonnet", "claude-sonnet-5-6"), ("haiku", "claude-haiku-5-5"),
     ]

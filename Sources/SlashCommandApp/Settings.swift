@@ -13,8 +13,8 @@ struct AgentCatalog {
     var refreshed: [Agent: [String]] = [:]
 
     /// Claude Code's aliases first (each always means the newest model of that family, so they never go out of date), then the same models
-    /// by full name, which stay on that version.
-    static let claudeModels = ClaudeModels.aliases.map(\.alias) + ClaudeModels.aliases.map(\.model)
+    /// by full name, which stay on that version, then the previous Opus and Sonnet for a preset that should stay on them.
+    static let claudeModels = ClaudeModels.aliases.map(\.alias) + ClaudeModels.aliases.map(\.model) + ["claude-opus-5-5", "claude-sonnet-5-5"]
     /// Antigravity keeps no model list on disk; until Refresh Model Lists is pressed, these are shown (`agy models`, checked 2026-12-05).
     /// A model that is not in the menu can still be typed in. The first entry is what Add Agent puts in.
     static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"]
