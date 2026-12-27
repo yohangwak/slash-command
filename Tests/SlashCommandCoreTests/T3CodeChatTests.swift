@@ -922,6 +922,7 @@ final class T3CodeChatTests: XCTestCase {
         XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, High Fast", visibleLabel: nil))
         XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, Medium · Standard", visibleLabel: nil))
         XCTAssertTrue(T3CodeChat.triggerReflects(description: "GPT-6-Astra, High Fast", visibleLabel: nil, modelDisplay: "GPT-6-Astra", effortLabel: "High"))
+        XCTAssertTrue(T3CodeChat.triggerReflects(description: "GPT-6-Astra, High Ultrafast", visibleLabel: nil, modelDisplay: "GPT-6-Astra", effortLabel: "High"))
         XCTAssertFalse(T3CodeChat.triggerReflects(description: "GPT-6-Astra, Extra High Fast", visibleLabel: nil, modelDisplay: "GPT-6-Astra", effortLabel: "High"))
     }
 
@@ -931,15 +932,20 @@ final class T3CodeChatTests: XCTestCase {
             T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5, OpenCode DeepSeek Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
             T3CodeChat.parseModelRow(rawValue: "Big Pickle, OpenCode Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
             T3CodeChat.parseModelRow(rawValue: "GLM-5.3-Flash, OpenCode OpenCode Go Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Step 5 Preview Free, OpenCode OpenCode Zen Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Step 5 Preview Free, OpenCode OpenCode Go Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
         ]
         XCTAssertEqual(rows[0].providerLabel, "OpenCode")
         XCTAssertEqual(rows[0].backendLabel, "OpenRouter")
         XCTAssertEqual(rows[3].providerLabel, "OpenCode")
         XCTAssertEqual(rows[3].backendLabel, "OpenCode Go")
+        XCTAssertEqual(rows[4].backendLabel, "OpenCode Zen")
         XCTAssertEqual(T3CodeChat.matchModel("openrouter/anthropic/claude-opus-5-5", in: rows, agent: .opencode), .found(0))
         XCTAssertEqual(T3CodeChat.matchModel("deepseek/claude-opus-5-5", in: rows, agent: .opencode), .found(1))
         XCTAssertEqual(T3CodeChat.matchModel("opencode/big-pickle", in: rows, agent: .opencode), .found(2))
         XCTAssertEqual(T3CodeChat.matchModel("opencode/claude-opus-5-5", in: rows, agent: .opencode), .missing)
+        XCTAssertEqual(T3CodeChat.matchModel("opencode/step-5-preview-free", in: rows, agent: .opencode), .found(4))
+        XCTAssertEqual(T3CodeChat.matchModel("opencode-go/step-5-preview-free", in: rows, agent: .opencode), .found(5))
         // Documented `<model> <provider>` format (same saved preset used in OpenCode TUI)
         XCTAssertEqual(T3CodeChat.matchModel("Claude Opus 5.5 OpenRouter", in: rows, agent: .opencode), .found(0))
         XCTAssertEqual(T3CodeChat.matchModel("Claude Opus 5.5 DeepSeek", in: rows, agent: .opencode), .found(1))

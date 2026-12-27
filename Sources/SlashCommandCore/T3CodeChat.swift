@@ -266,7 +266,7 @@ public enum T3CodeChat {
     }
 
     private static let speedBadgeSuffixes = [
-        "Fast", "Standard", "Flex", "Priority",
+        "Ultrafast", "Fast", "Standard", "Flex", "Priority",
         "빠름", "高速", "快速", "Schnell", "Rápido", "Rapide", "Szybki", "Быстро", "Snabb",
     ]
 
@@ -452,6 +452,27 @@ public enum T3CodeChat {
         String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
+    /// Maps OpenCode `providerID` slugs (normalized) whose display badge in T3 Code differs from the slug itself
+    /// (e.g. `opencode/step-5-preview-free` renders with badge `OpenCode Zen`, `google-vertex/...` with `Vertex`).
+    private static let openCodeBackendAliases: [String: Set<String>] = [
+        "opencode": ["opencode", "opencodezen"],
+        "googlevertex": ["googlevertex", "vertex", "vertexai"],
+        "amazonbedrock": ["amazonbedrock", "bedrock"],
+        "azure": ["azure", "azureopenai"],
+        "togetherai": ["togetherai", "together"],
+        "fireworksai": ["fireworksai", "fireworks"],
+        "zai": ["zai", "zhipuai"],
+        "zhipuai": ["zhipuai", "zai"],
+        "moonshotai": ["moonshotai", "moonshot"],
+    ]
+
+    private static func openCodeBackendMatches(wantedKey: String, label: String) -> Bool {
+        let actual = normalizedKey(label)
+        if actual == wantedKey { return true }
+        if let aliases = openCodeBackendAliases[wantedKey], aliases.contains(actual) { return true }
+        return false
+    }
+
     /// Matches a preset's model string against the visible rows of T3 Code's model list.
     /// Handles exact display names (`"Claude Opus 5.5"`), CLI slugs (`"claude-opus-5-5"`, `"gpt-6.2-astra"`, `"grok-4.7"`),
     /// OpenCode `"backend/model"` ids (matched against `row.backendLabel` — the real `subProvider` badge rendered after `", OpenCode"`),
@@ -473,12 +494,12 @@ public enum T3CodeChat {
                 let rowKey = normalizedKey(row.element.displayName)
                 guard rowKey == wantedModelFull || (wantedModelLeaf != nil && rowKey == wantedModelLeaf) else { return false }
                 if let backend = row.element.backendLabel {
-                    return normalizedKey(backend) == wantedBackend
+                    return openCodeBackendMatches(wantedKey: wantedBackend, label: backend)
                 }
                 // When T3 Code omits a separate subProvider badge (e.g. built-in OpenCode models or single-backend rows),
                 // match against the provider label itself.
                 if let prov = row.element.providerLabel {
-                    return normalizedKey(prov) == wantedBackend
+                    return openCodeBackendMatches(wantedKey: wantedBackend, label: prov)
                 }
                 return false
             }
