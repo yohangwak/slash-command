@@ -265,14 +265,33 @@ public enum T3CodeChat {
         return TriggerInfo(modelDisplay: trimmed, detail: nil)
     }
 
+    private static let speedBadgeSuffixes = [
+        "Fast", "Standard", "Flex", "Priority",
+        "빠름", "高速", "快速", "Schnell", "Rápido", "Rapide", "Szybki", "Быстро", "Snabb",
+    ]
+
+    /// Strips a trailing T3 Code service-tier/speed badge from an effort token (`"High Fast"` → `"High"`, `modelTraits.ts:189`).
+    private static func stripTrailingSpeedBadge(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for suffix in speedBadgeSuffixes {
+            if let range = trimmed.range(of: " " + suffix, options: [.caseInsensitive, .anchored, .backwards]) {
+                let head = String(trimmed[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                if !head.isEmpty { return head }
+            }
+        }
+        return trimmed
+    }
+
     private static func looksLikeTriggerDetail(_ detail: String) -> Bool {
         if detail.contains("·") || detail.contains("⌘") || detail.contains("Ctrl+") || detail.contains("Alt+") || detail.contains("Shift+") {
             return true
         }
         let cleaned = cleanEffortLabel(detail)
         if canonicalEffortAliases[normalizedKey(cleaned)] != nil { return true }
+        let withoutSpeed = stripTrailingSpeedBadge(cleaned)
+        if withoutSpeed != cleaned, canonicalEffortAliases[normalizedKey(withoutSpeed)] != nil { return true }
         let lower = detail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return ["standard", "fast", "flex", "priority", "default"].contains(lower)
+        return speedBadgeSuffixes.contains { $0.lowercased() == lower } || lower == "default"
     }
 
     public static func isFavoritesTab(_ label: String) -> Bool {
@@ -480,6 +499,18 @@ public enum T3CodeChat {
         if byKey.count == 1 { return .found(byKey[0].offset) }
         if byKey.count > 1 { return .ambiguous }
 
+        // 2b. OpenCode documented `<model> <provider>` format (docs/presets.md, e.g. `"GLM-5.3-Flash OpenCode Go"`,
+        // `"DeepSeek V4.1 OpenRouter"`, `"Big Pickle OpenCode"`), matched against model + backend together so the same
+        // saved preset works in both OpenCode TUI and T3 Code Chat UI.
+        if agent == .opencode {
+            let byModelAndBackend = candidates.filter { row in
+                guard let backend = row.element.backendLabel ?? row.element.providerLabel else { return false }
+                return normalizedKey(row.element.displayName) + normalizedKey(backend) == wantedKey
+            }
+            if byModelAndBackend.count == 1 { return .found(byModelAndBackend[0].offset) }
+            if byModelAndBackend.count > 1 { return .ambiguous }
+        }
+
         // 3. Claude aliases (`opus`, `sonnet`, `haiku`, `fable`, `opus[1m]`, `default`).
         if agent == .claude {
             let alias = claudeAlias(trimmed)
@@ -603,7 +634,7 @@ public enum T3CodeChat {
         guard let detail = info.detail else { return false }
         let expectedEffort = canonicalEffort(effortLabel)
         guard !expectedEffort.isEmpty else { return false }
-        let parts = detail.components(separatedBy: "·").map { canonicalEffort($0) }
+        let parts = detail.components(separatedBy: "·").map { canonicalEffort(stripTrailingSpeedBadge($0)) }
         return parts.contains(expectedEffort)
     }
 

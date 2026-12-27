@@ -919,7 +919,10 @@ final class T3CodeChatTests: XCTestCase {
     func testTriggerWithoutVisibleLabelRejectsTwoModelCompareDescription() {
         XCTAssertNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, Claude Opus 5.5", visibleLabel: nil))
         XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, High", visibleLabel: nil))
+        XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, High Fast", visibleLabel: nil))
         XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, Medium · Standard", visibleLabel: nil))
+        XCTAssertTrue(T3CodeChat.triggerReflects(description: "GPT-6-Astra, High Fast", visibleLabel: nil, modelDisplay: "GPT-6-Astra", effortLabel: "High"))
+        XCTAssertFalse(T3CodeChat.triggerReflects(description: "GPT-6-Astra, Extra High Fast", visibleLabel: nil, modelDisplay: "GPT-6-Astra", effortLabel: "High"))
     }
 
     func testOpenCodeRowMatchesCommaWithoutLeadingSpaceAndNestedBackendId() {
@@ -927,12 +930,55 @@ final class T3CodeChatTests: XCTestCase {
             T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5, OpenCode OpenRouter Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
             T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5, OpenCode DeepSeek Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
             T3CodeChat.parseModelRow(rawValue: "Big Pickle, OpenCode Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "GLM-5.3-Flash, OpenCode OpenCode Go Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
         ]
         XCTAssertEqual(rows[0].providerLabel, "OpenCode")
         XCTAssertEqual(rows[0].backendLabel, "OpenRouter")
+        XCTAssertEqual(rows[3].providerLabel, "OpenCode")
+        XCTAssertEqual(rows[3].backendLabel, "OpenCode Go")
         XCTAssertEqual(T3CodeChat.matchModel("openrouter/anthropic/claude-opus-5-5", in: rows, agent: .opencode), .found(0))
         XCTAssertEqual(T3CodeChat.matchModel("deepseek/claude-opus-5-5", in: rows, agent: .opencode), .found(1))
         XCTAssertEqual(T3CodeChat.matchModel("opencode/big-pickle", in: rows, agent: .opencode), .found(2))
         XCTAssertEqual(T3CodeChat.matchModel("opencode/claude-opus-5-5", in: rows, agent: .opencode), .missing)
+        // Documented `<model> <provider>` format (same saved preset used in OpenCode TUI)
+        XCTAssertEqual(T3CodeChat.matchModel("Claude Opus 5.5 OpenRouter", in: rows, agent: .opencode), .found(0))
+        XCTAssertEqual(T3CodeChat.matchModel("Claude Opus 5.5 DeepSeek", in: rows, agent: .opencode), .found(1))
+        XCTAssertEqual(T3CodeChat.matchModel("Big Pickle OpenCode", in: rows, agent: .opencode), .found(2))
+        XCTAssertEqual(T3CodeChat.matchModel("GLM-5.3-Flash OpenCode Go", in: rows, agent: .opencode), .found(3))
+        XCTAssertEqual(T3CodeChat.matchModel("opencode-go/glm-5.3-flash", in: rows, agent: .opencode), .found(3))
+    }
+
+    func testDriverAppliesDocumentedModelPlusProviderOpenCodePresetAcrossDuplicateBackends() throws {
+        let bridge = FakeBridge()
+        bridge.providerTabs = [("OpenCode", true)]
+        bridge.activeTabIndex = 0
+        bridge.rowsByTab = [
+            "OpenCode": [
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode DeepSeek Add to favorites ⌘1", selected: true, activeProviderLabel: "OpenCode"),
+                T3CodeChat.parseModelRow(rawValue: "DeepSeek V4.1 , OpenCode OpenRouter Add to favorites ⌘2", selected: false, activeProviderLabel: "OpenCode"),
+            ],
+        ]
+        bridge.effortsByModel = [
+            "DeepSeek V4.1": [
+                T3CodeChat.EffortOption(rawTitle: "Medium", label: "Medium", selected: true, enabled: true),
+                T3CodeChat.EffortOption(rawTitle: "High", label: "High", selected: false, enabled: true),
+            ],
+        ]
+        bridge.currentProvider = "OpenCode"
+        bridge.currentBackend = "DeepSeek"
+        bridge.currentModel = "DeepSeek V4.1"
+        bridge.currentEffort = "Medium"
+        bridge.detailSuffix = nil
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        let switched = try driver.apply { agent in
+            XCTAssertEqual(agent, .opencode)
+            return AgentPreset(model: "DeepSeek V4.1 OpenRouter", effort: "high")
+        }
+        XCTAssertEqual(switched.agent, .opencode)
+        XCTAssertEqual(bridge.currentBackend, "OpenRouter")
+        XCTAssertEqual(switched.outcome.modelLabel, "DeepSeek V4.1")
+        XCTAssertEqual(switched.outcome.effortLabel, "High")
+        XCTAssertEqual(bridge.expanded, false)
     }
 }
