@@ -220,6 +220,7 @@ final class T3CodeChatTests: XCTestCase {
         var dialogUnreadable = false
         var autoCloseOnModelSelect = false
         var reopenOnFavoritesTab = false
+        var failOpenOnSecondCall = false
         var focusTerminalAfterModelSelect = false
         var skipModelUpdateOnRowPress = false
         var failRowPress = false
@@ -282,6 +283,9 @@ final class T3CodeChatTests: XCTestCase {
 
         func pressTrigger() -> Bool {
             pressTriggerCount += 1
+            if failOpenOnSecondCall && pressTriggerCount >= 2 {
+                return false
+            }
             let next = !(expanded ?? false)
             expanded = next
             if next && reopenOnFavoritesTab && pressTriggerCount > 1 {
@@ -874,5 +878,61 @@ final class T3CodeChatTests: XCTestCase {
         }
         XCTAssertEqual(bridge.pressRowCount, 0)
         XCTAssertEqual(bridge.expanded, false)
+    }
+
+    func testDriverAppliesEffortWhenPresetMatchesOffscreenActiveModel() throws {
+        let bridge = makeStandardBridge()
+        bridge.activeTabIndex = 1
+        bridge.currentProvider = "Codex"
+        bridge.currentModel = "GPT-5.6-Sol" // Offscreen (not in rendered rows)
+        bridge.currentEffort = "Medium"
+        bridge.effortsByModel["GPT-5.6-Sol"] = bridge.effortsByModel["GPT-6-Astra"]
+        bridge.rowsByTab["Codex"] = [
+            T3CodeChat.parseModelRow(rawValue: "GPT-6.2-Astra , Codex", selected: false),
+        ]
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        let switched = try driver.apply { _ in AgentPreset(model: "gpt-5.6-sol", effort: "high") }
+        XCTAssertEqual(switched.agent, .codex)
+        XCTAssertEqual(switched.outcome.modelLabel, "GPT-5.6-Sol")
+        XCTAssertEqual(switched.outcome.effortLabel, "High")
+        XCTAssertEqual(bridge.pressRowCount, 0, "Already on the offscreen active model; only effort should be pressed")
+        XCTAssertEqual(bridge.pressEffortCount, 1)
+    }
+
+    func testDriverReportsStoppedMidwayWhenReopenAfterAutoCloseFails() {
+        let bridge = makeStandardBridge()
+        bridge.autoCloseOnModelSelect = true
+        bridge.currentProvider = "Codex"
+        bridge.currentModel = "GPT-6-Astra"
+        bridge.currentEffort = "Medium"
+        // After model select closes the picker, fail reopening by hiding the dialog
+        bridge.failOpenOnSecondCall = true
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            let sc = error as? SlashCommandError
+            XCTAssertEqual(sc?.disposition, .stoppedMidway, "Model already changed before reopen failed; must never report nothingSent")
+        }
+    }
+
+    func testTriggerWithoutVisibleLabelRejectsTwoModelCompareDescription() {
+        XCTAssertNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, Claude Opus 5.5", visibleLabel: nil))
+        XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, High", visibleLabel: nil))
+        XCTAssertNotNil(T3CodeChat.parseTriggerDescription("GPT-6-Astra, Medium · Standard", visibleLabel: nil))
+    }
+
+    func testOpenCodeRowMatchesCommaWithoutLeadingSpaceAndNestedBackendId() {
+        let rows = [
+            T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5, OpenCode OpenRouter Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Claude Opus 5.5, OpenCode DeepSeek Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+            T3CodeChat.parseModelRow(rawValue: "Big Pickle, OpenCode Add to favorites", selected: false, activeProviderLabel: "OpenCode"),
+        ]
+        XCTAssertEqual(rows[0].providerLabel, "OpenCode")
+        XCTAssertEqual(rows[0].backendLabel, "OpenRouter")
+        XCTAssertEqual(T3CodeChat.matchModel("openrouter/anthropic/claude-opus-5-5", in: rows, agent: .opencode), .found(0))
+        XCTAssertEqual(T3CodeChat.matchModel("deepseek/claude-opus-5-5", in: rows, agent: .opencode), .found(1))
+        XCTAssertEqual(T3CodeChat.matchModel("opencode/big-pickle", in: rows, agent: .opencode), .found(2))
+        XCTAssertEqual(T3CodeChat.matchModel("opencode/claude-opus-5-5", in: rows, agent: .opencode), .missing)
     }
 }

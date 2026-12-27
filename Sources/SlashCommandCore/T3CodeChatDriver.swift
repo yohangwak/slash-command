@@ -230,9 +230,9 @@ final class T3CodeAXBridge: T3CodeChatBridge {
                             let rowChildren = children(of: child)
                             let favButton = rowChildren.first { stringAttribute($0, "AXRole") == "AXButton" }
                             let favLabel = favButton.flatMap { nonEmpty(stringAttribute($0, "AXDescription")) ?? nonEmpty(stringAttribute($0, "AXTitle")) }
-                            // Disclosure rows (`Show more` / `Show less` in any locale) have no favorite button and no `" , "` provider separator.
+                            // Disclosure rows (`Show more` / `Show less` in any locale) have no favorite button and no provider separator.
                             let expandedAttr = boolAttribute(child, "AXExpanded")
-                            let isDisclosure = favButton == nil && !raw.contains(" , ")
+                            let isDisclosure = favButton == nil && !raw.contains(" , ") && !raw.contains(", ")
                             let isExpandable = isDisclosure && expandedAttr == false
                             let isCollapsible = isDisclosure && expandedAttr == true
                             rawRowItems.append((child, raw, selectedAttr ?? false, isExpandable, isCollapsible, favLabel))

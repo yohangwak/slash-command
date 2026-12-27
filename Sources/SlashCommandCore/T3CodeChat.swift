@@ -257,9 +257,22 @@ public enum T3CodeChat {
             guard !model.isEmpty else { return nil }
             // A compare draft with 3+ models has multiple `", "` separators in `allModelNames`.
             if detail.contains(", ") { return nil }
+            // When visibleLabel is absent, guard against a 2-model compare description (`"GPT-6-Astra, Claude Opus 5.5"`):
+            // a single-model trigger detail is an effort level, tier (`High · Fast`), or shortcut, not a second model name.
+            if visibleLabel == nil, !detail.isEmpty, !looksLikeTriggerDetail(detail) { return nil }
             return TriggerInfo(modelDisplay: model, detail: detail.isEmpty ? nil : detail)
         }
         return TriggerInfo(modelDisplay: trimmed, detail: nil)
+    }
+
+    private static func looksLikeTriggerDetail(_ detail: String) -> Bool {
+        if detail.contains("·") || detail.contains("⌘") || detail.contains("Ctrl+") || detail.contains("Alt+") || detail.contains("Shift+") {
+            return true
+        }
+        let cleaned = cleanEffortLabel(detail)
+        if canonicalEffortAliases[normalizedKey(cleaned)] != nil { return true }
+        let lower = detail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["standard", "fast", "flex", "priority", "default"].contains(lower)
     }
 
     public static func isFavoritesTab(_ label: String) -> Bool {
@@ -373,7 +386,7 @@ public enum T3CodeChat {
         var displayName = text
         var providerLabel: String?
         var backendLabel: String?
-        if let sep = text.range(of: " , ") {
+        if let sep = text.range(of: " , ") ?? text.range(of: ", ") {
             displayName = String(text[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
             let right = String(text[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
             if !right.isEmpty {
@@ -430,18 +443,22 @@ public enum T3CodeChat {
         let candidates = rows.enumerated().filter { !$0.element.isShowMore && !$0.element.displayName.isEmpty && !$0.element.unavailable }
         guard !candidates.isEmpty else { return .missing }
 
-        // OpenCode `backend/model` form: exclusively verified by BOTH backend (`subProvider`) and model.
+        // OpenCode `backend/model` (or `backend/org/model`) form: exclusively verified by BOTH backend (`subProvider`) and model.
         if agent == .opencode, let slash = trimmed.firstIndex(of: "/") {
             let wantedBackend = normalizedKey(String(trimmed[..<slash]))
-            let wantedModel = normalizedKey(String(trimmed[trimmed.index(after: slash)...]))
-            guard !wantedBackend.isEmpty, !wantedModel.isEmpty else { return .missing }
+            let rest = String(trimmed[trimmed.index(after: slash)...])
+            let wantedModelFull = normalizedKey(rest)
+            let wantedModelLeaf = rest.lastIndex(of: "/").map { normalizedKey(String(rest[rest.index(after: $0)...])) }
+            guard !wantedBackend.isEmpty, !wantedModelFull.isEmpty else { return .missing }
             let qualified = candidates.filter { row in
-                guard normalizedKey(row.element.displayName) == wantedModel else { return false }
+                let rowKey = normalizedKey(row.element.displayName)
+                guard rowKey == wantedModelFull || (wantedModelLeaf != nil && rowKey == wantedModelLeaf) else { return false }
                 if let backend = row.element.backendLabel {
                     return normalizedKey(backend) == wantedBackend
                 }
-                // Fallback only when a row has a non-instance provider label (not "OpenCode") directly after the comma.
-                if let prov = row.element.providerLabel, T3CodeChat.agent(forProviderLabel: prov) == nil {
+                // When T3 Code omits a separate subProvider badge (e.g. built-in OpenCode models or single-backend rows),
+                // match against the provider label itself.
+                if let prov = row.element.providerLabel {
                     return normalizedKey(prov) == wantedBackend
                 }
                 return false
@@ -677,54 +694,62 @@ struct T3CodeChatDriver {
         }
 
         if changeModel {
-            let (matchedIndex, refreshedDialog) = try findModelRow(wanted: preset.model, agent: agent, dialog: currentDialog)
-            currentDialog = refreshedDialog
-            let row = currentDialog.rows[matchedIndex]
-            chosenModelDisplay = row.displayName
-            chosenModelProvider = row.providerLabel
-            chosenModelBackend = row.backendLabel
-            if !row.selected {
-                try requireSameTarget(route: activeRoute, duringSwitch: false)
-                guard bridge.pressRow(index: matchedIndex) else {
-                    throw SlashCommandError(loc("Could not select %@ in T3 Code's model picker.", row.displayName),
-                                            reason: .ioFailed, disposition: .stoppedMidway)
-                        .logging("Could not select the model in T3 Code's model picker.")
-                }
-                modelWasChanged = true
-                // Wait for either the docked dialog to mark the row selected or an undocked dialog to close.
-                var verifiedInDialog = false
-                for _ in 0..<40 {
-                    sleep(20)
-                    if let updated = bridge.readDialog() {
-                        currentDialog = updated
-                        let matches = currentDialog.rows.filter(rowMatchesChosen)
-                        if matches.count == 1 {
-                            chosenModelDisplay = matches[0].displayName
+            if let (matchedIndex, refreshedDialog) = try findModelRowOrOffscreenCurrent(
+                wanted: preset.model, agent: agent, dialog: currentDialog, initialTrigger: initial
+            ) {
+                currentDialog = refreshedDialog
+                let row = currentDialog.rows[matchedIndex]
+                chosenModelDisplay = row.displayName
+                chosenModelProvider = row.providerLabel
+                chosenModelBackend = row.backendLabel
+                if !row.selected {
+                    try requireSameTarget(route: activeRoute, duringSwitch: false)
+                    guard bridge.pressRow(index: matchedIndex) else {
+                        throw SlashCommandError(loc("Could not select %@ in T3 Code's model picker.", row.displayName),
+                                                reason: .ioFailed, disposition: .stoppedMidway)
+                            .logging("Could not select the model in T3 Code's model picker.")
+                    }
+                    modelWasChanged = true
+                    // Wait for either the docked dialog to mark the row selected or an undocked dialog to close.
+                    var verifiedInDialog = false
+                    for _ in 0..<40 {
+                        sleep(20)
+                        if let updated = bridge.readDialog() {
+                            currentDialog = updated
+                            let matches = currentDialog.rows.filter(rowMatchesChosen)
+                            if matches.count == 1 {
+                                chosenModelDisplay = matches[0].displayName
+                                verifiedInDialog = true
+                                break
+                            }
+                        } else if let closedTrigger = bridge.readTrigger(),
+                                  closedTrigger.expanded == false,
+                                  !closedTrigger.scanCut, !closedTrigger.windowChanged,
+                                  chosenModelBackend == nil && chosenModelProvider == nil,
+                                  T3CodeChat.triggerReflects(description: closedTrigger.description, visibleLabel: closedTrigger.visibleLabel,
+                                                             modelDisplay: chosenModelDisplay, effortLabel: nil) {
+                            dialogAutoClosedOnModelSelect = true
+                            verifiedInDialog = true
+                            break
+                        } else if let closedTrigger = bridge.readTrigger(),
+                                  closedTrigger.expanded == false,
+                                  !closedTrigger.scanCut, !closedTrigger.windowChanged,
+                                  chosenModelBackend != nil || chosenModelProvider != nil {
+                            // Provider/backend-qualified model on an undocked picker: reopen below to confirm both model and backend.
+                            dialogAutoClosedOnModelSelect = true
                             verifiedInDialog = true
                             break
                         }
-                    } else if let closedTrigger = bridge.readTrigger(),
-                              closedTrigger.expanded == false,
-                              !closedTrigger.scanCut, !closedTrigger.windowChanged,
-                              chosenModelBackend == nil && chosenModelProvider == nil,
-                              T3CodeChat.triggerReflects(description: closedTrigger.description, visibleLabel: closedTrigger.visibleLabel,
-                                                         modelDisplay: chosenModelDisplay, effortLabel: nil) {
-                        dialogAutoClosedOnModelSelect = true
-                        verifiedInDialog = true
-                        break
-                    } else if let closedTrigger = bridge.readTrigger(),
-                              closedTrigger.expanded == false,
-                              !closedTrigger.scanCut, !closedTrigger.windowChanged,
-                              chosenModelBackend != nil || chosenModelProvider != nil {
-                        // Provider/backend-qualified model on an undocked picker: reopen below to confirm both model and backend.
-                        dialogAutoClosedOnModelSelect = true
-                        verifiedInDialog = true
-                        break
+                    }
+                    guard verifiedInDialog else {
+                        throw SlashCommandError(loc("Could not confirm the model change in T3 Code."), reason: .ioFailed, disposition: .stoppedMidway)
                     }
                 }
-                guard verifiedInDialog else {
-                    throw SlashCommandError(loc("Could not confirm the model change in T3 Code."), reason: .ioFailed, disposition: .stoppedMidway)
-                }
+            } else if let info = T3CodeChat.parseTriggerDescription(initial.description, visibleLabel: initial.visibleLabel) {
+                // Active model is virtualized offscreen and already matches the preset's model; keep it and proceed to effort.
+                chosenModelDisplay = info.modelDisplay
+            } else {
+                throw SlashCommandError(loc("Not switched: this T3 Code chat does not offer the model %@.", preset.model), reason: .presetInvalid)
             }
         } else {
             let selectedRows = currentDialog.rows.filter(\.selected)
@@ -745,11 +770,22 @@ struct T3CodeChatDriver {
         if wantEffort || (dialogAutoClosedOnModelSelect && (chosenModelBackend != nil || chosenModelProvider != nil)) {
             if dialogAutoClosedOnModelSelect {
                 closeDialogIfOpen(route: activeRoute)
-                _ = try requireReadyTrigger(expectedRoute: activeRoute, duringSwitch: true)
-                try openDialog(markOpened: { openedPicker = true })
-                let (reopenedAgent, fresh) = try resolveAuthoritativeProvider()
+                let reopenedTrigger = try requireReadyTrigger(expectedRoute: activeRoute, duringSwitch: true)
+                let reopenedAgent: Agent
+                let fresh: T3CodeChat.DialogSnapshot
+                do {
+                    try openDialog(markOpened: { openedPicker = true })
+                    (reopenedAgent, fresh) = try resolveAuthoritativeProvider()
+                } catch var error as SlashCommandError {
+                    error.disposition = .stoppedMidway
+                    throw error
+                }
                 let matches = fresh.rows.filter(rowMatchesChosen)
-                guard reopenedAgent == agent, matches.count == 1 else {
+                let confirmedByTrigger = matches.isEmpty
+                    && chosenModelBackend == nil && chosenModelProvider == nil
+                    && T3CodeChat.triggerReflects(description: reopenedTrigger.description, visibleLabel: reopenedTrigger.visibleLabel,
+                                                  modelDisplay: chosenModelDisplay, effortLabel: nil)
+                guard reopenedAgent == agent, matches.count == 1 || confirmedByTrigger else {
                     throw SlashCommandError(loc("Could not confirm the model change in T3 Code."), reason: .ioFailed, disposition: .stoppedMidway)
                 }
                 currentDialog = fresh
@@ -1105,6 +1141,27 @@ struct T3CodeChatDriver {
             }
         }
         throw SlashCommandError(loc("Could not confirm the provider tab in T3 Code's model picker."), reason: .agentUIChanged)
+    }
+
+    /// Finds `wanted` in `dialog.rows` (expanding `Show more` if needed).
+    /// Returns `nil` only when no row is rendered for `wanted` AND the active model is virtualized offscreen
+    /// (no mounted selected row in the current tab) AND the composer trigger already reflects `wanted`.
+    private func findModelRowOrOffscreenCurrent(wanted: String, agent: Agent,
+                                                dialog: T3CodeChat.DialogSnapshot,
+                                                initialTrigger: T3CodeChat.TriggerSnapshot) throws -> (Int, T3CodeChat.DialogSnapshot)? {
+        do {
+            return try findModelRow(wanted: wanted, agent: agent, dialog: dialog)
+        } catch let error as SlashCommandError where error.reason == .presetInvalid {
+            let trimmed = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasBackendQualifier = agent == .opencode && trimmed.contains("/")
+            if !hasBackendQualifier,
+               dialog.rows.filter(\.selected).isEmpty,
+               let info = T3CodeChat.parseTriggerDescription(initialTrigger.description, visibleLabel: initialTrigger.visibleLabel),
+               T3CodeChat.normalizedKey(info.modelDisplay) == T3CodeChat.normalizedKey(trimmed) {
+                return nil
+            }
+            throw error
+        }
     }
 
     private func findModelRow(wanted: String, agent: Agent, dialog: T3CodeChat.DialogSnapshot) throws -> (Int, T3CodeChat.DialogSnapshot) {

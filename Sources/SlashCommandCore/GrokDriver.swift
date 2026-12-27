@@ -56,7 +56,7 @@ public enum GrokScreen {
         }
         guard footer.contains("▾"),
               footer.range(of: #"\[[a-z0-9-]+\]$"#, options: .regularExpression) != nil,
-              !footer.localizedCaseInsensitiveContains("cancel"),
+              !footer.localizedCaseInsensitiveContains("Ctrl+c:cancel"),
               !footer.contains("Enter:") else { return false }
         return true
     }

@@ -85,6 +85,14 @@ final class Release108Tests: XCTestCase {
         ]
         XCTAssertFalse(GrokScreen.idle(workingWithCancel))
 
+        let workspaceNamedCancel = [
+            "  ╭──────────────────────────────────────────────────────────────────────────────────╮",
+            "  │ ❯                                                                                │",
+            "  ╰──────────────────────────────────────────────────────────────── Grok 4.7 (high) ─╯",
+            "  cancellation-service ▾  Local ▾                                            [unified]",
+        ]
+        XCTAssertTrue(GrokScreen.idle(workspaceNamedCancel), "Workspace folder containing 'cancel' must not be rejected as working")
+
         let speedPickerWith2025Footer = [
             "  ──────────────────────────────────────────────────────────────────────────────────2─",
             "   ❯ Standard",
