@@ -59,6 +59,7 @@ public struct SwitchResult: Equatable, Sendable {
 
     public var logSummary: String {
         if case .orcaChat = target.host { return "Orca chat options verified" }
+        if case .t3CodeChat = target.host { return "T3 Code chat options verified" }
         return summary
     }
 
@@ -113,6 +114,7 @@ struct TracingIO: TerminalIO {
     var nextFreshReadMs: Int { base.nextFreshReadMs }
     var lastFailure: String? { base.lastFailure }
     func freshSnapshot() -> ScreenSnapshot? { let r = base.freshSnapshot(); trace.mark("fresh read"); return r }
+    func preflight() throws { try base.preflight() }
 }
 
 /// Counts writes submitted to the terminal so `Switcher` computes `SlashCommandError.Disposition` from the real trace rather than guessing at throw sites.
@@ -121,6 +123,8 @@ final class WriteCountingIO: TerminalIO {
     private(set) var writes = 0
 
     init(base: TerminalIO) { self.base = base }
+
+    func preflight() throws { try base.preflight() }
 
     func type(_ text: String) throws { writes += 1; try base.type(text) }
     func press(_ key: Key) throws { writes += 1; try base.press(key) }
@@ -262,7 +266,7 @@ public struct Switcher {
                 return LaggingIO(base: io, lagMs: lag)
             }
             return io
-        case .orcaChat:
+        case .orcaChat, .t3CodeChat:
             throw SlashCommandError(unreadable(target.host), reason: .unsupportedApp)
         case .tmux(let socket, let pane):
             guard let tmux = Proc.locate("tmux") else { throw SlashCommandError(loc("The tmux command was not found."), reason: .ioFailed) }
@@ -307,6 +311,8 @@ public struct Switcher {
             return loc("Not switched: could not read the Orca terminal screen.")
         case .orcaChat:
             return loc("Terminal screen and keyboard operations are not supported in Orca chats.")
+        case .t3CodeChat:
+            return loc("Terminal screen and keyboard operations are not supported in T3 Code chats.")
         case .tmux, .kitty, .wezterm, .iterm:
             return loc("Not switched: could not read the %@ screen. Check that the target is still there.", host.appName)
         }
@@ -409,6 +415,25 @@ public struct Switcher {
                 throw error.target == nil ? error.with(target: target) : error
             }
         }
+        if case .t3CodeChat(let pid, let route) = target.host {
+            #if os(macOS)
+            do {
+                guard slot >= 1, slot <= config.slots.count else {
+                    throw SlashCommandError(loc("There is no preset %@ (there are %@).", slot, config.slots.count), reason: .presetInvalid)
+                }
+                let switched = try T3CodeView.makeDriver(pid: pid, expectedRoute: route).apply { authoritativeAgent in
+                    try self.preset(slot: slot, agent: authoritativeAgent, requiresModel: false)
+                }
+                let finalTarget = Target(host: target.host, agent: switched.agent, label: target.label)
+                return SwitchResult(target: finalTarget, slotName: config.slots[slot - 1].name, preset: switched.preset,
+                                    warning: nil, confirmations: switched.outcome.confirmations, pendingRestore: nil, chatOutcome: switched.outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
+            }
+            #else
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
+            #endif
+        }
         let chosenSlot: Slot
         let chosenPreset: AgentPreset
         let raw: TerminalIO
@@ -418,6 +443,7 @@ public struct Switcher {
             chosenPreset = planned.preset
             trace?.mark("plan")
             raw = try makeIO(target)
+            try raw.preflight()
         } catch {
             throw finalize(error, target: target, writes: 0)
         }
@@ -455,9 +481,25 @@ public struct Switcher {
                 throw error.target == nil ? error.with(target: target) : error
             }
         }
+        if case .t3CodeChat(let pid, let route) = target.host {
+            #if os(macOS)
+            do {
+                let stepped = try T3CodeView.makeDriver(pid: pid, expectedRoute: route).stepEffort(up: up)
+                let finalTarget = Target(host: target.host, agent: stepped.agent, label: target.label)
+                let preset = AgentPreset(model: stepped.agent.rawValue, effort: up ? loc("one level up") : loc("one level down"))
+                return SwitchResult(target: finalTarget, slotName: "", preset: preset,
+                                    warning: nil, confirmations: stepped.outcome.confirmations, pendingRestore: nil, chatOutcome: stepped.outcome)
+            } catch let error as SlashCommandError {
+                throw error.target == nil ? error.with(target: target) : error
+            }
+            #else
+            throw SlashCommandError(loc("This is not supported on this operating system yet."), reason: .unsupportedApp)
+            #endif
+        }
         let raw: TerminalIO
         do {
             raw = try makeIO(target)
+            try raw.preflight()
         } catch {
             throw finalize(error, target: target, writes: 0)
         }
@@ -629,8 +671,8 @@ public struct Runner {
                 sleep(ms)
             case .expectDraft(let text, let timeoutMs, let failure):
                 try expectDraft(text, timeoutMs: timeoutMs, failure: failure)
-            case .expect(let needle, let bottom, let timeoutMs, let abort, let failure, let reason):
-                if try !waitFor(needle, bottom: bottom, timeoutMs: timeoutMs) {
+            case .expect(let needle, let alternates, let bottom, let timeoutMs, let abort, let failure, let reason):
+                if try !waitFor([needle] + alternates, bottom: bottom, timeoutMs: timeoutMs) {
                     _ = try? run(abort)
                     throw SlashCommandError(failure, reason: reason)
                 }
@@ -968,13 +1010,14 @@ public struct Runner {
         }
     }
 
-    private func waitFor(_ needle: String, bottom: Int?, timeoutMs: Int) throws -> Bool {
+    private func waitFor(_ needles: [String], bottom: Int?, timeoutMs: Int) throws -> Bool {
         try poll(timeoutMs: timeoutMs) { lines in
-            guard let bottom else { return lines.contains { $0.contains(needle) } }
+            guard let bottom else { return needles.contains { needle in lines.contains { $0.contains(needle) } } }
             // A fresh codex session lists commands as `/model - choose what model …` under "To get started"; with blank lines dropped that help text
             // is among the last lines above the input box. It is not the popup, so it does not count (measured 2026-10-22, codex 0.162.1).
             let shown = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !Runner.isCommandHelpLine($0) }
-            return Runner.contains(needle, in: Array(shown.suffix(bottom)))
+            let tail = Array(shown.suffix(bottom))
+            return needles.contains { Runner.contains($0, in: tail) }
         }
     }
 

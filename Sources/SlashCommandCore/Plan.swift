@@ -46,9 +46,9 @@ public enum Step: Equatable, Sendable {
     /// so that the Enter after it runs that command in that box. Otherwise stops with `failure` and sends nothing more; only when the box shows the
     /// draft with the command after it (Ctrl+S did not stash the draft) are the command's characters erased.
     case expectDraft(text: String, timeoutMs: Int, failure: String)
-    /// Confirms that `needle` is «present» on screen. If it does not appear in time, runs `abort` and stops with `failure`.
+    /// Confirms that `needle` (or any entry in `alternates`) is «present» on screen. If it does not appear in time, runs `abort` and stops with `failure`.
     /// If `bottom` is given, it must be within that many last lines of the screen, since the same text may appear in the conversation.
-    case expect(needle: String, bottom: Int? = nil, timeoutMs: Int, abort: [Step], failure: String, reason: SlashCommandError.Reason = .agentUIChanged)
+    case expect(needle: String, alternates: [String] = [], bottom: Int? = nil, timeoutMs: Int, abort: [Step], failure: String, reason: SlashCommandError.Reason = .agentUIChanged)
     /// Confirms that our picker is «open» at the bottom of the screen: the header starts with `header` and the hint line contains `footer` (only the ones given are checked).
     case expectPicker(header: String?, footer: String?, timeoutMs: Int, abort: [Step], failure: String)
     /// Takes a baseline from the state just before a command is sent (the screen, the modification time of claude's defaults file).
@@ -125,7 +125,7 @@ public enum Launch {
         switch host {
         case .ghostty(let id): return ["--ghostty", id] + named
         case .orca(let handle): return ["--orca", handle] + named
-        case .orcaChat: throw SlashCommandError(Switcher.unreadable(host), reason: .unsupportedApp)
+        case .orcaChat, .t3CodeChat: throw SlashCommandError(Switcher.unreadable(host), reason: .unsupportedApp)
         case .tmux(let socket, let pane): return ["--tmux", pane] + (socket.map { ["--tmux-socket", $0] } ?? []) + named
         case .kitty(let socket, let window): return ["--kitty", window, "--kitty-socket", socket] + named
         case .wezterm(let socket, let pane): return ["--wezterm", pane] + (socket.map { ["--wezterm-socket", $0] } ?? []) + named
@@ -249,7 +249,9 @@ public enum Plans {
         let leave: [Step] = [.closePicker] + restoreDraft
         return [
             .text("\u{05} \u{01}\u{0B}/model"),
-            .expect(needle: "choose what model and reasoning effort", bottom: 5,
+            .expect(needle: "choose what model and reasoning effort",
+                    alternates: ["choose model and reasoning effort"],
+                    bottom: 6,
                     timeoutMs: 2500,
                     abort: [.text(String(repeating: "\u{7F}", count: 6))] + restoreDraft,
                     failure: loc("Nothing was changed: there is a multi-line draft in the Codex input box. Send or clear it, then press again."),
@@ -331,7 +333,9 @@ public enum Plans {
             // Move the one line being typed into the kill buffer (Ctrl+E, space, Ctrl+A, Ctrl+K).
             // With a space attached, Ctrl+Y does not pull out old content even from an empty input box.
             .text("\u{05} \u{01}\u{0B}/model"),
-            .expect(needle: "choose what model and reasoning effort", bottom: 5,
+            .expect(needle: "choose what model and reasoning effort",
+                    alternates: ["choose model and reasoning effort"],
+                    bottom: 6,
                     timeoutMs: 2500,
                     abort: [.text(String(repeating: "\u{7F}", count: 6))] + restoreDraft,
                     failure: loc("Not switched: there is a multi-line draft in the Codex input box. Send or clear it, then press again."),

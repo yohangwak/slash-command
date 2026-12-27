@@ -129,8 +129,9 @@ func describe(_ step: Step) -> String {
     case .key(let key): return "key     \(key)"
     case .wait(let ms): return "wait    \(ms)ms"
     case .expectDraft(let text, let timeoutMs, _): return "expect  the input box shows \(text.debugDescription) before Enter (up to \(timeoutMs)ms)"
-    case .expect(let needle, let bottom, let timeoutMs, _, _, _):
-        return "expect  \(needle.debugDescription) on screen\(bottom.map { " (bottom \($0) lines)" } ?? "") (up to \(timeoutMs)ms)"
+    case .expect(let needle, let alternates, let bottom, let timeoutMs, _, _, _):
+        let shown = ([needle] + alternates).map(\.debugDescription).joined(separator: " or ")
+        return "expect  \(shown) on screen\(bottom.map { " (bottom \($0) lines)" } ?? "") (up to \(timeoutMs)ms)"
     case .expectPicker(let header, let footer, let timeoutMs, _, _):
         return "expect  a picker at the bottom\(header.map { " \($0.debugDescription)" } ?? "")\(footer.map { ", hint \($0.debugDescription)" } ?? "") (up to \(timeoutMs)ms)"
     case .arm: return "mark    the defaults file's modification time"
@@ -275,6 +276,8 @@ do {
         let target = try explicitTarget(args) ?? Detector.frontmost(willAskAutomation: noteAutomationPrompt)
         if case .orcaChat = target.host {
             print("\(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Orca's runtime, no keys"))
+        } else if case .t3CodeChat = target.host {
+            print("\(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Accessibility, no keys"))
         } else {
             print("\(target.host.appName) · \(target.agent.rawValue) · \(target.label)")
         }
@@ -285,6 +288,13 @@ do {
         let target = try explicitTarget(args) ?? Detector.frontmost(willAskAutomation: noteAutomationPrompt)
         if case .orcaChat = target.host {
             print("target        \(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Orca's runtime, no keys"))
+            break
+        }
+        if case .t3CodeChat = target.host {
+            print("target        \(target.host.appName) · \(target.agent.rawValue) · " + loc("chat — switched through Accessibility, no keys"))
+            #if os(macOS)
+            print("accessibility \(GhosttyScreen.trusted() ? "allowed" : "not allowed")")
+            #endif
             break
         }
         print("target        \(target.host.appName) · \(target.agent.rawValue) · \(target.label)")

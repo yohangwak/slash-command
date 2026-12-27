@@ -12,7 +12,7 @@
 Slash Command 是一款 macOS 菜单栏应用,也是一款 Windows 托盘应用。在终端里按下 **⌥⌘1 … ⌥⌘9**(Windows 上为 **Shift+Alt+1 … 9**),最前面会话中的智能体就会切换到对应预设的 **模型 + effort**。**⌥⌘=** 和 **⌥⌘-** 可以把 effort 调高或调低一级。
 
 它支持 **Claude Code、Codex、Grok、Antigravity 和 OpenCode**,在 macOS 上可用于 **Ghostty、Orca、iTerm2、WezTerm 和 kitty**,在 Windows 上可用于 **Windows Terminal、WezTerm 和 Orca（1.4.254 及更早版本）**。
-在 macOS 上，它也支持 Orca 聊天界面中的全部五个代理（Claude Code、Codex、Grok、Antigravity 和 OpenCode）。
+在 macOS 上，它也支持 **Orca** 和 **T3 Code** 聊天界面中的全部五个代理（Claude Code、Codex、Grok、Antigravity 和 OpenCode）。
 
 - **一次按键**,不必再输入 `/model`、找到对应的选项、再设置 effort。
 - **对话进行中也能用。** 你正在输入的内容会原样保留在输入框里。
@@ -43,10 +43,10 @@ brew install --cask yohangwak/tap/slash-command
 
 | 权限 | 用途 |
 |---|---|
-| **辅助功能**(macOS 27 中显示为 *Device Control and Data Access*) | 读取 Ghostty 的屏幕内容,识别 Orca 中当前显示的标签页,并检查 iTerm2 的 Broadcast Input 是否已关闭 |
+| **辅助功能**(macOS 27 中显示为 *Device Control and Data Access*) | 读取 Ghostty 的屏幕内容,识别 Orca 中当前显示的标签页,切换 T3 Code 聊天,并检查 iTerm2 的 Broadcast Input 是否已关闭 |
 | **自动化**(Slash Command → Ghostty、Slash Command → iTerm2) | 向终端输入内容。第一次在该终端中按下快捷键时,macOS 会询问 |
 
-WezTerm 和 kitty 两者都不需要,Orca 只需要辅助功能。kitty 需要开启远程控制。参见 [Terminals](docs/terminals.md)。
+WezTerm 和 kitty 两者都不需要,Orca 和 T3 Code 只需要辅助功能。kitty 需要开启远程控制。参见 [Terminals](docs/terminals.md)。
 
 如需开机登录后自动启动,请在设置的 **通用** 下打开 **登录时打开**。
 
@@ -133,6 +133,7 @@ slashcommand run 2 claude      # open a new session with preset 2
 |---|---|
 | Ghostty | 需要辅助功能和自动化。Ghostty 内部的 tmux 需要 Ghostty 1.4 |
 | Orca | 辅助功能,用于识别当前显示的标签页。请保持侧边栏显示 |
+| T3 Code | 仅支持聊天界面。只需辅助功能（不发送按键）。不支持内置终端抽屉 |
 | iTerm2 | 需要自动化,检查 Broadcast Input 还需要辅助功能 |
 | WezTerm | 无需设置 |
 | kitty | 先开启远程控制 |

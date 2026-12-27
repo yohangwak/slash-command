@@ -12,7 +12,7 @@
 Slash Command は macOS のメニューバーアプリ、そして Windows のトレイアプリです。ターミナルで **⌥⌘1 … ⌥⌘9**(Windows では **Shift+Alt+1 … 9**)を押すと、最前面のセッションのエージェントがそのプリセットの **モデル + effort** に切り替わります。**⌥⌘=** と **⌥⌘-** は effort を一段階上げ下げします。
 
 **Claude Code、Codex、Grok、Antigravity、OpenCode** に対応し、macOS では **Ghostty、Orca、iTerm2、WezTerm、kitty**、Windows では **Windows Terminal、WezTerm、Orca（1.4.254 以前）** で動作します。
-macOS では、Orca のチャット UI でも 5 つのエージェント（Claude Code、Codex、Grok、Antigravity、OpenCode）すべてに対応します。
+macOS では、**Orca のチャット UI** と **T3 Code のチャット UI** でも 5 つのエージェント（Claude Code、Codex、Grok、Antigravity、OpenCode）すべてに対応します。
 
 - `/model` を入力して、該当の行を探し、effort を設定する代わりに、**キー一つ**で済みます。
 - **会話の途中でも使えます。** 入力中のテキストは入力欄にそのまま残ります。
@@ -43,10 +43,10 @@ brew install --cask yohangwak/tap/slash-command
 
 | 権限 | 用途 |
 |---|---|
-| **アクセシビリティ**(macOS 27 では *Device Control and Data Access* と表示されます) | Ghostty の画面を読み取る、Orca で画面に表示されているタブを知る、iTerm2 の Broadcast Input がオフであることを確認する |
+| **アクセシビリティ**(macOS 27 では *Device Control and Data Access* と表示されます) | Ghostty の画面を読み取る、Orca で画面に表示されているタブを知る、T3 Code のチャットを切り替える、iTerm2 の Broadcast Input がオフであることを確認する |
 | **オートメーション**(Slash Command → Ghostty、Slash Command → iTerm2) | ターミナルへの入力。そのターミナルで初めてホットキーを押したときに macOS が確認します |
 
-WezTerm と kitty はどちらも不要で、Orca はアクセシビリティだけが必要です。kitty はリモートコントロールを有効にする必要があります。[Terminals](docs/terminals.md) を参照してください。
+WezTerm と kitty はどちらも不要で、Orca と T3 Code はアクセシビリティだけが必要です。kitty はリモートコントロールを有効にする必要があります。[Terminals](docs/terminals.md) を参照してください。
 
 ログイン時に起動するには、設定の **一般** にある **ログイン時に開く** をオンにします。
 
@@ -133,6 +133,7 @@ slashcommand run 2 claude      # open a new session with preset 2
 |---|---|
 | Ghostty | アクセシビリティとオートメーションが必要です。Ghostty 内の tmux には Ghostty 1.4 が必要です |
 | Orca | アクセシビリティ(画面に表示されているタブを知るため)。サイドバーは表示したままにしてください |
+| T3 Code | チャット UI 専用。アクセシビリティのみ必要(キー送信なし)。内蔵ターミナルドロワーは非対応 |
 | iTerm2 | オートメーションが必要です。Broadcast Input の確認にはアクセシビリティも必要です |
 | WezTerm | 設定は不要です |
 | kitty | 先にリモートコントロールを有効にします |

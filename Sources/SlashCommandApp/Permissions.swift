@@ -32,8 +32,8 @@ enum Permissions {
     /// Call it off the main thread: it can take a long time if the target app does not respond.
     static func automation(bundleID: String) -> Automation { AutomationConsent.status(bundleID: bundleID) }
 
-    /// Terminals that require Accessibility (Ghostty screen reading, Orca tab strip, iTerm2 Broadcast Input check).
-    static let accessibilityTerminals: Set<String> = [Detector.ghosttyBundleID, Detector.orcaBundleID, Detector.itermBundleID]
+    /// Terminals and chat apps that require Accessibility (Ghostty screen reading, Orca tab strip, T3 Code chat picker, iTerm2 Broadcast Input check).
+    static let accessibilityTerminals: Set<String> = [Detector.ghosttyBundleID, Detector.orcaBundleID, Detector.t3CodeBundleID, Detector.itermBundleID]
 
     /// True when Accessibility is off and at least one terminal that needs it is frontmost or installed on this Mac.
     static func needsAccessibilityWarning(frontBundleID: String?) -> Bool {
@@ -126,8 +126,8 @@ struct PermissionsSection: View {
                     state: model.accessibility ? .ok : .problem,
                     status: model.accessibility ? loc("On") : loc("Off"),
                     detail: model.accessibility
-                        ? loc("Used to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off.")
-                        : loc("Needed to read the Ghostty screen, to see which Orca tab is on screen, and to check that iTerm2 Broadcast Input is off. Turn on Slash Command in the list that opens (use + if it is not listed)."),
+                        ? loc("Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off.")
+                        : loc("Needed to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off. Turn on Slash Command in the list that opens (use + if it is not listed)."),
                     action: Permissions.openAccessibility)
                 ForEach(installedAutomated, id: \.bundleID) { terminal in
                     let state = model.automation[terminal.bundleID] ?? .notAsked

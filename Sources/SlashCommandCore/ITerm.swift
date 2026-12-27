@@ -162,10 +162,9 @@ public struct ITermIO: TerminalIO {
         return result.ok && result.out == "true"
     }
 
-    private func write(_ bytes: String) throws {
+    private func checkBroadcastReady() throws {
         // If input broadcast is on, this text also goes into other panes — those have never been checked, so nothing is sent.
         // Broadcast is turned on per window and the menu shows only the frontmost window's state — the session being written to must be inside the frontmost window for that state to be trusted.
-        // Wrapped as check → read menu → «write only while in the frontmost window»: if the window changed while reading the menu, the writing script does not write.
         let notFront = SlashCommandError(loc("Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked."), reason: .targetMoved)
         guard inFrontWindow() else { throw notFront }
         switch ITermBroadcast.state() {
@@ -177,8 +176,18 @@ public struct ITermIO: TerminalIO {
             error.needsAccessibility = true
             throw error
         case .unknown:
-            throw SlashCommandError(loc("Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off."), reason: .ioFailed)
+            throw SlashCommandError(loc("Not sent: could not confirm from iTerm2's Shell ▸ Broadcast Input menu that it is off. Open iTerm2's Shell menu once, then press again."), reason: .ioFailed)
         }
+    }
+
+    public func preflight() throws {
+        try checkBroadcastReady()
+    }
+
+    private func write(_ bytes: String) throws {
+        // Wrapped as check → read menu → «write only while in the frontmost window»: if the window changed while reading the menu, the writing script does not write.
+        let notFront = SlashCommandError(loc("Not sent: the session is not in iTerm2's front window, so whether Broadcast Input is off cannot be checked."), reason: .targetMoved)
+        try checkBroadcastReady()
         let body = "write text \(ITermIO.expression(for: bytes)) newline NO\nreturn \"true\""
         let result = GhosttyIO.osascript(ITermIO.script(sessionID: sessionID, frontWindowOnly: true, body: body))
         if result.ok, result.out == ITermIO.missing { throw notFront }

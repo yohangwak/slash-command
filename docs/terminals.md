@@ -1,11 +1,12 @@
 # Terminals
 
-The hotkeys work when one of these apps is in front: **Ghostty, Orca, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm, kitty or Ghostty 1.4.
+The hotkeys work when one of these apps is in front: **Ghostty, Orca, T3 Code, iTerm2, WezTerm, kitty**. They also follow **tmux** running inside Orca, iTerm2, WezTerm, kitty or Ghostty 1.4.
 
-Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, and tmux inside Ghostty 1.3.
+Not supported: Terminal.app, the VS Code terminal, Orca's floating terminal, T3 Code's built-in terminal drawer, and tmux inside Ghostty 1.3.
 
-| Terminal | Accessibility | Automation | Other setup | Typical time for a switch |
+| Terminal / App | Accessibility | Automation | Other setup | Typical time for a switch |
 |---|---|---|---|---|
+| T3 Code (Chat UI) | Yes | No | None | 0.3 – 0.5 s |
 | Orca | Yes | No | None | 0.1 – 0.4 s |
 | WezTerm | No | No | None | about 0.3 s |
 | kitty | No | No | Remote control on | about 0.7 s |
@@ -30,15 +31,24 @@ Workspaces in a paired Orca environment (another computer running its own Orca, 
 
 On macOS, shortcuts work in Orca's Chat UI for Claude Code, Codex, Grok, Antigravity and OpenCode. The chat's model and effort are saved through Orca's runtime for your next message in that chat. A terminal tab switched into Chat view with Cmd+Shift+J still works like a terminal. In that view, Orca's model button can keep showing the previous model after a switch while the agent answers using the new one. The app cannot tell that view from the terminal view, so if you rely on that button, turn on **Show a notice after each switch** (`successNotice`) to see the model the agent confirmed.
 
+## T3 Code
+
+On macOS, shortcuts work in **T3 Code**'s Chat UI (`com.t3tools.t3code`) for Claude Code, Codex, Grok Build, Antigravity and OpenCode threads (both draft and started threads).
+
+- Accessibility is required (`AXManualAccessibility`). No keystrokes are sent and no network connections are opened: Slash Command opens the composer's model picker via Accessibility actions, resolves the active provider tab (even when the picker opens on **Favorites**), selects the preset's model and reasoning effort, closes the picker, and reads the composer trigger label back to confirm.
+- Non-chat routes (Welcome, Settings, PRs, Issues, Usage), multi-model compare pickers, already-open dialogs, and unsupported providers are refused without changing anything.
+- **T3 Code's built-in terminal drawer is not supported.** Its terminal renders into a WebAssembly canvas whose screen cannot be read safely through Accessibility. If keyboard focus is inside the terminal drawer, Slash Command refuses instead of touching the chat above it; click the chat composer to switch the chat, or use Ghostty, Orca, iTerm2, WezTerm or kitty for terminal agents.
+- Checked with T3 Code 0.1.15.
+
 ## iTerm2
 
 The app finds the session of the frontmost window over AppleScript, writes with `write text … newline NO`, and reads with `contents`. macOS asks once whether Slash Command may control iTerm.
 
-**Broadcast Input.** When Shell ▸ Broadcast Input is on, text written over AppleScript also goes to the other panes. Before every write the app reads that menu through Accessibility and sends only when "Send Input to Current Session Only" is checked. If broadcasting is on, or the menu cannot be read, it sends nothing and says so. A gap of a few tens of milliseconds remains between that check and the write.
+**Broadcast Input.** When Shell ▸ Broadcast Input is on, text written over AppleScript also goes to the other panes. Before every write the app reads that menu through Accessibility and sends only when "Send Input to Current Session Only" is checked. If broadcasting is on, or the menu cannot be read (for example right after launching iTerm2, before opening the Shell menu once so macOS populates its checkmarks), it sends nothing and says so. A gap of a few tens of milliseconds remains between that check and the write.
 
 `contents` includes the scrollback, so the app keeps only the lines that are on screen now. It counts rows using the profile's "Ambiguous characters are double-width" setting. A setting changed for one session only (Edit Session…) cannot be seen, so the app accepts "the input box is visible" only when that holds for both widths.
 
-Checked with iTerm2 3.7.3. tmux integration mode (`tmux -CC`) has not been checked.
+Checked with iTerm2 3.7.7. tmux integration mode (`tmux -CC`) has not been checked.
 
 ## WezTerm
 

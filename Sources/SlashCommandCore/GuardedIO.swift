@@ -186,6 +186,10 @@ public final class GuardedIO: TerminalIO {
         try base.press(key, count: count)
     }
 
+    public func preflight() throws {
+        try base.preflight()
+    }
+
     public func screen() -> [String]? {
         let lines = base.screen()
         _ = recordRead(lines.map { ScreenSnapshot(lines: $0, draft: nil) }, grammar: defaultGrammar)
