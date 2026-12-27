@@ -396,6 +396,12 @@
     "state": "picker"
   },
   {
+    "file": "grok-2025-idle.json",
+    "agent": "grok",
+    "version": "2.0.25",
+    "state": "input"
+  },
+  {
     "file": "shell-rule-prompt.json",
     "agent": "none",
     "version": "synthetic",

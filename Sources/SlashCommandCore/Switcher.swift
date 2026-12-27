@@ -114,6 +114,7 @@ struct TracingIO: TerminalIO {
     var nextFreshReadMs: Int { base.nextFreshReadMs }
     var lastFailure: String? { base.lastFailure }
     func freshSnapshot() -> ScreenSnapshot? { let r = base.freshSnapshot(); trace.mark("fresh read"); return r }
+    func preflight() throws { try base.preflight() }
 }
 
 /// Counts writes submitted to the terminal so `Switcher` computes `SlashCommandError.Disposition` from the real trace rather than guessing at throw sites.
@@ -122,6 +123,8 @@ final class WriteCountingIO: TerminalIO {
     private(set) var writes = 0
 
     init(base: TerminalIO) { self.base = base }
+
+    func preflight() throws { try base.preflight() }
 
     func type(_ text: String) throws { writes += 1; try base.type(text) }
     func press(_ key: Key) throws { writes += 1; try base.press(key) }
@@ -440,6 +443,7 @@ public struct Switcher {
             chosenPreset = planned.preset
             trace?.mark("plan")
             raw = try makeIO(target)
+            try raw.preflight()
         } catch {
             throw finalize(error, target: target, writes: 0)
         }
@@ -495,6 +499,7 @@ public struct Switcher {
         let raw: TerminalIO
         do {
             raw = try makeIO(target)
+            try raw.preflight()
         } catch {
             throw finalize(error, target: target, writes: 0)
         }
@@ -666,8 +671,8 @@ public struct Runner {
                 sleep(ms)
             case .expectDraft(let text, let timeoutMs, let failure):
                 try expectDraft(text, timeoutMs: timeoutMs, failure: failure)
-            case .expect(let needle, let bottom, let timeoutMs, let abort, let failure, let reason):
-                if try !waitFor(needle, bottom: bottom, timeoutMs: timeoutMs) {
+            case .expect(let needle, let alternates, let bottom, let timeoutMs, let abort, let failure, let reason):
+                if try !waitFor([needle] + alternates, bottom: bottom, timeoutMs: timeoutMs) {
                     _ = try? run(abort)
                     throw SlashCommandError(failure, reason: reason)
                 }
@@ -1005,13 +1010,14 @@ public struct Runner {
         }
     }
 
-    private func waitFor(_ needle: String, bottom: Int?, timeoutMs: Int) throws -> Bool {
+    private func waitFor(_ needles: [String], bottom: Int?, timeoutMs: Int) throws -> Bool {
         try poll(timeoutMs: timeoutMs) { lines in
-            guard let bottom else { return lines.contains { $0.contains(needle) } }
+            guard let bottom else { return needles.contains { needle in lines.contains { $0.contains(needle) } } }
             // A fresh codex session lists commands as `/model - choose what model …` under "To get started"; with blank lines dropped that help text
             // is among the last lines above the input box. It is not the popup, so it does not count (measured 2026-10-22, codex 0.162.1).
             let shown = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !Runner.isCommandHelpLine($0) }
-            return Runner.contains(needle, in: Array(shown.suffix(bottom)))
+            let tail = Array(shown.suffix(bottom))
+            return needles.contains { Runner.contains($0, in: tail) }
         }
     }
 

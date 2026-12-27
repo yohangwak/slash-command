@@ -99,7 +99,7 @@ public struct ClaudeDriver: AgentDriver {
     public static let agent: Agent = .claude
     public static let displayName = "Claude Code"
     public static var grammar: any AgentGrammar { ClaudeGrammar() }
-    public static let testedVersions = ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337", "2.1.340", "2.1.341", "2.1.345"]
+    public static let testedVersions = ["2.1.283", "2.1.288", "2.1.289", "2.1.291", "2.1.292", "2.1.296", "2.1.334", "2.1.335", "2.1.337", "2.1.340", "2.1.341", "2.1.345", "2.1.358"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -192,7 +192,7 @@ public struct CodexDriver: AgentDriver {
     public static let agent: Agent = .codex
     public static let displayName = "Codex"
     public static var grammar: any AgentGrammar { CodexGrammar() }
-    public static let testedVersions = ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.172.0", "0.173.0", "0.174.0", "0.175.0"]
+    public static let testedVersions = ["0.156.0", "0.160.0", "0.160.1", "0.162.0", "0.172.0", "0.173.0", "0.174.0", "0.175.0", "0.180.0"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -260,7 +260,7 @@ extension GrokDriver: AgentDriver {
     public static let agent: Agent = .grok
     public static let displayName = "Grok"
     public static var grammar: any AgentGrammar { GrokGrammar() }
-    public static let testedVersions = ["1.0.46", "1.0.50", "2.0.9", "2.0.15"]
+    public static let testedVersions = ["1.0.46", "1.0.50", "2.0.9", "2.0.15", "2.0.25"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -422,7 +422,7 @@ extension OpenCodeDriver: AgentDriver {
     public static let agent: Agent = .opencode
     public static let displayName = "OpenCode"
     public static var grammar: any AgentGrammar { OpenCodeGrammar() }
-    public static let testedVersions = ["1.18.35", "2.0.25", "2.4.3", "2.4.4"]
+    public static let testedVersions = ["1.18.35", "1.19.6", "2.0.25", "2.4.3", "2.4.4"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }

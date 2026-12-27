@@ -44,11 +44,11 @@ On macOS, shortcuts work in **T3 Code**'s Chat UI (`com.t3tools.t3code`) for Cla
 
 The app finds the session of the frontmost window over AppleScript, writes with `write text … newline NO`, and reads with `contents`. macOS asks once whether Slash Command may control iTerm.
 
-**Broadcast Input.** When Shell ▸ Broadcast Input is on, text written over AppleScript also goes to the other panes. Before every write the app reads that menu through Accessibility and sends only when "Send Input to Current Session Only" is checked. If broadcasting is on, or the menu cannot be read, it sends nothing and says so. A gap of a few tens of milliseconds remains between that check and the write.
+**Broadcast Input.** When Shell ▸ Broadcast Input is on, text written over AppleScript also goes to the other panes. Before every write the app reads that menu through Accessibility and sends only when "Send Input to Current Session Only" is checked. If broadcasting is on, or the menu cannot be read (for example right after launching iTerm2, before opening the Shell menu once so macOS populates its checkmarks), it sends nothing and says so. A gap of a few tens of milliseconds remains between that check and the write.
 
 `contents` includes the scrollback, so the app keeps only the lines that are on screen now. It counts rows using the profile's "Ambiguous characters are double-width" setting. A setting changed for one session only (Edit Session…) cannot be seen, so the app accepts "the input box is visible" only when that holds for both widths.
 
-Checked with iTerm2 3.7.3. tmux integration mode (`tmux -CC`) has not been checked.
+Checked with iTerm2 3.7.7. tmux integration mode (`tmux -CC`) has not been checked.
 
 ## WezTerm
 

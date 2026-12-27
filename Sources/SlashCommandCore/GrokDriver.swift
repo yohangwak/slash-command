@@ -47,9 +47,18 @@ public enum GrokScreen {
         shortcutHints.contains { footer.contains($0) }
     }
 
-    /// The hint-line slot of a just-opened session: one release channel marker (`[stable]`); in a short window the version precedes it (`Grok Build  1.0.50 [stable]`).
+    /// The hint-line slot of a just-opened session:
+    /// - 1.x–2.0.15: `[stable]`, `Grok Build  1.0.50 [stable]`
+    /// - 2.0.25: `<dir> ▾  Local ▾  [unified]`, `<dir> ▾  Local ▾  Grok Build  2.0.25 [unified]`
     static func isChannelTag(_ footer: String) -> Bool {
-        footer.range(of: "^(Grok Build +[0-9][^ ]* +)?\\[[a-z0-9-]+\\]$", options: .regularExpression) != nil
+        if footer.range(of: "^(Grok Build +[0-9][^ ]* +)?\\[[a-z0-9-]+\\]$", options: .regularExpression) != nil {
+            return true
+        }
+        guard footer.contains("▾"),
+              footer.range(of: #"\[[a-z0-9-]+\]$"#, options: .regularExpression) != nil,
+              !footer.localizedCaseInsensitiveContains("cancel"),
+              !footer.contains("Enter:") else { return false }
+        return true
     }
 
     /// The input box at the very bottom of the screen: the last line is the hint line, above it the bottom border (`╰…╯`), above that the input lines starting with `│`, above that the top border (`╭`).
@@ -157,7 +166,7 @@ public enum GrokScreen {
     /// When the window is 20 lines or fewer the hint line is always just `Ctrl+x:shortcuts` (measured on 1.0.50: even while working, even with a picker open), so working is screened out by the status line —
     /// a picker or text being written is caught because the input box has text.
     public static func idle(_ screen: [String]) -> Bool {
-        guard let box = box(screen), !working(screen) else { return false }
+        guard let box = box(screen), !working(screen), !listAboveBox(screen) else { return false }
         let footer = hint(box.footer)
         let known = shortcutHints.contains { footer == "Shift+Tab:mode │ \($0)" || footer == $0 }
             || (footer.hasPrefix("Space:prompt") && !footer.contains("cancel")) || isChannelTag(box.footer.trimmingCharacters(in: .whitespaces))

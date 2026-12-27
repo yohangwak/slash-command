@@ -5,9 +5,16 @@ Notable changes to Slash Command. Versions follow [Semantic Versioning](https://
 ## 1.0.8
 
 - **T3 Code Chat UI support (macOS)**: one-shortcut model + effort switching and Raise/Lower Effort (`⌥⌘=` / `⌥⌘-`) now work in **T3 Code** (`com.t3tools.t3code`) for Claude Code, Codex, Grok Build, Antigravity, and OpenCode chats (draft and started threads).
-  - Driven entirely through macOS Accessibility (`AXManualAccessibility` + `AXPress`) with zero keystrokes and zero network connections.
-  - Resolves the authoritative provider tab inside the picker (including when the picker opens on **Favorites**), expands **Show more** if needed, supports CLI slugs and Claude aliases (`opus`, `sonnet`, `fable`, `haiku`), closes the picker on exit or error, and reads the composer trigger label back to confirm.
-  - Fails closed on non-chat views (Welcome, Settings, PRs, Issues, Usage), multi-model pickers, already-open dialogs, unsupported providers, and T3 Code's built-in terminal drawer (checked live against T3 Code 0.1.15).
+  - Driven entirely through macOS Accessibility (`AXManualAccessibility` + `AXPress`) with zero keystrokes and zero network connections opened by Slash Command.
+  - Resolves the authoritative provider tab inside the picker (including localized pickers, **Favorites**, and virtualized lists whose active model is offscreen), expands **Show more** if needed, supports CLI slugs, OpenCode `backend/model` IDs, and Claude aliases (`opus`, `sonnet`, `fable`, `haiku`), closes the picker on exit or error, and reads the composer trigger label back to confirm.
+  - Fails closed on non-chat views (Welcome, Settings, PRs, Issues, Usage), multi-model compare pickers (including cross-tab compare drafts), already-open dialogs, unsupported providers, and T3 Code's built-in terminal drawer (checked live against T3 Code 0.1.15).
+- **Codex 0.180.0 & Grok 2.0.25 TUI fixes**:
+  - Codex 0.180.0 shortened its `/model` autocomplete description from `choose what model and reasoning effort` to `choose model and reasoning effort`, moved the popup above the input box, and renders spaces in picker headers where `models_cache.json` `display_name` uses hyphens (`GPT-6.3 Astra` vs `GPT-6.3-Astra`); both forms are now matched cleanly.
+  - Grok 2.0.25 displays workspace and runtime selectors (`<dir> ▾  Local ▾  [unified]`) on the fresh-session footer line; `GrokScreen` now recognises this footer while rejecting working/editing footers and open lists above the box.
+- **iTerm2 3.7.7 Broadcast Input preflight**: check `Shell ▸ Broadcast Input` before the first write (while still rechecking before every write) so a blocked launch exits cleanly with `nothingSent` (`rc=10`) instead of `stoppedMidway` (`rc=12`) and reminds the user to open iTerm2's Shell menu once if macOS has not populated the menu checkmarks yet.
+- **Claude 5.6 aliases & verified versions**:
+  - Updated Claude `opus` and `sonnet` alias notes in Settings to **5.6** while keeping `claude-opus-5-5` and `claude-sonnet-5-5` selectable (#96).
+  - Verified live on `Mac-Home-2` across Orca 1.4.323 (Chat UI + TUI + tmux), T3 Code 0.1.15, Ghostty 1.4.0, iTerm2 3.7.7, WezTerm, and kitty 0.49.2; added **Claude Code 2.1.358**, **Codex 0.180.0**, **Grok 2.0.25**, and **OpenCode 1.19.6** to `testedVersions`.
 
 ## 1.0.7
 

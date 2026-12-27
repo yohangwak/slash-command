@@ -223,9 +223,15 @@ public enum Picker {
 
     /// Whether the header read from the screen is the header we wanted. The shown header may continue after the wanted text (the description sentence, a wrapped line),
     /// but not into a longer name: "…for GPT-6.1-Sol-Mini" is not "…for GPT-6.1-Sol".
+    /// Codex 0.180.0 displays spaces where `models_cache.json` `display_name` uses hyphens (`GPT-6.3 Astra` vs `GPT-6.3-Astra`),
+    /// so `-` and ` ` are treated as equivalent within the matched prefix while keeping the strict boundary check on the original `shown` string.
     public static func header(_ shown: String, matches wanted: String) -> Bool {
         if shown == wanted { return true }
-        guard shown.hasPrefix(wanted), let next = shown.dropFirst(wanted.count).first else { return false }
+        let normShown = shown.replacingOccurrences(of: "-", with: " ")
+        let normWanted = wanted.replacingOccurrences(of: "-", with: " ")
+        guard normShown.hasPrefix(normWanted) else { return false }
+        if normShown.count == normWanted.count { return true }
+        guard let next = shown.dropFirst(wanted.count).first else { return true }
         return !(next.isLetter || next.isNumber || next == "." || next == "-" || next == "_")
     }
 

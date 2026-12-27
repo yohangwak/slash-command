@@ -1015,12 +1015,15 @@ struct T3CodeChatDriver {
         }
 
         // Unlocked draft (2+ enabled provider tabs): inspect every enabled non-Favorites tab (UI-only tab switches,
-        // never mutating the draft) to guarantee exactly 1 selected model across ALL provider tabs before acting.
+        // never mutating the draft) to guarantee single-model mode before acting.
         // If tab 0 was an unrecognized localized Favorites tab (index 0, unknown provider) and tabs >= 1 hold a selection,
         // ignore tab 0's duplicate virtual selection so localized Favorites never false-triggers compare refusal.
         let tab0MightBeUnknownFavorites = initialDialog.providers.indices.contains(0)
             && !T3CodeChat.isFavoritesTab(initialDialog.providers[0].label)
             && T3CodeChat.agent(forProviderLabel: initialDialog.providers[0].label) == nil
+        let initialIsRealProviderTab = nonFavoriteIndices.contains(initialActive.offset)
+            && !(initialActive.offset == 0 && tab0MightBeUnknownFavorites)
+            && T3CodeChat.agent(forProviderLabel: initialActive.element.label) != nil
 
         var selectedPerTab: [(index: Int, label: String, count: Int, snapshot: T3CodeChat.DialogSnapshot)] = []
         var currentIndex = initialActive.offset
@@ -1054,19 +1057,36 @@ struct T3CodeChatDriver {
         if totalSelected > 1 {
             throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
         }
-        guard realSelections.count == 1, let owner = realSelections.first else {
+
+        let ownerIndex: Int
+        let ownerLabel: String
+        if realSelections.count == 1, let owner = realSelections.first {
+            // If the picker opened directly on a real non-Favorites provider tab (whose selected model may be
+            // virtualized offscreen), a mounted selection on a *different* real provider tab indicates a cross-tab compare draft.
+            if initialIsRealProviderTab && owner.index != initialActive.offset {
+                throw SlashCommandError(loc("Not switched: T3 Code's model picker is not on a single-model chat."), reason: .noAgent)
+            }
+            ownerIndex = owner.index
+            ownerLabel = owner.label
+        } else if realSelections.isEmpty, initialIsRealProviderTab {
+            // T3 Code virtualizes long model lists and switching provider tabs does not scroll to the selected model.
+            // Because `requireReadyTrigger` already ruled out a compare trigger and no other provider tab holds a
+            // selected row, the real provider tab that T3 Code opened on owns this single-model draft.
+            ownerIndex = initialActive.offset
+            ownerLabel = initialActive.element.label
+        } else {
             throw SlashCommandError(loc("Not switched: could not tell which provider is active in T3 Code."), reason: .targetAmbiguous)
         }
 
-        guard let agent = T3CodeChat.agent(forProviderLabel: owner.label) else {
+        guard let agent = T3CodeChat.agent(forProviderLabel: ownerLabel) else {
             throw SlashCommandError(loc("Not switched: Slash Command does not support this provider in T3 Code."), reason: .noAgent)
         }
 
         let finalDialog: T3CodeChat.DialogSnapshot
-        if currentIndex == owner.index {
+        if currentIndex == ownerIndex {
             finalDialog = currentSnapshot
         } else {
-            finalDialog = try selectProviderTab(index: owner.index, expectedLabel: owner.label)
+            finalDialog = try selectProviderTab(index: ownerIndex, expectedLabel: ownerLabel)
         }
         return (agent, finalDialog)
     }

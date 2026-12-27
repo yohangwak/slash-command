@@ -805,4 +805,74 @@ final class T3CodeChatTests: XCTestCase {
         let next = try driver.stepEffort(up: true)
         XCTAssertEqual(next.outcome.effortLabel, "Extra High")
     }
+
+    func testDriverSwitchesAndStepsEffortWhenActiveModelIsOffscreenInVirtualizedList() throws {
+        let bridge = makeStandardBridge()
+        bridge.activeTabIndex = 1 // Opens directly on Codex (real provider tab)
+        bridge.currentProvider = "Codex"
+        bridge.currentModel = "GPT-5.6-Sol" // Virtualized offscreen — not in the rendered rows of Codex
+        bridge.currentEffort = "Medium"
+        bridge.effortsByModel["GPT-5.6-Sol"] = bridge.effortsByModel["GPT-6-Astra"]
+        bridge.rowsByTab["Codex"] = [
+            T3CodeChat.parseModelRow(rawValue: "GPT-6.2-Astra , Codex", selected: false),
+            T3CodeChat.parseModelRow(rawValue: "GPT-6-Astra , Codex", selected: false),
+        ]
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+
+        // 1. Stepping effort works even when the active model row is offscreen
+        let stepped = try driver.stepEffort(up: true)
+        XCTAssertEqual(stepped.agent, .codex)
+        XCTAssertEqual(stepped.outcome.modelLabel, "GPT-5.6-Sol")
+        XCTAssertEqual(stepped.outcome.effortLabel, "High")
+        XCTAssertEqual(bridge.expanded, false)
+
+        // 2. Applying a preset to a visible target row works when the active model row is offscreen
+        let switched = try driver.apply { agent in
+            XCTAssertEqual(agent, .codex)
+            return AgentPreset(model: "gpt-6.2-astra", effort: "xhigh")
+        }
+        XCTAssertEqual(switched.agent, .codex)
+        XCTAssertEqual(switched.outcome.modelLabel, "GPT-6.2-Astra")
+        XCTAssertEqual(switched.outcome.effortLabel, "Extra High")
+        XCTAssertEqual(bridge.expanded, false)
+    }
+
+    func testDriverRefusesCompareWhenActiveTabModelIsOffscreenAndAnotherTabHasSelection() throws {
+        let bridge = makeStandardBridge()
+        bridge.activeTabIndex = 1 // Opens on Codex whose selected model is offscreen
+        bridge.currentProvider = "Codex"
+        bridge.currentModel = "GPT-5.6-Sol"
+        bridge.rowsByTab["Codex"] = [
+            T3CodeChat.parseModelRow(rawValue: "GPT-6.2-Astra , Codex", selected: false),
+        ]
+        // Meanwhile Claude tab has a selected model (cross-tab compare draft!)
+        bridge.compareExtraSelection = (provider: "Claude", model: "Claude Opus 5.5")
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .noAgent)
+        }
+        XCTAssertEqual(bridge.pressRowCount, 0)
+        XCTAssertEqual(bridge.pressEffortCount, 0)
+        XCTAssertEqual(bridge.expanded, false)
+    }
+
+    func testDriverRefusesAmbiguousWhenFavoritesOpenedWithNoSelectedRowsAnywhere() throws {
+        let bridge = makeStandardBridge()
+        bridge.activeTabIndex = 0 // Opened on Favorites, not a real provider tab
+        bridge.currentProvider = "Codex"
+        bridge.currentModel = "GPT-5.6-Sol"
+        bridge.rowsByTab["Favorites"] = []
+        bridge.rowsByTab["Codex"] = [
+            T3CodeChat.parseModelRow(rawValue: "GPT-6.2-Astra , Codex", selected: false),
+        ]
+
+        let driver = T3CodeChatDriver(bridge: bridge, expectedRoute: "draft/123", sleep: { _ in })
+        XCTAssertThrowsError(try driver.apply { _ in AgentPreset(model: "gpt-6.2-astra", effort: "high") }) { error in
+            XCTAssertEqual((error as? SlashCommandError)?.reason, .targetAmbiguous)
+        }
+        XCTAssertEqual(bridge.pressRowCount, 0)
+        XCTAssertEqual(bridge.expanded, false)
+    }
 }

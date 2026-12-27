@@ -22,6 +22,8 @@ public protocol TerminalIO {
     var nextFreshReadMs: Int { get }
     /// A screen that is not stale. A terminal that can be stale waits and reads until fresh content is guaranteed.
     func freshSnapshot() -> ScreenSnapshot?
+    /// Pre-write safety check that sends nothing (e.g. verifying iTerm2 Broadcast Input is off before the first write).
+    func preflight() throws
 }
 
 public struct ScreenSnapshot: Sendable {
@@ -47,6 +49,7 @@ public extension TerminalIO {
     var nextFreshReadMs: Int { 0 }
 
     func freshSnapshot() -> ScreenSnapshot? { snapshot() }
+    func preflight() throws {}
 }
 
 // MARK: - Orca
@@ -188,6 +191,7 @@ public final class LaggingIO: TerminalIO {
     public func type(_ text: String) throws { try base.type(text) }
     public func press(_ key: Key) throws { try base.press(key) }
     public func press(_ key: Key, count: Int) throws { try base.press(key, count: count) }
+    public func preflight() throws { try base.preflight() }
     public var screenLagMs: Int { lagMs }
 
     public func snapshot() -> ScreenSnapshot? {
