@@ -8,7 +8,7 @@ Notable changes to Slash Command. Versions follow [Semantic Versioning](https://
 - **OpenCode 2.5.1 multi-step cursor polling fix**: wait for the visible `┃` cursor to settle on the target row after multi-step navigation in OpenCode 2.4+/2.5.1 dialogs instead of reading immediately after sending consecutive arrow keys (fixes `The OpenCode dialog was not filtered to '…'` when stepping 2+ rows in `Select variant`).
 - **Antigravity 1.6.4 & OpenCode 2.5.1 verified + starter updates**:
   - Live-verified **Antigravity 1.6.4** and **OpenCode 2.5.1** in isolated tmux sessions with zero defaults-file drift and added both to `testedVersions` and [docs/agents.md](docs/agents.md).
-  - Updated built-in Antigravity model suggestions and starter presets to Antigravity 1.6.4's current names (`Gemini Neon`, `Gemini Carbon`, `Gemini Helium`, `Gemini Hydrogen`) and Codex starter preset 1 to `gpt-6.3-astra`.
+  - Updated built-in Antigravity model suggestions and starter presets to Antigravity 1.6.4's current names (`Gemini Neon`, `Gemini Carbon`, `Gemini Helium`, `Gemini Hydrogen`) with bidirectional 1.5 ↔ 1.6.4 rename compatibility (`Gemini 4 Neon` ↔ `Gemini Neon`, etc.) across TUI, `slashcommand run`, Orca Chat UI, and T3 Code Chat UI, and updated Codex starter preset 1 to `gpt-6.3-astra`.
   - Updated README examples (`Opus 5.6`, `gpt-6.3-astra`), `docs/safety.md`, and Homebrew 7 `brew trust` notes in [docs/development.md](docs/development.md).
 
 ## 1.0.8

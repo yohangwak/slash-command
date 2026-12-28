@@ -250,6 +250,30 @@ public enum AgyScreen {
     static func key(_ text: String) -> String {
         String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
+
+    /// Antigravity 1.6.4 dropped the `4` from Gemini model labels (`Gemini 4 Neon` → `Gemini Neon`, etc.).
+    /// Bidirectional normalized-key aliases keep existing 1.5 presets working on 1.6.4 and new 1.6.4 starter presets
+    /// working on 1.5 while always preferring an exact row match.
+    public static let renamedModelAliases: [String: String] = [
+        "gemini4neon": "geminineon",
+        "geminineon": "gemini4neon",
+        "gemini4carbon": "geminicarbon",
+        "geminicarbon": "gemini4carbon",
+        "gemini4hydrogen": "geminihydrogen",
+        "geminihydrogen": "gemini4hydrogen",
+    ]
+
+    /// Resolves `wanted` against visible picker rows: exact normalized match first, then `renamedModelAliases`
+    /// only when it identifies a single unambiguous row.
+    public static func matchRow(named wanted: String, in rows: [Row]) -> Row? {
+        let wantedKey = key(wanted)
+        let exact = rows.filter { key($0.name) == wantedKey }
+        if exact.count == 1 { return exact[0] }
+        if exact.count > 1 { return nil }
+        guard let alias = renamedModelAliases[wantedKey] else { return nil }
+        let aliased = rows.filter { key($0.name) == alias }
+        return aliased.count == 1 ? aliased[0] : nil
+    }
 }
 
 /// The `model` key of `~/.gemini/antigravity-cli/settings.json`.
@@ -380,7 +404,7 @@ public struct AntigravityDriver {
         }
         try openPicker(failure: { fail($0, leftover: $1) })
         guard let picker = AgyScreen.picker(try readScreen()) else { throw fail(loc("Could not read the Antigravity picker.")) }
-        guard let target = picker.rows.first(where: { AgyScreen.key($0.name) == AgyScreen.key(preset.model) }) else {
+        guard let target = AgyScreen.matchRow(named: preset.model, in: picker.rows) else {
             let available = picker.rows.map(\.name).joined(separator: ", ")
             throw fail(loc("'%@' is not in the Antigravity model list. Available: %@", preset.model, available), reason: .presetInvalid).quoting([available])
         }

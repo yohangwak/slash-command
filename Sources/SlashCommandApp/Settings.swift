@@ -84,7 +84,10 @@ struct AgentCatalog {
             guard let raw = refreshed[.antigravity], !raw.isEmpty else { return nil }
             let list = AgentCatalog.antigravityMenuModels(raw)
             let wanted = norm(trimmed)
-            return list.contains { norm($0) == wanted }
+            return list.contains {
+                let candidate = norm($0)
+                return candidate == wanted || AgyScreen.renamedModelAliases[wanted] == candidate
+            }
         }
     }
 
@@ -700,7 +703,7 @@ struct SettingsView: View {
                     Spacer()
                     Button(model.refreshingModels ? loc("Refreshing…") : loc("Refresh Antigravity Models")) { model.refreshModelLists() }
                         .disabled(model.refreshingModels)
-                        .help(loc("Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself."))
+                        .help(loc("Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent."))
                 }
                 if !model.modelListStatus.isEmpty {
                     Text(model.modelListStatus).font(.caption).foregroundStyle(.secondary)

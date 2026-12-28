@@ -351,8 +351,15 @@ extension AntigravityDriver: AgentDriver {
             listing: ["agy", "models"],
             resolve: { preset, output, _ in
                 let rows = Launch.antigravityRows(listing: output)
-                var named = rows.filter { Launch.key($0.name) == Launch.key(preset.model) }
-                if named.isEmpty, Launch.key(preset.model) == "orchestrator",
+                let wantedKey = Launch.key(preset.model)
+                var named = rows.filter { Launch.key($0.name) == wantedKey }
+                if named.isEmpty, let alias = AgyScreen.renamedModelAliases[wantedKey] {
+                    let aliased = rows.filter { Launch.key($0.name) == alias }
+                    if Set(aliased.map { Launch.key($0.name) }).count == 1 {
+                        named = aliased
+                    }
+                }
+                if named.isEmpty, wantedKey == "orchestrator",
                    let defaultOrchestrator = rows.first(where: { $0.id == "gemini-pro-orchestrator" }) {
                     named = [defaultOrchestrator]
                 }

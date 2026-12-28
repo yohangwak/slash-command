@@ -205,4 +205,82 @@ final class Release109Tests: XCTestCase {
         XCTAssertTrue(AgentVersions.tested[.antigravity]?.contains("1.6.4") == true)
         XCTAssertTrue(AgentVersions.tested[.opencode]?.contains("2.5.1") == true)
     }
+
+    // MARK: - Antigravity 1.5 ↔ 1.6.4 rename compatibility
+
+    func testAntigravity15PresetsResolveAgainst164Picker() {
+        let rows164 = [
+            AgyScreen.Row(name: "Gemini Neon", current: true, cursor: true),
+            AgyScreen.Row(name: "Gemini Carbon", current: false, cursor: false),
+            AgyScreen.Row(name: "Gemini Helium", current: false, cursor: false),
+            AgyScreen.Row(name: "Gemini Hydrogen", current: false, cursor: false),
+            AgyScreen.Row(name: "Orchestrator", current: false, cursor: false),
+        ]
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini 4 Neon", in: rows164)?.name, "Gemini Neon")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini 4 Carbon", in: rows164)?.name, "Gemini Carbon")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini 4 Hydrogen", in: rows164)?.name, "Gemini Hydrogen")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini Neon", in: rows164)?.name, "Gemini Neon")
+        XCTAssertNil(AgyScreen.matchRow(named: "Gemini 4 Argon", in: rows164))
+    }
+
+    func testNewStarterPresetsResolveAgainstRecordedAgy15PickerFixture() throws {
+        struct Fixture: Decodable { let tail: [String] }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "agy-15-picker", withExtension: "json", subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: url)
+        let lines = try JSONDecoder().decode(Fixture.self, from: data).tail
+        let picker = try XCTUnwrap(AgyScreen.picker(lines))
+        for slot in SlashCommandConfig.starter.slots {
+            if let preset = slot.antigravity {
+                XCTAssertNotNil(
+                    AgyScreen.matchRow(named: preset.model, in: picker.rows),
+                    "Starter preset '\(preset.model)' must resolve on recorded Antigravity 1.5 picker"
+                )
+            }
+        }
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini Neon", in: picker.rows)?.name, "Gemini 4 Neon")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini Carbon", in: picker.rows)?.name, "Gemini 4 Carbon")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini Hydrogen", in: picker.rows)?.name, "Gemini 4 Hydrogen")
+    }
+
+    func testAntigravityExactMatchTakesPrecedenceAndAmbiguousAliasRefuses() {
+        let both = [
+            AgyScreen.Row(name: "Gemini 4 Neon", current: true, cursor: true),
+            AgyScreen.Row(name: "Gemini Neon", current: false, cursor: false),
+        ]
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini 4 Neon", in: both)?.name, "Gemini 4 Neon")
+        XCTAssertEqual(AgyScreen.matchRow(named: "Gemini Neon", in: both)?.name, "Gemini Neon")
+
+        let duplicateTarget = [
+            AgyScreen.Row(name: "Gemini Neon", current: false, cursor: true),
+            AgyScreen.Row(name: "Gemini-Neon", current: false, cursor: false),
+        ]
+        XCTAssertNil(AgyScreen.matchRow(named: "Gemini 4 Neon", in: duplicateTarget), "Ambiguous alias target must refuse")
+        XCTAssertNil(AgyScreen.matchRow(named: "Gemini Neon", in: duplicateTarget), "Ambiguous exact target must refuse")
+    }
+
+    func testAntigravityLaunchOrcaAndT3CodeResolveRenamedModelsBidirectionally() throws {
+        let listing164 = "gemini-4-neon-high\tGemini Neon (High)\ngemini-4-carbon-high\tGemini Carbon (High)\n"
+        XCTAssertEqual(try Launch.resolve(agent: .antigravity, preset: AgentPreset(model: "Gemini 4 Neon", effort: "high"), listing: listing164).model, "gemini-4-neon-high")
+        let listing15 = "gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\n"
+        XCTAssertEqual(try Launch.resolve(agent: .antigravity, preset: AgentPreset(model: "Gemini Neon", effort: "high"), listing: listing15).model, "gemini-4-neon-high")
+
+        let orca164 = OrcaChatOptions.Options(
+            models: [OrcaChatOptions.Model(id: "gemini-4-neon", label: "Gemini Neon", efforts: [])],
+            current: [:],
+            acceptedSources: [:]
+        )
+        XCTAssertEqual(orca164.model(for: "Gemini 4 Neon"), .found(orca164.models[0]))
+        let orca15 = OrcaChatOptions.Options(
+            models: [OrcaChatOptions.Model(id: "gemini-4-neon", label: "Gemini 4 Neon", efforts: [])],
+            current: [:],
+            acceptedSources: [:]
+        )
+        XCTAssertEqual(orca15.model(for: "Gemini Neon"), .found(orca15.models[0]))
+
+        let t3Rows164 = [T3CodeChat.ModelRow(rawValue: "Gemini Neon", displayName: "Gemini Neon", providerLabel: "Antigravity", selected: false, isShowMore: false)]
+        XCTAssertEqual(T3CodeChat.matchModel("Gemini 4 Neon", in: t3Rows164, agent: .antigravity), .found(0))
+        XCTAssertEqual(T3CodeChat.matchModel("Gemini 4 Neon", in: t3Rows164, agent: .codex), .missing)
+        let t3Rows15 = [T3CodeChat.ModelRow(rawValue: "Gemini 4 Neon", displayName: "Gemini 4 Neon", providerLabel: "Antigravity", selected: false, isShowMore: false)]
+        XCTAssertEqual(T3CodeChat.matchModel("Gemini Neon", in: t3Rows15, agent: .antigravity), .found(0))
+    }
 }

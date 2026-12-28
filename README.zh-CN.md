@@ -155,7 +155,7 @@ Slash Command 通过读取屏幕来操作每个智能体自带的模型选择器
 
 ## 隐私
 
-Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `agy models`，由该命令用你已登录的账户询问其自身服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
+Slash Command 不会在启动或后台发起任何网络连接。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单,预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。只有在你主动点击时,以下两项操作才会联网:设置中的 **刷新 Antigravity 模型** 会在你的 Mac 上运行 `agy models`(使用你已登录的账户,不发送任何提示);**检查更新…** 会向 GitHub 公开的最新发布接口(`api.github.com/repos/yohangwak/slash-command/releases/latest`)发送一次不带 Cookie 或用户数据的普通 GET 请求,并且仅在你选择时打开发布页面。
 
 ## 文档
 

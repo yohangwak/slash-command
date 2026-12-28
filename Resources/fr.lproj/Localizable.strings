@@ -234,7 +234,7 @@
 "Revert" = "Rétablir";
 "Right after a reply, Claude Code asks again before changing the model or effort (it re-reads the conversation). Slash Command presses Enter only when that prompt asks about the value you chose." = "Juste après une réponse, Claude Code redemande avant de changer le modèle ou l’effort (il relit la conversation). Slash Command appuie sur Enter uniquement si cette demande porte sur la valeur que vous avez choisie.";
 "Right after switching Orca tabs, wait 2.5 seconds before pressing a shortcut; the visible tab is read from Orca’s delayed state file." = "Après avoir changé d’onglet Orca, attendez 2,5 secondes avant d’utiliser un raccourci ; l’onglet visible est lu depuis le fichier d’état Orca, mis à jour avec retard.";
-"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself." = "Exécute agy models sur cet ordinateur et place ses modèles dans le menu Antigravity. Cette commande interroge son propre service avec votre session ; aucun prompt n'est envoyé. Slash Command lui-même n'ouvre aucune connexion.";
+"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent." = "Exécute agy models sur cet ordinateur et place ses modèles dans le menu Antigravity. Cette commande interroge son propre service avec votre session ; aucun prompt n'est envoyé.";
 "Save" = "Enregistrer";
 "Saved" = "Enregistré";
 "Settings…" = "Réglages…";

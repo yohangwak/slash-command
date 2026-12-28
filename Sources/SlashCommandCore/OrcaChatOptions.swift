@@ -65,8 +65,19 @@ public enum OrcaChatOptions {
                 return ids.count == 1 ? .found(match) : .ambiguous
             }
             let labels = models.filter { OrcaView.normalized($0.label) == name }
-            guard let match = labels.first else { return .missing }
-            return labels.count == 1 ? .found(match) : .ambiguous
+            if let match = labels.first {
+                return labels.count == 1 ? .found(match) : .ambiguous
+            }
+            let compact = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+            if let alias = AgyScreen.renamedModelAliases[compact] {
+                let aliased = models.filter {
+                    String(OrcaView.normalized($0.label).unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }) == alias
+                }
+                if let match = aliased.first {
+                    return aliased.count == 1 ? .found(match) : .ambiguous
+                }
+            }
+            return .missing
         }
     }
 
