@@ -365,9 +365,10 @@ final class Release101Tests: XCTestCase {
     func testStarterConfigIncludesAntigravityAndGrok() {
         let slots = SlashCommandConfig.starter.slots
         XCTAssertEqual(slots.count, 3)
-        XCTAssertEqual(slots[0].antigravity, AgentPreset(model: "Gemini 4 Neon", effort: "high"))
-        XCTAssertEqual(slots[1].antigravity, AgentPreset(model: "Gemini 4 Carbon", effort: "high"))
-        XCTAssertEqual(slots[2].antigravity, AgentPreset(model: "Gemini 4 Neon", effort: "xhigh"))
+        XCTAssertEqual(slots[0].codex, AgentPreset(model: "gpt-6.3-astra", effort: "high"))
+        XCTAssertEqual(slots[0].antigravity, AgentPreset(model: "Gemini Neon", effort: "high"))
+        XCTAssertEqual(slots[1].antigravity, AgentPreset(model: "Gemini Carbon", effort: "high"))
+        XCTAssertEqual(slots[2].antigravity, AgentPreset(model: "Gemini Neon", effort: "xhigh"))
         XCTAssertEqual(slots[0].grok, AgentPreset(model: "grok-4.7", effort: "high"))
         XCTAssertEqual(slots[1].grok, AgentPreset(model: "grok-4.7", effort: "medium"))
         XCTAssertEqual(slots[2].grok, AgentPreset(model: "grok-4.7", effort: "xhigh"))

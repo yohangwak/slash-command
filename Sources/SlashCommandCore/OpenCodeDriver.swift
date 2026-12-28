@@ -597,14 +597,25 @@ public struct OpenCodeDriver {
                 .logging("Not chosen: the OpenCode dialog has no row \(wanted(text, preset)), not found among \(dialog.rows.count) rows.")
         }
         if let from = dialog.rows.firstIndex(where: \.cursor) {
-            // 2.4: move until the visible cursor is on the row, and check that before Enter.
+            // 2.4+: move until the visible cursor is on the row, and wait for the terminal to redraw before Enter.
             let steps = at - from
             for _ in 0..<abs(steps) {
                 try requireInFront()
                 try io.sendNavigate(steps > 0 ? .down : .up)
             }
-            guard let now = OpenCodeScreen.dialog(try readScreen()), now.rows.map(\.text) == dialog.rows.map(\.text),
-                  now.rows.firstIndex(where: \.cursor) == at else {
+            let expectedTexts = dialog.rows.map(\.text)
+            let arrived: Bool
+            if steps == 0 {
+                arrived = OpenCodeScreen.dialog(try readScreen()).map {
+                    $0.rows.map(\.text) == expectedTexts && $0.rows.firstIndex(where: \.cursor) == at
+                } ?? false
+            } else {
+                arrived = (try poll(timeoutMs: 1000) { lines in
+                    guard let now = OpenCodeScreen.dialog(lines) else { return false }
+                    return now.rows.map(\.text) == expectedTexts && now.rows.firstIndex(where: \.cursor) == at
+                }) != nil
+            }
+            guard arrived else {
                 throw failure(loc("The OpenCode dialog was not filtered to '%@'.", text), nil)
                     .logging("The OpenCode cursor is not on the row \(wanted(text, preset)) after moving (\(dialog.rows.count) rows).")
             }

@@ -2,6 +2,15 @@
 
 Notable changes to Slash Command. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.9
+
+- **Manual Check for Updates (macOS)**: added **Check for Updates…** to the menu bar menu and Settings ▸ About. Runs only when clicked (zero launch or background network requests), queries GitHub's public latest-release endpoint over an ephemeral session, validates the release URL against `github.com/yohangwak/slash-command/releases/`, and lets you open the release page when a newer version is available.
+- **OpenCode 2.5.1 multi-step cursor polling fix**: wait for the visible `┃` cursor to settle on the target row after multi-step navigation in OpenCode 2.4+/2.5.1 dialogs instead of reading immediately after sending consecutive arrow keys (fixes `The OpenCode dialog was not filtered to '…'` when stepping 2+ rows in `Select variant`).
+- **Antigravity 1.6.4 & OpenCode 2.5.1 verified + starter updates**:
+  - Live-verified **Antigravity 1.6.4** and **OpenCode 2.5.1** in isolated tmux sessions with zero defaults-file drift and added both to `testedVersions` and [docs/agents.md](docs/agents.md).
+  - Updated built-in Antigravity model suggestions and starter presets to Antigravity 1.6.4's current names (`Gemini Neon`, `Gemini Carbon`, `Gemini Helium`, `Gemini Hydrogen`) with bidirectional 1.5 ↔ 1.6.4 rename compatibility (`Gemini 4 Neon` ↔ `Gemini Neon`, etc.) across TUI, `slashcommand run`, Orca Chat UI, and T3 Code Chat UI, and updated Codex starter preset 1 to `gpt-6.3-astra`.
+  - Updated README examples (`Opus 5.6`, `gpt-6.3-astra`), `docs/safety.md`, and Homebrew 7 `brew trust` notes in [docs/development.md](docs/development.md).
+
 ## 1.0.8
 
 - **T3 Code Chat UI support (macOS)**: one-shortcut model + effort switching and Raise/Lower Effort (`⌥⌘=` / `⌥⌘-`) now work in **T3 Code** (`com.t3tools.t3code`) for Claude Code, Codex, Grok Build, Antigravity, and OpenCode chats (draft and started threads).

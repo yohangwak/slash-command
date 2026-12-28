@@ -234,7 +234,7 @@
 "Revert" = "还原";
 "Right after a reply, Claude Code asks again before changing the model or effort (it re-reads the conversation). Slash Command presses Enter only when that prompt asks about the value you chose." = "刚收到回复后，Claude Code 在更改模型或 effort 前会再次询问（会重新读取对话）。只有当该提示询问的是你所选的值时，Slash Command 才会按 Enter。";
 "Right after switching Orca tabs, wait 2.5 seconds before pressing a shortcut; the visible tab is read from Orca’s delayed state file." = "切换 Orca 标签页后，请等待 2.5 秒再按快捷键；当前标签页信息来自延迟更新的 Orca 状态文件。";
-"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself." = "在这台电脑上运行 agy models，并把其中的模型放进 Antigravity 菜单。该命令以你已登录的账户询问其自身服务，不发送任何提示。Slash Command 本身不打开任何连接。";
+"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent." = "在这台电脑上运行 agy models，并把其中的模型放进 Antigravity 菜单。该命令以你已登录的账户询问其自身服务，不发送任何提示。";
 "Save" = "存储";
 "Saved" = "已存储";
 "Settings…" = "设置…";
@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "用于读取 Ghostty 屏幕、识别 Orca 当前显示的标签页、切换 T3 Code 聊天，并确认 iTerm2 的广播输入（Broadcast Input）已关闭。";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "适用于 Ghostty、Orca、T3 Code、iTerm2、WezTerm 和 kitty";
 "chat — switched through Accessibility, no keys" = "聊天 — 通过辅助功能切换，不发送按键";
+"Check for Updates…" = "检查更新…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "在 GitHub 上检查最新发布版本。仅在你点击此按钮时运行。";
+"Slash Command %@ is available." = "Slash Command %@ 现已可用。";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "你当前使用的是 %@。打开版本发布页下载，或运行 brew upgrade --cask slash-command。";
+"Open Release Page" = "打开发布页";
+"Later" = "稍后";
+"Slash Command is up to date." = "Slash Command 已是最新版本。";
+"Slash Command %@ is the newest version." = "Slash Command %@ 已是最新版本。";
+"Could not check for updates." = "无法检查更新。";
+"Could not check for updates: %@" = "无法检查更新：%@";
+"Could not read the latest release information." = "无法读取最新发布版本信息。";
+"GitHub returned HTTP %@." = "GitHub 返回了 HTTP %@。";
+"OK" = "好";

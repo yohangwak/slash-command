@@ -83,7 +83,7 @@ Windows 앱은 아직 코드 서명이 없어서, 처음 열 때 SmartScreen 이
 | `⌥⌘1` … `⌥⌘9` | 맨 앞 에이전트를 그 프리셋의 모델과 effort 로 바꿉니다 |
 | `⌥⌘=` / `⌥⌘-` | 모델은 그대로 두고 effort 를 한 단계 올리거나 내립니다 |
 
-새 모델은 에이전트 화면에 나옵니다. 화면 아래 작은 알림은 전환이 거부되거나 실패했을 때, 답을 기다릴 때, 경고가 있을 때 뜹니다. 전환할 때마다 에이전트가 답한 결과(예: `Opus 5.5 · high`)도 보려면 설정에서 **전환할 때마다 알림 보이기**를 켜세요(Windows 는 트레이 메뉴 **프리셋 파일 열기**로 연 파일에 `"successNotice": true`). 단축키는 지원하는 터미널이 맨 앞일 때만 잡으므로, 다른 앱에서는 같은 키가 원래대로 동작합니다. 설정에서 기본 수정자 키를 바꾸거나 각 프리셋·effort 단축키 배지를 클릭해 원하는 키 조합으로 직접 변경할 수 있습니다.
+새 모델은 에이전트 화면에 나옵니다. 화면 아래 작은 알림은 전환이 거부되거나 실패했을 때, 답을 기다릴 때, 경고가 있을 때 뜹니다. 전환할 때마다 에이전트가 답한 결과(예: `Opus 5.6 · high`)도 보려면 설정에서 **전환할 때마다 알림 보이기**를 켜세요(Windows 는 트레이 메뉴 **프리셋 파일 열기**로 연 파일에 `"successNotice": true`). 단축키는 지원하는 터미널이 맨 앞일 때만 잡으므로, 다른 앱에서는 같은 키가 원래대로 동작합니다. 설정에서 기본 수정자 키를 바꾸거나 각 프리셋·effort 단축키 배지를 클릭해 원하는 키 조합으로 직접 변경할 수 있습니다.
 
 메뉴 막대 아이콘을 누르면 맨 앞 세션의 에이전트와, 각 프리셋이 그 에이전트에 무엇을 하는지 보입니다.
 
@@ -97,7 +97,7 @@ Windows 앱은 아직 코드 서명이 없어서, 처음 열 때 SmartScreen 이
 {
   "version": 1,
   "slots": [
-    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.2-astra", "effort": "high" } },
+    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.3-astra", "effort": "high" } },
     { "claude": { "model": "sonnet", "effort": "high" }, "codex": { "model": "gpt-6.2-sol", "effort": "high" } },
     { "name": "밤샘", "claude": { "model": "fable", "effort": "max" } }
   ]
@@ -155,7 +155,7 @@ Slash Command 는 화면을 읽으며 각 에이전트의 모델 선택창을 �
 
 ## 개인정보
 
-Slash Command 에는 네트워크 코드가 없습니다. 터미널 화면은 무엇을 보낼지 정할 때만 읽습니다. 기록 파일(macOS `~/Library/Logs/SlashCommand/slashcommand.log`, Windows `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)에는 누른 키, 결과, 걸린 시간이 남습니다. 화면에 있던 글은 남기지 않습니다. 설정이나 메뉴의 「문제 보고…」는 버전 번호(Slash Command·시스템·에이전트)를 채운 GitHub 이슈 양식을 브라우저에서 엽니다. 이 번호는 페이지가 열릴 때 주소에 담겨 GitHub에 전달되고, 이슈는 제출해야 올라갑니다. 설정의 **모델 목록 새로 고침**만은 누를 때에 한해 온라인에 묻는 것을 실행합니다. 이 맥에서 `agy models` 를 실행하고, 이 명령이 이미 로그인된 계정으로 자기 서비스에 묻습니다. 프롬프트는 보내지 않으며 Slash Command 자신은 여전히 연결을 열지 않습니다.
+Slash Command 는 시작할 때나 백그라운드에서 네트워크 연결을 열지 않습니다. 터미널 화면은 무엇을 보낼지 정할 때만 읽습니다. 기록 파일(macOS `~/Library/Logs/SlashCommand/slashcommand.log`, Windows `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)에는 누른 키, 결과, 걸린 시간이 남습니다. 화면에 있던 글은 남기지 않습니다. 설정이나 메뉴의 「문제 보고…」는 버전 번호(Slash Command·시스템·에이전트)를 채운 GitHub 이슈 양식을 브라우저에서 엽니다. 이 번호는 페이지가 열릴 때 주소에 담겨 GitHub에 전달되고, 이슈는 제출해야 올라갑니다. 사용자가 직접 누를 때에 한해 두 동작만 네트워크를 씁니다. 설정의 **Antigravity 모델 새로 고침**은 이 맥에서 `agy models` 를 실행해 이미 로그인된 계정으로 모델 목록을 읽고(프롬프트는 보내지 않음), **업데이트 확인…**은 쿠키나 사용자 데이터 없이 GitHub 공개 최신 릴리스 API(`api.github.com/repos/yohangwak/slash-command/releases/latest`)에 GET 요청을 한 번 보내며 사용자가 선택할 때만 릴리스 페이지를 엽니다.
 
 ## 문서
 

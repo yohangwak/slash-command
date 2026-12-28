@@ -234,7 +234,7 @@
 "Revert" = "元に戻す";
 "Right after a reply, Claude Code asks again before changing the model or effort (it re-reads the conversation). Slash Command presses Enter only when that prompt asks about the value you chose." = "応答の直後にモデルや effort を変更しようとすると、Claude Code はもう一度確認します(会話を読み直します)。Slash Command は、その確認が選んだ値についてのものである場合にだけ Enter を押します。";
 "Right after switching Orca tabs, wait 2.5 seconds before pressing a shortcut; the visible tab is read from Orca’s delayed state file." = "Orcaのタブを切り替えた直後は、ショートカットを押す前に2.5秒お待ちください。表示中のタブは更新が遅れるOrcaの状態ファイルから読み取ります。";
-"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself." = "このコンピュータで agy models を実行し、取得したモデルを Antigravity のメニューに入れます。このコマンドはサインイン済みのアカウントで自身のサービスに問い合わせますが、プロンプトは送信しません。Slash Command 自体は接続を開きません。";
+"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent." = "このコンピュータで agy models を実行し、取得したモデルを Antigravity のメニューに入れます。このコマンドはサインイン済みのアカウントで自身のサービスに問い合わせますが、プロンプトは送信しません。";
 "Save" = "保存";
 "Saved" = "保存しました";
 "Settings…" = "設定…";
@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "Ghostty の画面を読み取り、Orca で表示中のタブを特定し、T3 Code のチャットを切り替え、iTerm2 の入力ブロードキャスト(Broadcast Input)がオフであることを確認するために使います。";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "Ghostty・Orca・T3 Code・iTerm2・WezTerm・kittyで動作します";
 "chat — switched through Accessibility, no keys" = "チャット — アクセシビリティで切り替え、キー送信なし";
+"Check for Updates…" = "アップデートを確認…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "GitHub で最新のリリースを確認します。このボタンを押したときだけ実行されます。";
+"Slash Command %@ is available." = "Slash Command %@ が利用可能です。";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "現在は %@ を使用しています。リリースページからダウンロードするか、brew upgrade --cask slash-command を実行してください。";
+"Open Release Page" = "リリースページを開く";
+"Later" = "あとで";
+"Slash Command is up to date." = "Slash Command は最新です。";
+"Slash Command %@ is the newest version." = "Slash Command %@ は最新バージョンです。";
+"Could not check for updates." = "アップデートを確認できませんでした。";
+"Could not check for updates: %@" = "アップデートを確認できませんでした: %@";
+"Could not read the latest release information." = "最新のリリース情報を読み取れませんでした。";
+"GitHub returned HTTP %@." = "GitHub から HTTP %@ が返されました。";
+"OK" = "OK";

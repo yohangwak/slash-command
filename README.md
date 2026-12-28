@@ -83,7 +83,7 @@ No permissions are needed. The command line tool `slashcommand.exe` is in the sa
 | `⌥⌘1` … `⌥⌘9` | Switch the frontmost agent to that preset's model and effort |
 | `⌥⌘=` / `⌥⌘-` | Keep the model, raise or lower the effort one level |
 
-The agent shows the new model on its own screen. A small notice at the bottom of the screen appears when a switch is refused, fails, waits for your answer or comes with a warning; to see one after every switch too (what the agent answered, for example `Opus 5.5 · high`), turn on **Show a notice after each switch** in Settings (on Windows, set `"successNotice": true` with **Open presets file** in the tray menu). The hotkeys are active only while a supported terminal is in front, so the same keys keep their usual meaning in other apps. You can change the default modifier keys or click any preset or effort shortcut badge in Settings to record a custom shortcut.
+The agent shows the new model on its own screen. A small notice at the bottom of the screen appears when a switch is refused, fails, waits for your answer or comes with a warning; to see one after every switch too (what the agent answered, for example `Opus 5.6 · high`), turn on **Show a notice after each switch** in Settings (on Windows, set `"successNotice": true` with **Open presets file** in the tray menu). The hotkeys are active only while a supported terminal is in front, so the same keys keep their usual meaning in other apps. You can change the default modifier keys or click any preset or effort shortcut badge in Settings to record a custom shortcut.
 
 The menu bar icon shows the agent in the frontmost session and what each preset would do for it.
 
@@ -97,7 +97,7 @@ Edit presets under **Settings… → Presets**, or edit `~/.config/slashcommand/
 {
   "version": 1,
   "slots": [
-    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.2-astra", "effort": "high" } },
+    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.3-astra", "effort": "high" } },
     { "claude": { "model": "sonnet", "effort": "high" }, "codex": { "model": "gpt-6.2-sol", "effort": "high" } },
     { "name": "Overnight", "claude": { "model": "fable", "effort": "max" } }
   ]
@@ -155,7 +155,7 @@ Slash Command drives each agent's own model picker by reading the screen, so it 
 
 ## Privacy
 
-Slash Command has no network code. It reads the terminal screen only to decide what to send. Its log (`~/Library/Logs/SlashCommand/slashcommand.log` on macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` on Windows) records the keys you pressed, the result and the timings. It never records what was on the screen. Report a Problem… in Settings or the menu opens a GitHub issue form in your browser with version numbers filled in (Slash Command, the system and your agents). GitHub receives those numbers in the page address when it opens; the issue is posted only when you submit it. **Refresh Model Lists** in Settings is the one time it starts something that goes online, and only when you press it: it runs `agy models` on your Mac, which asks its own service with the sign-in you already have. No prompt is sent, and Slash Command itself still opens no connection.
+Slash Command makes no background network connections. It reads the terminal screen only to decide what to send. Its log (`~/Library/Logs/SlashCommand/slashcommand.log` on macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` on Windows) records the keys you pressed, the result and the timings. It never records what was on the screen. Report a Problem… in Settings or the menu opens a GitHub issue form in your browser with version numbers filled in (Slash Command, the system and your agents). GitHub receives those numbers in the page address when it opens; the issue is posted only when you submit it. Two actions use the network only when you press them: **Refresh Antigravity Models** in Settings runs `agy models` on your Mac (signed in as you; no prompt is sent), and **Check for Updates…** makes a single plain GET request to GitHub's public latest-release endpoint (`api.github.com/repos/yohangwak/slash-command/releases/latest`) with no cookies or user data and opens the release page only if you choose to.
 
 ## Documentation
 

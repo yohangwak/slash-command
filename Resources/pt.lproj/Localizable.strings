@@ -234,7 +234,7 @@
 "Revert" = "Reverter";
 "Right after a reply, Claude Code asks again before changing the model or effort (it re-reads the conversation). Slash Command presses Enter only when that prompt asks about the value you chose." = "Logo após uma resposta, o Claude Code pergunta de novo antes de alterar o modelo ou o effort (ele relê a conversa). O Slash Command pressiona Enter somente quando essa pergunta se refere ao valor que você escolheu.";
 "Right after switching Orca tabs, wait 2.5 seconds before pressing a shortcut; the visible tab is read from Orca’s delayed state file." = "Após trocar de aba no Orca, espere 2,5 segundos antes de usar um atalho; a aba visível é lida do arquivo de estado do Orca, que é atualizado com atraso.";
-"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself." = "Executa agy models neste computador e coloca seus modelos no menu do Antigravity. Esse comando consulta o próprio serviço com a sua conta conectada; nenhum prompt é enviado. O Slash Command não abre nenhuma conexão por conta própria.";
+"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent." = "Executa agy models neste computador e coloca seus modelos no menu do Antigravity. Esse comando consulta o próprio serviço com a sua conta conectada; nenhum prompt é enviado.";
 "Save" = "Salvar";
 "Saved" = "Salvo";
 "Settings…" = "Ajustes…";
@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "Usada para ler a tela do Ghostty, identificar qual aba do Orca está visível, alternar chats do T3 Code e verificar se a transmissão de entrada (Broadcast Input) do iTerm2 está desativada.";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "Funciona no Ghostty, Orca, T3 Code, iTerm2, WezTerm e kitty";
 "chat — switched through Accessibility, no keys" = "chat — alternado via Acessibilidade, sem teclas";
+"Check for Updates…" = "Verificar atualizações…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "Verifica no GitHub a versão mais recente publicada. Só é executado quando você pressiona este botão.";
+"Slash Command %@ is available." = "O Slash Command %@ está disponível.";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "Você está usando %@. Abra a página de lançamentos para baixar ou execute brew upgrade --cask slash-command.";
+"Open Release Page" = "Abrir página de lançamentos";
+"Later" = "Mais tarde";
+"Slash Command is up to date." = "O Slash Command está atualizado.";
+"Slash Command %@ is the newest version." = "O Slash Command %@ é a versão mais recente.";
+"Could not check for updates." = "Não foi possível verificar atualizações.";
+"Could not check for updates: %@" = "Não foi possível verificar atualizações: %@";
+"Could not read the latest release information." = "Não foi possível ler as informações da versão mais recente.";
+"GitHub returned HTTP %@." = "O GitHub retornou HTTP %@.";
+"OK" = "OK";

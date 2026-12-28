@@ -333,7 +333,7 @@ extension AntigravityDriver: AgentDriver {
     public static let agent: Agent = .antigravity
     public static let displayName = "Antigravity"
     public static var grammar: any AgentGrammar { AntigravityGrammar() }
-    public static let testedVersions = ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24"]
+    public static let testedVersions = ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24", "1.6.4"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -351,8 +351,15 @@ extension AntigravityDriver: AgentDriver {
             listing: ["agy", "models"],
             resolve: { preset, output, _ in
                 let rows = Launch.antigravityRows(listing: output)
-                var named = rows.filter { Launch.key($0.name) == Launch.key(preset.model) }
-                if named.isEmpty, Launch.key(preset.model) == "orchestrator",
+                let wantedKey = Launch.key(preset.model)
+                var named = rows.filter { Launch.key($0.name) == wantedKey }
+                if named.isEmpty, let alias = AgyScreen.renamedModelAliases[wantedKey] {
+                    let aliased = rows.filter { Launch.key($0.name) == alias }
+                    if Set(aliased.map { Launch.key($0.name) }).count == 1 {
+                        named = aliased
+                    }
+                }
+                if named.isEmpty, wantedKey == "orchestrator",
                    let defaultOrchestrator = rows.first(where: { $0.id == "gemini-pro-orchestrator" }) {
                     named = [defaultOrchestrator]
                 }
@@ -422,7 +429,7 @@ extension OpenCodeDriver: AgentDriver {
     public static let agent: Agent = .opencode
     public static let displayName = "OpenCode"
     public static var grammar: any AgentGrammar { OpenCodeGrammar() }
-    public static let testedVersions = ["1.18.35", "1.19.6", "2.0.25", "2.4.3", "2.4.4"]
+    public static let testedVersions = ["1.18.35", "1.19.6", "2.0.25", "2.4.3", "2.4.4", "2.5.1"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }

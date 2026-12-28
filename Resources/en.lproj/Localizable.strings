@@ -98,7 +98,7 @@
 /* Not switched: on Windows, Slash Command cannot tell which state folder OpenCode uses, so it cannot put back the default for new sessions. Set "keepDefaults": false in presets.json to switch OpenCode on Windows. — English comes from the sentence in code. */
 /* Not switched: this Orca chat has more than one model matching %@. — English comes from the sentence in code. */
 /* Preset %@: %@ cannot contain control characters or backslashes. — English comes from the sentence in code. */
-/* Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself. — English comes from the sentence in code. */
+/* Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. — English comes from the sentence in code. */
 /* The frontmost %@ terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
 /* The frontmost Ghostty terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
 /* The frontmost Orca terminal (%@) is not a supported agent session (Claude Code · Codex · Grok · Antigravity · OpenCode). — English comes from the sentence in code. */
@@ -133,3 +133,16 @@
 /* Discard Changes — English comes from the sentence in code. */
 /* Cancel — English comes from the sentence in code. */
 /* '%@' is not in the current %@ model list. Pick one from the menu. — English comes from the sentence in code. */
+/* Check for Updates… — English comes from the sentence in code. */
+/* Checks GitHub for the newest release tag. Only runs when you press this button. — English comes from the sentence in code. */
+/* Slash Command %@ is available. — English comes from the sentence in code. */
+/* You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command. — English comes from the sentence in code. */
+/* Open Release Page — English comes from the sentence in code. */
+/* Later — English comes from the sentence in code. */
+/* Slash Command is up to date. — English comes from the sentence in code. */
+/* Slash Command %@ is the newest version. — English comes from the sentence in code. */
+/* Could not check for updates. — English comes from the sentence in code. */
+/* Could not check for updates: %@ — English comes from the sentence in code. */
+/* Could not read the latest release information. — English comes from the sentence in code. */
+/* GitHub returned HTTP %@. — English comes from the sentence in code. */
+/* OK — English comes from the sentence in code. */

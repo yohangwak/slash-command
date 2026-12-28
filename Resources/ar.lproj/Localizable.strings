@@ -234,7 +234,7 @@
 "Revert" = "تراجع";
 "Right after a reply, Claude Code asks again before changing the model or effort (it re-reads the conversation). Slash Command presses Enter only when that prompt asks about the value you chose." = "بعد الرد مباشرة، يسأل Claude Code مرة أخرى قبل تغيير النموذج أو effort (يعيد قراءة المحادثة). يضغط Slash Command على Enter فقط عندما يسأل ذلك الطلب عن القيمة التي اخترتها.";
 "Right after switching Orca tabs, wait 2.5 seconds before pressing a shortcut; the visible tab is read from Orca’s delayed state file." = "بعد تبديل علامات تبويب Orca، انتظر 2.5 ثانية قبل الضغط على اختصار؛ تُقرأ علامة التبويب الظاهرة من ملف حالة Orca الذي يتأخر تحديثه.";
-"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent. Slash Command opens no connection itself." = "يشغّل agy models على هذا الكمبيوتر ويضع نماذجه في قائمة Antigravity. يسأل هذا الأمر خدمته الخاصة بحسابك المسجَّل؛ ولا يُرسَل أي موجّه. لا يفتح Slash Command بنفسه أي اتصال.";
+"Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent." = "يشغّل agy models على هذا الكمبيوتر ويضع نماذجه في قائمة Antigravity. يسأل هذا الأمر خدمته الخاصة بحسابك المسجَّل؛ ولا يُرسَل أي موجّه.";
 "Save" = "حفظ";
 "Saved" = "تم الحفظ";
 "Settings…" = "الإعدادات…";
@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "تُستخدم لقراءة شاشة Ghostty، ومعرفة علامة التبويب الظاهرة على الشاشة في Orca، وتبديل محادثات T3 Code، والتأكد من أن بثّ الإدخال (Broadcast Input) في iTerm2 متوقف.";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "يعمل في Ghostty وOrca وT3 Code وiTerm2 وWezTerm وkitty";
 "chat — switched through Accessibility, no keys" = "محادثة — تم التبديل عبر تسهيلات الاستخدام دون مفاتيح";
+"Check for Updates…" = "التحقق من التحديثات…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "يتحقق من أحدث إصدار على GitHub. يعمل فقط عند الضغط على هذا الزر.";
+"Slash Command %@ is available." = "يتوفر الإصدار %@ من Slash Command.";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "تستخدم حاليًا الإصدار %@. افتح صفحة الإصدارات لتنزيله، أو نفّذ brew upgrade --cask slash-command.";
+"Open Release Page" = "فتح صفحة الإصدارات";
+"Later" = "لاحقًا";
+"Slash Command is up to date." = "Slash Command محدّث بالفعل.";
+"Slash Command %@ is the newest version." = "الإصدار %@ من Slash Command هو الأحدث.";
+"Could not check for updates." = "تعذر التحقق من التحديثات.";
+"Could not check for updates: %@" = "تعذر التحقق من التحديثات: %@";
+"Could not read the latest release information." = "تعذر قراءة معلومات أحدث إصدار.";
+"GitHub returned HTTP %@." = "أرجع GitHub الرمز HTTP %@.";
+"OK" = "حسنًا";

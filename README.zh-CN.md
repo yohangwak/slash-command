@@ -83,7 +83,7 @@ Windows 版目前还没有代码签名,第一次打开时 SmartScreen 可能会�
 | `⌥⌘1` … `⌥⌘9` | 把最前面的智能体切换到对应预设的模型和 effort |
 | `⌥⌘=` / `⌥⌘-` | 保持模型不变,把 effort 调高或调低一级 |
 
-新模型会显示在智能体自己的界面上。当切换被拒绝、失败、等待你回答或带有警告时,屏幕底部会弹出一个小提示;如果希望每次切换后都看到智能体的回应(例如 `Opus 5.5 · high`),请在设置中打开 **每次切换后显示通知**(Windows 上,在托盘菜单 **打开预设文件** 打开的文件中写入 `"successNotice": true`)。快捷键只在受支持的终端位于最前面时才生效,因此在其他应用中,这些按键仍保持原有含义。你可以在设置中更改默认修饰键,或点击任意预设或 effort 快捷键徽章来自定义快捷键。
+新模型会显示在智能体自己的界面上。当切换被拒绝、失败、等待你回答或带有警告时,屏幕底部会弹出一个小提示;如果希望每次切换后都看到智能体的回应(例如 `Opus 5.6 · high`),请在设置中打开 **每次切换后显示通知**(Windows 上,在托盘菜单 **打开预设文件** 打开的文件中写入 `"successNotice": true`)。快捷键只在受支持的终端位于最前面时才生效,因此在其他应用中,这些按键仍保持原有含义。你可以在设置中更改默认修饰键,或点击任意预设或 effort 快捷键徽章来自定义快捷键。
 
 菜单栏图标会显示最前面会话中的智能体,以及每个预设对它会执行什么操作。
 
@@ -97,7 +97,7 @@ Windows 版目前还没有代码签名,第一次打开时 SmartScreen 可能会�
 {
   "version": 1,
   "slots": [
-    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.2-astra", "effort": "high" } },
+    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.3-astra", "effort": "high" } },
     { "claude": { "model": "sonnet", "effort": "high" }, "codex": { "model": "gpt-6.2-sol", "effort": "high" } },
     { "name": "通宵", "claude": { "model": "fable", "effort": "max" } }
   ]
@@ -155,7 +155,7 @@ Slash Command 通过读取屏幕来操作每个智能体自带的模型选择器
 
 ## 隐私
 
-Slash Command 不包含任何网络代码。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单，预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。设置中的 **刷新模型列表** 是唯一会启动联网操作的地方，而且只在你按下时：它在你的 Mac 上运行 `agy models`，由该命令用你已登录的账户询问其自身服务。不会发送任何提示，Slash Command 本身仍不打开任何连接。
+Slash Command 不会在启动或后台发起任何网络连接。它读取终端屏幕只是为了决定发送什么。它的日志(macOS 为 `~/Library/Logs/SlashCommand/slashcommand.log`,Windows 为 `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log`)会记录你按下的键、结果和耗时,但从不记录屏幕上的内容。设置或菜单中的“报告问题…”会在浏览器中打开 GitHub 议题表单,预先填好版本号(Slash Command、系统和你的智能体)。页面打开时这些版本号会随地址发送给 GitHub;只有提交后才会发布议题。只有在你主动点击时,以下两项操作才会联网:设置中的 **刷新 Antigravity 模型** 会在你的 Mac 上运行 `agy models`(使用你已登录的账户,不发送任何提示);**检查更新…** 会向 GitHub 公开的最新发布接口(`api.github.com/repos/yohangwak/slash-command/releases/latest`)发送一次不带 Cookie 或用户数据的普通 GET 请求,并且仅在你选择时打开发布页面。
 
 ## 文档
 

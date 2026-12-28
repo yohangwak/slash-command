@@ -83,7 +83,7 @@ No necesita permisos. La herramienta de línea de comandos `slashcommand.exe` es
 | `⌥⌘1` … `⌥⌘9` | Cambia el agente en primer plano al modelo y al effort de ese preajuste |
 | `⌥⌘=` / `⌥⌘-` | Mantiene el modelo y sube o baja el effort un nivel |
 
-El agente muestra el nuevo modelo en su propia pantalla. Un pequeño aviso en la parte inferior de la pantalla aparece cuando un cambio se rechaza, falla, espera tu respuesta o trae una advertencia; para verlo también después de cada cambio (lo que respondió el agente, por ejemplo `Opus 5.5 · high`), activa **Mostrar un aviso después de cada cambio** en Ajustes (en Windows, escribe `"successNotice": true` en el archivo que abre **Abrir archivo de preajustes** en el menú de la bandeja). Los atajos solo están activos mientras hay una terminal compatible en primer plano, así que las mismas teclas conservan su significado habitual en otras apps. Puedes cambiar las teclas modificadoras predeterminadas o hacer clic en cualquier insignia de atajo de preajuste o effort en Ajustes para grabar un atajo personalizado.
+El agente muestra el nuevo modelo en su propia pantalla. Un pequeño aviso en la parte inferior de la pantalla aparece cuando un cambio se rechaza, falla, espera tu respuesta o trae una advertencia; para verlo también después de cada cambio (lo que respondió el agente, por ejemplo `Opus 5.6 · high`), activa **Mostrar un aviso después de cada cambio** en Ajustes (en Windows, escribe `"successNotice": true` en el archivo que abre **Abrir archivo de preajustes** en el menú de la bandeja). Los atajos solo están activos mientras hay una terminal compatible en primer plano, así que las mismas teclas conservan su significado habitual en otras apps. Puedes cambiar las teclas modificadoras predeterminadas o hacer clic en cualquier insignia de atajo de preajuste o effort en Ajustes para grabar un atajo personalizado.
 
 El icono de la barra de menús muestra el agente de la sesión en primer plano y lo que haría cada preajuste con él.
 
@@ -97,7 +97,7 @@ Edita los preajustes en **Ajustes… → Preajustes**, o edita directamente `~/.
 {
   "version": 1,
   "slots": [
-    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.2-astra", "effort": "high" } },
+    { "claude": { "model": "opus",   "effort": "high" }, "codex": { "model": "gpt-6.3-astra", "effort": "high" } },
     { "claude": { "model": "sonnet", "effort": "high" }, "codex": { "model": "gpt-6.2-sol", "effort": "high" } },
     { "name": "Nocturno", "claude": { "model": "fable", "effort": "max" } }
   ]
@@ -155,7 +155,7 @@ Slash Command maneja el selector de modelos de cada agente leyendo la pantalla, 
 
 ## Privacidad
 
-Slash Command no tiene código de red. Lee la pantalla de la terminal solo para decidir qué enviar. Su registro (`~/Library/Logs/SlashCommand/slashcommand.log` en macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` en Windows) anota las teclas que pulsaste, el resultado y los tiempos. Nunca anota lo que había en la pantalla. Informar de un problema… (en Ajustes o en el menú) abre en tu navegador un formulario de incidencia de GitHub con los números de versión ya rellenados (Slash Command, el sistema y tus agentes). GitHub recibe esos números en la dirección de la página al abrirla; la incidencia solo se publica cuando envías el formulario. **Actualizar listas de modelos** en Ajustes es la única vez que inicia algo que se conecta, y solo cuando lo pulsas: ejecuta `agy models` en tu Mac, que consulta su propio servicio con la sesión que ya tienes. No se envía ningún prompt y Slash Command sigue sin abrir ninguna conexión por sí mismo.
+Slash Command no abre conexiones de red al iniciarse ni en segundo plano. Lee la pantalla de la terminal solo para decidir qué enviar. Su registro (`~/Library/Logs/SlashCommand/slashcommand.log` en macOS, `%LOCALAPPDATA%\SlashCommand\Logs\slashcommand.log` en Windows) anota las teclas que pulsaste, el resultado y los tiempos. Nunca anota lo que había en la pantalla. Informar de un problema… (en Ajustes o en el menú) abre en tu navegador un formulario de incidencia de GitHub con los números de versión ya rellenados (Slash Command, el sistema y tus agentes). GitHub recibe esos números en la dirección de la página al abrirla; la incidencia solo se publica cuando envías el formulario. Solo dos acciones usan la red cuando las pulsas: **Actualizar modelos de Antigravity** en Ajustes ejecuta `agy models` en tu Mac (con la sesión que ya tienes; no se envía ningún prompt) y **Buscar actualizaciones…** hace una única petición GET simple al punto público de última versión de GitHub (`api.github.com/repos/yohangwak/slash-command/releases/latest`) sin cookies ni datos de usuario, y solo abre la página de versiones si tú lo eliges.
 
 ## Documentación
 

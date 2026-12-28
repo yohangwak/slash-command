@@ -520,7 +520,14 @@ public enum T3CodeChat {
         if byKey.count == 1 { return .found(byKey[0].offset) }
         if byKey.count > 1 { return .ambiguous }
 
-        // 2b. OpenCode documented `<model> <provider>` format (docs/presets.md, e.g. `"GLM-5.3-Flash OpenCode Go"`,
+        // 2b. Antigravity 1.5 ↔ 1.6.4 Gemini label rename compatibility (`Gemini 4 Neon` ↔ `Gemini Neon`, etc.).
+        if agent == .antigravity, let alias = AgyScreen.renamedModelAliases[wantedKey] {
+            let aliased = candidates.filter { normalizedKey($0.element.displayName) == alias }
+            if aliased.count == 1 { return .found(aliased[0].offset) }
+            if aliased.count > 1 { return .ambiguous }
+        }
+
+        // 2c. OpenCode documented `<model> <provider>` format (docs/presets.md, e.g. `"GLM-5.3-Flash OpenCode Go"`,
         // `"DeepSeek V4.1 OpenRouter"`, `"Big Pickle OpenCode"`), matched against model + backend together so the same
         // saved preset works in both OpenCode TUI and T3 Code Chat UI.
         if agent == .opencode {
