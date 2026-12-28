@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var automation: [String: Permissions.Automation] = [:]
     private let permissionQueue = DispatchQueue(label: "slashcommand.automation-check")
     private var checkingAutomation = false
+    private var checkingUpdates = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.retireOldLogs()
@@ -690,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(item(loc("Settings…"), #selector(openSettings), key: ","))
         menu.addItem(item(loc("Show Log"), #selector(showLog)))
+        menu.addItem(item(loc("Check for Updates…"), #selector(checkForUpdates)))
         menu.addItem(item(loc("Report a Problem…"), #selector(reportProblem)))
         menu.addItem(.separator())
         menu.addItem(item(loc("Quit Slash Command"), #selector(quit), key: "q"))
@@ -804,6 +806,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings?.updateExternalConflicts(externalConflictActionIDs)
         settings?.present()
+    }
+
+    @objc private func checkForUpdates() {
+        guard !checkingUpdates else { return }
+        checkingUpdates = true
+        UpdateCheck.fetchLatest { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.checkingUpdates = false
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                switch status {
+                case .updateAvailable(let current, let latest):
+                    alert.messageText = loc("Slash Command %@ is available.", latest.version)
+                    alert.informativeText = loc("You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command.", current)
+                    alert.addButton(withTitle: loc("Open Release Page"))
+                    alert.addButton(withTitle: loc("Later"))
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        NSWorkspace.shared.open(latest.url)
+                    }
+                case .upToDate(let current):
+                    alert.messageText = loc("Slash Command is up to date.")
+                    alert.informativeText = loc("Slash Command %@ is the newest version.", current)
+                    alert.addButton(withTitle: loc("OK"))
+                    alert.runModal()
+                case .failed(let reason):
+                    alert.messageText = loc("Could not check for updates.")
+                    alert.informativeText = reason
+                    alert.addButton(withTitle: loc("OK"))
+                    alert.runModal()
+                }
+            }
+        }
     }
 
     @objc private func reportProblem() { ProblemReport.open() }

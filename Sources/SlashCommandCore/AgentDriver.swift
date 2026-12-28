@@ -333,7 +333,7 @@ extension AntigravityDriver: AgentDriver {
     public static let agent: Agent = .antigravity
     public static let displayName = "Antigravity"
     public static var grammar: any AgentGrammar { AntigravityGrammar() }
-    public static let testedVersions = ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24"]
+    public static let testedVersions = ["1.3.1", "1.3.3", "1.4.5", "1.5.20", "1.5.23", "1.5.24", "1.6.4"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }
@@ -422,7 +422,7 @@ extension OpenCodeDriver: AgentDriver {
     public static let agent: Agent = .opencode
     public static let displayName = "OpenCode"
     public static var grammar: any AgentGrammar { OpenCodeGrammar() }
-    public static let testedVersions = ["1.18.35", "1.19.6", "2.0.25", "2.4.3", "2.4.4"]
+    public static let testedVersions = ["1.18.35", "1.19.6", "2.0.25", "2.4.3", "2.4.4", "2.5.1"]
 
     public static func matches(commandLine: String) -> Bool {
         guard let first = commandLine.split(separator: " ").first else { return false }

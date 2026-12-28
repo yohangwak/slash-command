@@ -15,9 +15,9 @@ struct AgentCatalog {
     /// Claude Code's aliases first (each always means the newest model of that family, so they never go out of date), then the same models
     /// by full name, which stay on that version, then the previous Opus and Sonnet for a preset that should stay on them.
     static let claudeModels = ClaudeModels.aliases.map(\.alias) + ClaudeModels.aliases.map(\.model) + ["claude-opus-5-5", "claude-sonnet-5-5"]
-    /// Antigravity keeps no model list on disk; until Refresh Model Lists is pressed, these are shown (`agy models`, checked 2026-12-05).
+    /// Antigravity keeps no model list on disk; until Refresh Model Lists is pressed, these are shown (`agy models`, checked 2026-12-28).
     /// A model that is not in the menu can still be typed in. The first entry is what Add Agent puts in.
-    static let antigravityModels = ["Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"]
+    static let antigravityModels = ["Gemini Neon", "Gemini Carbon", "Gemini Helium", "Gemini Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"]
 
     /// The codex and grok lists are read from what those tools keep on disk (empty if there is none); Antigravity from the saved refresh.
     static func load() -> AgentCatalog {
@@ -198,6 +198,11 @@ final class SettingsModel: ObservableObject {
     @Published var launchAtLogin = false
     /// True while Report a Problem asks the agents for their versions (a second or two at most).
     @Published var preparingReport = false
+    /// True while Check for Updates asks GitHub for the latest release tag.
+    @Published var checkingUpdates = false
+    /// Outcome of the last manual Check for Updates, shown under Version in About.
+    @Published var updateStatus = ""
+    @Published var availableReleaseURL: URL?
 
     let store: ConfigStore
     let onSaved: () -> Void
@@ -551,6 +556,28 @@ extension SettingsModel {
         preparingReport = true
         ProblemReport.open { [weak self] in self?.preparingReport = false }
     }
+
+    func checkForUpdates() {
+        guard !checkingUpdates else { return }
+        checkingUpdates = true
+        updateStatus = ""
+        availableReleaseURL = nil
+        UpdateCheck.fetchLatest { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.checkingUpdates = false
+                switch status {
+                case .updateAvailable(_, let latest):
+                    self.updateStatus = loc("Slash Command %@ is available.", latest.version)
+                    self.availableReleaseURL = latest.url
+                case .upToDate(let current):
+                    self.updateStatus = loc("Slash Command %@ is the newest version.", current)
+                case .failed(let reason):
+                    self.updateStatus = loc("Could not check for updates: %@", reason)
+                }
+            }
+        }
+    }
 }
 
 extension Log {
@@ -806,7 +833,23 @@ struct SettingsView: View {
     private var about: some View {
         Section {
             LabeledContent(loc("Version")) {
-                Text(ProjectLinks.appVersion).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack(spacing: 8) {
+                    Text(ProjectLinks.appVersion).foregroundStyle(.secondary).textSelection(.enabled)
+                    Button(model.checkingUpdates ? loc("Checking…") : loc("Check for Updates…")) { model.checkForUpdates() }
+                        .disabled(model.checkingUpdates)
+                        .help(loc("Checks GitHub for the newest release tag. Only runs when you press this button."))
+                }
+            }
+            if !model.updateStatus.isEmpty {
+                HStack(spacing: 8) {
+                    Text(model.updateStatus).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let releaseURL = model.availableReleaseURL {
+                        Spacer(minLength: 4)
+                        Button(loc("Open Release Page")) { NSWorkspace.shared.open(releaseURL) }
+                            .controlSize(.small)
+                    }
+                }
             }
             HStack(spacing: 8) {
                 Button(model.preparingReport ? loc("Preparing…") : loc("Report a Problem…")) { model.reportProblem() }

@@ -12,7 +12,7 @@ Text and keys are written to the terminal as bytes (Ghostty `perform action "tex
 
 ## Claude Code and Codex
 
-- **Claude Code:** move the cursor to the model row, set the effort line (`● High effort ←/→`) to the target level, confirm with `s`. The answer (`Set model to Opus 5.5 for this session only with high effort`) goes into the notice.
+- **Claude Code:** move the cursor to the model row, set the effort line (`● High effort ←/→`) to the target level, confirm with `s`. The answer (`Set model to Opus 5.6 for this session only with high effort`) goes into the notice.
 - **Codex:** choose the model with a number key and the effort with the cursor. Choosing the effort with a number key would save it as the default. `max` and `ultra` are found under "More reasoning…".
 - **Your draft:** Claude Code stashes it with `Ctrl+S` and brings it back itself. For Codex the app moves a one-line draft to the kill buffer and yanks it back.
 

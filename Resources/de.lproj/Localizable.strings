@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "Dient dazu, den Ghostty-Bildschirm zu lesen, den sichtbaren Orca-Tab zu erkennen, T3 Code-Chats umzuschalten und zu prüfen, dass die Eingabeübertragung (Broadcast Input) in iTerm2 aus ist.";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "Funktioniert in Ghostty, Orca, T3 Code, iTerm2, WezTerm und kitty";
 "chat — switched through Accessibility, no keys" = "Chat — über Bedienungshilfen umgeschaltet, keine Tasten";
+"Check for Updates…" = "Nach Updates suchen…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "Prüft auf GitHub nach der neuesten Version. Wird nur ausgeführt, wenn Sie diese Schaltfläche drücken.";
+"Slash Command %@ is available." = "Slash Command %@ ist verfügbar.";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "Sie verwenden derzeit %@. Öffnen Sie die Release-Seite zum Herunterladen oder führen Sie brew upgrade --cask slash-command aus.";
+"Open Release Page" = "Release-Seite öffnen";
+"Later" = "Später";
+"Slash Command is up to date." = "Slash Command ist auf dem neuesten Stand.";
+"Slash Command %@ is the newest version." = "Slash Command %@ ist die neueste Version.";
+"Could not check for updates." = "Nach Updates konnte nicht gesucht werden.";
+"Could not check for updates: %@" = "Nach Updates konnte nicht gesucht werden: %@";
+"Could not read the latest release information." = "Die Informationen zur neuesten Version konnten nicht gelesen werden.";
+"GitHub returned HTTP %@." = "GitHub hat HTTP %@ zurückgegeben.";
+"OK" = "OK";

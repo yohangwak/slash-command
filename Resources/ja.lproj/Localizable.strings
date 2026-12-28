@@ -444,3 +444,16 @@
 "Used to read the Ghostty screen, to see which Orca tab is on screen, to switch T3 Code chats, and to check that iTerm2 Broadcast Input is off." = "Ghostty の画面を読み取り、Orca で表示中のタブを特定し、T3 Code のチャットを切り替え、iTerm2 の入力ブロードキャスト(Broadcast Input)がオフであることを確認するために使います。";
 "Works in Ghostty, Orca, T3 Code, iTerm2, WezTerm and kitty" = "Ghostty・Orca・T3 Code・iTerm2・WezTerm・kittyで動作します";
 "chat — switched through Accessibility, no keys" = "チャット — アクセシビリティで切り替え、キー送信なし";
+"Check for Updates…" = "アップデートを確認…";
+"Checks GitHub for the newest release tag. Only runs when you press this button." = "GitHub で最新のリリースを確認します。このボタンを押したときだけ実行されます。";
+"Slash Command %@ is available." = "Slash Command %@ が利用可能です。";
+"You are currently using %@. Open the release page to download it, or run brew upgrade --cask slash-command." = "現在は %@ を使用しています。リリースページからダウンロードするか、brew upgrade --cask slash-command を実行してください。";
+"Open Release Page" = "リリースページを開く";
+"Later" = "あとで";
+"Slash Command is up to date." = "Slash Command は最新です。";
+"Slash Command %@ is the newest version." = "Slash Command %@ は最新バージョンです。";
+"Could not check for updates." = "アップデートを確認できませんでした。";
+"Could not check for updates: %@" = "アップデートを確認できませんでした: %@";
+"Could not read the latest release information." = "最新のリリース情報を読み取れませんでした。";
+"GitHub returned HTTP %@." = "GitHub から HTTP %@ が返されました。";
+"OK" = "OK";

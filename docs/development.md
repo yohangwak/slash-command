@@ -159,9 +159,10 @@ Confirm the release is a draft with `Slash-Command.dmg`, `Slash-Command.zip`, `S
 
 A manual Windows workflow run (`gh workflow run windows-release.yml`) keeps its output as a workflow artifact. For a manual build on a Windows PC, follow [Windows](#windows) using the same tagged source and attach the zip and checksum to the draft for that tag.
 
-Then update the Homebrew cask in [yohangwak/homebrew-tap](https://github.com/yohangwak/homebrew-tap): set `version` and the zip's `sha256` that `release.sh` printed in `Casks/slash-command.rb`, and check it before pushing:
+Then update the Homebrew cask in [yohangwak/homebrew-tap](https://github.com/yohangwak/homebrew-tap): set `version` and the zip's `sha256` that `release.sh` printed in `Casks/slash-command.rb`, and check it before pushing (on Homebrew 7+, trust the tap once first if `brew` flags it as untrusted):
 
 ```sh
+brew trust yohangwak/tap
 brew style yohangwak/tap
 brew audit --cask --online --strict yohangwak/tap/slash-command
 ```

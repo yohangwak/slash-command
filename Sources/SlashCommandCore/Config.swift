@@ -549,17 +549,17 @@ public struct SlashCommandConfig: Codable, Equatable, Sendable {
 
     public static let starter = SlashCommandConfig(slots: [
         Slot(claude: AgentPreset(model: "opus", effort: "high"),
-             codex: AgentPreset(model: "gpt-6.2-astra", effort: "high"),
+             codex: AgentPreset(model: "gpt-6.3-astra", effort: "high"),
              grok: AgentPreset(model: "grok-4.7", effort: "high"),
-             antigravity: AgentPreset(model: "Gemini 4 Neon", effort: "high")),
+             antigravity: AgentPreset(model: "Gemini Neon", effort: "high")),
         Slot(claude: AgentPreset(model: "sonnet", effort: "high"),
              codex: AgentPreset(model: "gpt-6.2-sol", effort: "high"),
              grok: AgentPreset(model: "grok-4.7", effort: "medium"),
-             antigravity: AgentPreset(model: "Gemini 4 Carbon", effort: "high")),
+             antigravity: AgentPreset(model: "Gemini Carbon", effort: "high")),
         Slot(claude: AgentPreset(model: "fable", effort: "high"),
              codex: nil,
              grok: AgentPreset(model: "grok-4.7", effort: "xhigh"),
-             antigravity: AgentPreset(model: "Gemini 4 Neon", effort: "xhigh")),
+             antigravity: AgentPreset(model: "Gemini Neon", effort: "xhigh")),
     ])
 }
 
