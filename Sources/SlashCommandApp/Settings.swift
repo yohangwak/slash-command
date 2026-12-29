@@ -628,6 +628,11 @@ enum LoginItem {
     }
 }
 
+extension Color {
+    // System secondary text can fall below 4.5:1 on the light grouped form background.
+    static let settingsDetail = Color.primary.opacity(0.78)
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var permissions: PermissionsModel
@@ -660,7 +665,7 @@ struct SettingsView: View {
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
-                    Text(problem).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(problem).font(.callout).foregroundStyle(Color.settingsDetail).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button(loc("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([model.store.url]) }
@@ -672,7 +677,7 @@ struct SettingsView: View {
                 if let warningText = model.savedUnknownKeyWarning {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Text(warningText).font(.callout).foregroundStyle(.secondary)
+                        Text(warningText).font(.callout).foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Button(loc("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([model.store.url]) }
@@ -706,7 +711,7 @@ struct SettingsView: View {
                         .help(loc("Runs agy models on this computer and puts its models in the Antigravity menu. That command asks its own service, signed in as you; no prompt is sent."))
                 }
                 if !model.modelListStatus.isEmpty {
-                    Text(model.modelListStatus).font(.caption).foregroundStyle(.secondary)
+                    Text(model.modelListStatus).font(.caption).foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -715,6 +720,7 @@ struct SettingsView: View {
         } footer: {
             Text(loc("In a supported terminal, press %@ and a number, or click a shortcut badge to customize it. The preset goes to whichever agent is running in the frontmost session; a preset does nothing for agents it has no entry for.", model.symbols))
                 .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.settingsDetail)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -741,7 +747,7 @@ struct SettingsView: View {
                         .accessibilityLabel(Text(key.capitalized))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    Text(loc("+ number")).foregroundStyle(.secondary)
+                    Text(loc("+ number")).foregroundStyle(Color.settingsDetail)
                 }
             }
             Toggle(loc("Change effort with shortcuts"), isOn: Binding(
@@ -779,6 +785,7 @@ struct SettingsView: View {
         } footer: {
             Text(loc("The shortcuts are taken only while a supported terminal is in front. Other apps keep these keys. Click any shortcut badge to change it; press Esc to cancel or Delete to reset."))
                 .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.settingsDetail)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -807,7 +814,7 @@ struct SettingsView: View {
     private func described(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.caption).foregroundStyle(Color.settingsDetail).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -817,14 +824,14 @@ struct SettingsView: View {
             LabeledContent(loc("Presets file")) {
                 HStack(spacing: 8) {
                     Text((model.store.url.path as NSString).abbreviatingWithTildeInPath)
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .foregroundStyle(Color.settingsDetail).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Button(loc("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([model.store.url]) }
                 }
             }
             LabeledContent(loc("Log file")) {
                 HStack(spacing: 8) {
                     Text((Log.url.path as NSString).abbreviatingWithTildeInPath)
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .foregroundStyle(Color.settingsDetail).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Button(loc("Show in Finder")) { Log.reveal() }
                 }
             }
@@ -837,7 +844,7 @@ struct SettingsView: View {
         Section {
             LabeledContent(loc("Version")) {
                 HStack(spacing: 8) {
-                    Text(ProjectLinks.appVersion).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(ProjectLinks.appVersion).foregroundStyle(Color.settingsDetail).textSelection(.enabled)
                     Button(model.checkingUpdates ? loc("Checking…") : loc("Check for Updates…")) { model.checkForUpdates() }
                         .disabled(model.checkingUpdates)
                         .help(loc("Checks GitHub for the newest release tag. Only runs when you press this button."))
@@ -845,7 +852,7 @@ struct SettingsView: View {
             }
             if !model.updateStatus.isEmpty {
                 HStack(spacing: 8) {
-                    Text(model.updateStatus).font(.caption).foregroundStyle(.secondary)
+                    Text(model.updateStatus).font(.caption).foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                     if let releaseURL = model.availableReleaseURL {
                         Spacer(minLength: 4)
@@ -865,6 +872,7 @@ struct SettingsView: View {
         } footer: {
             Text(loc("Report a Problem opens a new issue on GitHub in your browser, with the versions of Slash Command, macOS and your agents filled in. GitHub receives those version numbers in the page address when it opens; the issue is posted only when you submit the form. Report a security problem privately instead (see SECURITY.md)."))
                 .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.settingsDetail)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -874,14 +882,16 @@ struct SettingsView: View {
         HStack(spacing: 10) {
             if !model.message.isEmpty, model.messageIsError || !model.isDirty {
                 Label {
-                    Text(model.message).foregroundStyle(model.messageIsError ? Color.primary : Color.secondary)
+                    Text(model.message).foregroundStyle(model.messageIsError ? Color.primary : Color.settingsDetail)
                 } icon: {
                     Image(systemName: model.messageIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(model.messageIsError ? Color.orange : Color.secondary)
                 }
-                .lineLimit(2)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(model.message)
             } else if model.isDirty {
-                Text(loc("Unsaved changes")).foregroundStyle(.secondary)
+                Text(loc("Unsaved changes")).foregroundStyle(Color.settingsDetail)
             }
             Spacer()
             Button(loc("Revert")) { model.reload() }.disabled(!model.isDirty)
@@ -938,13 +948,16 @@ private struct ShortcutRecorderButton: View {
             if isTakenByAnotherApp && !isRecording {
                 Text(loc("In use by another app"))
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             if isCustom && !isRecording {
                 Button(action: onReset) {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(loc("Reset to default shortcut"))
@@ -1043,10 +1056,10 @@ private struct PresetRow: View {
                     if !slot.name.trimmingCharacters(in: .whitespaces).isEmpty {
                         Text(slot.name).fontWeight(.medium).lineLimit(1)
                     }
-                    Text(summary).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Text(summary).foregroundStyle(Color.settingsDetail).lineLimit(1).truncationMode(.tail)
                         .help(showsAliasVersion
-                              ? loc("The version next to a Claude Code alias is the model it meant when this version of Slash Command was made. Claude Code itself moves to the newest model it knows.")
-                              : "")
+                              ? summary + "\n" + loc("The version next to a Claude Code alias is the model it meant when this version of Slash Command was made. Claude Code itself moves to the newest model it knows.")
+                              : summary)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -1075,11 +1088,22 @@ private struct AgentRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(agent.displayName).frame(width: 96, alignment: .leading)
-                TextField("", text: $preset.model, prompt: Text(loc("Model")))
-                    .textFieldStyle(.roundedBorder).labelsHidden()
-                    .accessibilityLabel(Text(loc("%@ model", agent.displayName)))
+                VStack(alignment: .leading, spacing: 0) {
+                    TextField("", text: $preset.model, prompt: Text(loc("Model")))
+                        .textFieldStyle(.roundedBorder).labelsHidden()
+                        .accessibilityLabel(Text(loc("%@ model", agent.displayName)))
+                    // Keep single-line editing and Return to save. Show the full ID only if it won't fit.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: preset.model).lineLimit(1).padding(.horizontal, 8)
+                            .hidden().frame(height: 0)
+                        Text(verbatim: preset.model).font(.caption).foregroundStyle(Color.settingsDetail)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled).padding(.top, 3)
+                    }
+                    .accessibilityHidden(true) // The text field already exposes the complete value.
+                }
                 if unlisted {
                     let unlistedText = agent == .antigravity
                         ? loc("'%@' is not in the current %@ model list. Pick one from the menu or press Refresh Antigravity Models.", preset.model, agent.displayName)
@@ -1093,6 +1117,8 @@ private struct AgentRow: View {
                     ForEach(models, id: \.self) { name in Button(AgentCatalog.menuLabel(agent: agent, model: name)) { preset.model = name } }
                 } label: {
                     Image(systemName: "chevron.down")
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .disabled(models.isEmpty)
@@ -1103,15 +1129,19 @@ private struct AgentRow: View {
                 }
                 .labelsHidden().frame(width: 104)
                 .accessibilityLabel(Text(loc("%@ effort", agent.displayName)))
-                Button(action: onRemove) { Image(systemName: "minus.circle") }
-                    .buttonStyle(.borderless)
-                    .help(loc("Remove %@ from this preset", agent.displayName))
-                    .accessibilityLabel(Text(loc("Remove %@ from this preset", agent.displayName)))
+                Button(action: onRemove) {
+                    Image(systemName: "minus.circle")
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(loc("Remove %@ from this preset", agent.displayName))
+                .accessibilityLabel(Text(loc("Remove %@ from this preset", agent.displayName)))
             }
             if let claudeAliasNote {
                 Text(claudeAliasNote)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .padding(.leading, 104)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1140,8 +1170,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         alert.messageText = loc("You have unsaved changes.")
         alert.informativeText = loc("Save your changes before closing Settings?")
         alert.addButton(withTitle: loc("Save"))
-        alert.addButton(withTitle: loc("Discard Changes"))
-        alert.addButton(withTitle: loc("Cancel"))
+        // AppKit can infer Command-D from the title. Never add a shortcut to discard edits.
+        alert.addButton(withTitle: loc("Don’t Save")).keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: loc("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.keyEquivalentModifierMask = []
         alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
             guard let self, let sender else { return }
             switch response {

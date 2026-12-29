@@ -203,6 +203,7 @@
 "Off" = "꺼짐";
 "On" = "켜짐";
 "Open System Settings…" = "시스템 설정 열기…";
+"Open System Settings for %@" = "%@ 시스템 설정 열기";
 "Open at login" = "로그인할 때 실행";
 "Open log folder" = "로그 폴더 열기";
 "Open presets file" = "프리셋 파일 열기";
@@ -404,7 +405,7 @@
 "Refresh Antigravity Models" = "Antigravity 모델 새로 고침";
 "You have unsaved changes." = "저장되지 않은 변경 사항이 있습니다.";
 "Save your changes before closing Settings?" = "설정을 닫기 전에 변경 사항을 저장할까요?";
-"Discard Changes" = "변경 취소";
+"Don’t Save" = "저장 안 함";
 "Cancel" = "취소";
 "'%@' is not in the current %@ model list. Pick one from the menu." = "'%1$@'은(는) 현재 %2$@ 모델 목록에 없습니다. 메뉴에서 골라 주세요.";
 

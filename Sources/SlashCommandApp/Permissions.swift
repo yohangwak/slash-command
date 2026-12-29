@@ -116,7 +116,7 @@ struct PermissionsSection: View {
                         .frame(width: 18)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(loc("All permissions are on"))
-                        Text(readySummary).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        Text(readySummary).font(.caption).foregroundStyle(Color.settingsDetail).lineLimit(1).truncationMode(.tail)
                     }
                     Spacer(minLength: 8)
                     Button(loc("Details")) { showDetails = true }
@@ -177,12 +177,13 @@ struct PermissionsSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title)
-                    Text(status).foregroundStyle(.secondary)
+                    Text(status).foregroundStyle(Color.settingsDetail)
                 }
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Color.settingsDetail).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button(loc("Open System Settings…"), action: action)
+                .accessibilityLabel(Text(loc("Open System Settings for %@", title)))
         }
     }
 }

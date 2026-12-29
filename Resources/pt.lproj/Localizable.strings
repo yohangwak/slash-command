@@ -203,6 +203,7 @@
 "Off" = "Desativado";
 "On" = "Ativado";
 "Open System Settings…" = "Abrir Ajustes do Sistema…";
+"Open System Settings for %@" = "Abrir Ajustes do Sistema para %@";
 "Open at login" = "Abrir ao iniciar sessão";
 "Open log folder" = "Abrir pasta de logs";
 "Open presets file" = "Abrir arquivo de predefinições";
@@ -404,7 +405,7 @@
 "Refresh Antigravity Models" = "Atualizar modelos do Antigravity";
 "You have unsaved changes." = "Há alterações não salvas.";
 "Save your changes before closing Settings?" = "Salvar as alterações antes de fechar os Ajustes?";
-"Discard Changes" = "Descartar alterações";
+"Don’t Save" = "Não salvar";
 "Cancel" = "Cancelar";
 "'%@' is not in the current %@ model list. Pick one from the menu." = "'%1$@' não está na lista atual de modelos de %2$@. Escolha um no menu.";
 
