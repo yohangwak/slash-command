@@ -183,7 +183,7 @@ struct PermissionsSection: View {
             }
             Spacer(minLength: 8)
             Button(loc("Open System Settings…"), action: action)
-                .accessibilityLabel(Text(verbatim: loc("Open System Settings…") + " — " + title))
+                .accessibilityLabel(Text(loc("Open System Settings for %@", title)))
         }
     }
 }

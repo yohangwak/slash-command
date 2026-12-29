@@ -203,6 +203,7 @@
 "Off" = "Desactivado";
 "On" = "Activado";
 "Open System Settings…" = "Abrir Configuración del Sistema…";
+"Open System Settings for %@" = "Abrir Configuración del Sistema para %@";
 "Open at login" = "Abrir al iniciar sesión";
 "Open log folder" = "Abrir carpeta de registros";
 "Open presets file" = "Abrir archivo de preajustes";

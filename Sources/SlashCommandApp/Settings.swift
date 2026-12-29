@@ -1097,11 +1097,12 @@ private struct AgentRow: View {
                     // Keep single-line editing and Return to save. Show the full ID only if it won't fit.
                     ViewThatFits(in: .horizontal) {
                         Text(verbatim: preset.model).lineLimit(1).padding(.horizontal, 8)
-                            .hidden().frame(height: 0).accessibilityHidden(true)
+                            .hidden().frame(height: 0)
                         Text(verbatim: preset.model).font(.caption).foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled).padding(.top, 3)
                     }
+                    .accessibilityHidden(true) // The text field already exposes the complete value.
                 }
                 if unlisted {
                     let unlistedText = agent == .antigravity
@@ -1169,8 +1170,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         alert.messageText = loc("You have unsaved changes.")
         alert.informativeText = loc("Save your changes before closing Settings?")
         alert.addButton(withTitle: loc("Save"))
-        alert.addButton(withTitle: loc("Don’t Save"))
-        alert.addButton(withTitle: loc("Cancel"))
+        // AppKit can infer Command-D from the title. Never add a shortcut to discard edits.
+        alert.addButton(withTitle: loc("Don’t Save")).keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: loc("Cancel"))
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.keyEquivalentModifierMask = []
         alert.beginSheetModal(for: sender) { [weak self, weak sender] response in
             guard let self, let sender else { return }
             switch response {

@@ -203,6 +203,7 @@
 "Off" = "꺼짐";
 "On" = "켜짐";
 "Open System Settings…" = "시스템 설정 열기…";
+"Open System Settings for %@" = "%@ 시스템 설정 열기";
 "Open at login" = "로그인할 때 실행";
 "Open log folder" = "로그 폴더 열기";
 "Open presets file" = "프리셋 파일 열기";

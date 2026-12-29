@@ -203,6 +203,7 @@
 "Off" = "إيقاف";
 "On" = "تشغيل";
 "Open System Settings…" = "فتح إعدادات النظام…";
+"Open System Settings for %@" = "فتح إعدادات النظام لـ %@";
 "Open at login" = "فتح عند تسجيل الدخول";
 "Open log folder" = "فتح مجلد السجلات";
 "Open presets file" = "فتح ملف الإعدادات المسبقة";

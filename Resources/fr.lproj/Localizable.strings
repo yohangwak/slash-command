@@ -203,6 +203,7 @@
 "Off" = "Désactivé";
 "On" = "Activé";
 "Open System Settings…" = "Ouvrir les Réglages Système…";
+"Open System Settings for %@" = "Ouvrir les Réglages Système pour %@";
 "Open at login" = "Ouvrir à la connexion";
 "Open log folder" = "Ouvrir le dossier des journaux";
 "Open presets file" = "Ouvrir le fichier des préréglages";

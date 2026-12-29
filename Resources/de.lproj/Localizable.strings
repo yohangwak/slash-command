@@ -203,6 +203,7 @@
 "Off" = "Aus";
 "On" = "Ein";
 "Open System Settings…" = "Systemeinstellungen öffnen …";
+"Open System Settings for %@" = "Systemeinstellungen für %@ öffnen";
 "Open at login" = "Bei Anmeldung öffnen";
 "Open log folder" = "Protokollordner öffnen";
 "Open presets file" = "Vorgabendatei öffnen";

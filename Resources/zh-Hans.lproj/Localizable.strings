@@ -203,6 +203,7 @@
 "Off" = "关";
 "On" = "开";
 "Open System Settings…" = "打开系统设置…";
+"Open System Settings for %@" = "打开%@的系统设置";
 "Open at login" = "登录时打开";
 "Open log folder" = "打开日志文件夹";
 "Open presets file" = "打开预设文件";

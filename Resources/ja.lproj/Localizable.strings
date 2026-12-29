@@ -203,6 +203,7 @@
 "Off" = "オフ";
 "On" = "オン";
 "Open System Settings…" = "システム設定を開く…";
+"Open System Settings for %@" = "%@のシステム設定を開く";
 "Open at login" = "ログイン時に開く";
 "Open log folder" = "ログフォルダーを開く";
 "Open presets file" = "プリセットファイルを開く";
