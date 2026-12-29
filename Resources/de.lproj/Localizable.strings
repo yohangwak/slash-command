@@ -404,7 +404,7 @@
 "Refresh Antigravity Models" = "Antigravity-Modelle aktualisieren";
 "You have unsaved changes." = "Es gibt ungesicherte Änderungen.";
 "Save your changes before closing Settings?" = "Änderungen vor dem Schließen der Einstellungen sichern?";
-"Discard Changes" = "Änderungen verwerfen";
+"Don’t Save" = "Nicht sichern";
 "Cancel" = "Abbrechen";
 "'%@' is not in the current %@ model list. Pick one from the menu." = "„%1$@“ steht nicht in der aktuellen %2$@-Modellliste. Wählen Sie eines aus dem Menü.";
 
