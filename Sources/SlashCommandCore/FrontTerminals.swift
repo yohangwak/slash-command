@@ -187,10 +187,12 @@ public enum TmuxFront {
         }
     }
 
-    /// `-L name` and `-S path` on the client command line (including clustered short flags like `-uL name` and attached forms like `-Lname`). nil if absent (default socket).
+    /// `-L name` and `-S path` on the client command line (including clustered short flags like `-uL name` and attached forms like `-Lname`).
+    /// Matches tmux's precedence: `-S` overrides `-L` regardless of flag order. nil if absent (default socket).
     static func socket(clientArguments arguments: [String]) -> String? {
         let valueFlags: Set<Character> = ["c", "f", "L", "S", "T"]
-        var found: String?
+        var socketPath: String?
+        var socketName: String?
         var index = 1
         while index < arguments.count {
             let argument = arguments[index]
@@ -212,7 +214,8 @@ public enum TmuxFront {
                     } else {
                         value = nil
                     }
-                    found = value.flatMap { $0.isEmpty ? nil : $0 }
+                    let nonEmpty = value.flatMap { $0.isEmpty ? nil : $0 }
+                    if flag == "S" { socketPath = nonEmpty } else { socketName = nonEmpty }
                     break
                 }
                 if valueFlags.contains(flag) {
@@ -223,7 +226,7 @@ public enum TmuxFront {
             }
             index += consumedNext ? 2 : 1
         }
-        return found
+        return socketPath ?? socketName
     }
 
     static func arguments(socket: String?) -> [String] {

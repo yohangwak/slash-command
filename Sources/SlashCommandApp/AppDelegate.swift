@@ -339,6 +339,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, note: { Log.write("\(action.label): \($0)") })
         guard asked else { return }
         Log.write("\(action.label): automation \(appName): allowed")
+        DispatchQueue.main.async {
+            guard self.busy, !self.awaitingConfirmation else { return }
+            self.progressShown = true
+            self.showNotice(Notice.progress(target: self.progressTarget))
+        }
         try AutomationConsent.requireFront(bundleID: bundleID, appName: appName)
     }
 

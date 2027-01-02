@@ -112,6 +112,8 @@ final class WhiteboxAudit2027JanTests: XCTestCase {
         XCTAssertEqual(TmuxFront.socket(clientArguments: ["tmux", "-uf", "/tmp/-L.conf", "-L", "two"]), "two")
         XCTAssertEqual(TmuxFront.socket(clientArguments: ["tmux", "-f/tmp/-L.conf", "-L", "two"]), "two")
         XCTAssertEqual(TmuxFront.socket(clientArguments: ["tmux", "-L", "first", "-L", "second", "attach"]), "second")
+        XCTAssertEqual(TmuxFront.socket(clientArguments: ["tmux", "-S", "/tmp/a", "-L", "b", "attach"]), "/tmp/a", "-S takes precedence over -L regardless of order")
+        XCTAssertEqual(TmuxFront.socket(clientArguments: ["tmux", "-L", "b", "-S", "/tmp/a", "attach"]), "/tmp/a")
         XCTAssertNil(TmuxFront.socket(clientArguments: ["tmux", "--", "-L", "ignored"]))
         XCTAssertNil(TmuxFront.socket(clientArguments: ["tmux", "-L", ""]))
         XCTAssertNil(TmuxFront.socket(clientArguments: ["tmux", "-uL"]))
@@ -291,6 +293,48 @@ final class WhiteboxAudit2027JanTests: XCTestCase {
         _ = try store.load()
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: presetsLink.path), "../dotfiles/presets.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("dotfiles/presets.json").path))
+
+        // Symlinked parent directory + relative `..` symlink (both dangling and existing targets) must follow the real parent, not fold lexically.
+        let realDotfiles = root.appendingPathComponent("real-dotfiles")
+        let realConfigDir = realDotfiles.appendingPathComponent("slashcommand")
+        try FileManager.default.createDirectory(at: realConfigDir, withIntermediateDirectories: true)
+        let linkedConfigDir = root.appendingPathComponent("home-config/slashcommand")
+        try FileManager.default.createDirectory(at: linkedConfigDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: linkedConfigDir.path, withDestinationPath: realConfigDir.path)
+
+        let parentRelLink = realConfigDir.appendingPathComponent("presets.json")
+        try FileManager.default.createSymbolicLink(atPath: parentRelLink.path, withDestinationPath: "../shared/presets.json")
+        let expectedRealTarget = realDotfiles.appendingPathComponent("shared/presets.json")
+        let wrongLexicalTarget = root.appendingPathComponent("home-config/shared/presets.json")
+
+        let linkedStore = ConfigStore(url: linkedConfigDir.appendingPathComponent("presets.json"))
+        _ = try linkedStore.load()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expectedRealTarget.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongLexicalTarget.path))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: parentRelLink.path), "../shared/presets.json")
+
+        // Saving again after the target exists keeps writing to the same real target.
+        var updated = try linkedStore.load()
+        updated.successNotice = true
+        try linkedStore.save(updated)
+        XCTAssertTrue(try ConfigStore(url: expectedRealTarget).load().successNotice)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongLexicalTarget.path))
+    }
+
+    func testLogFileConcurrentRotationKeepsLatestAndArchiveConsistent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("logrot-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("logs/app.log")
+        DispatchQueue.concurrentPerform(iterations: 4) { writer in
+            for i in 0..<25 {
+                LogFile.append("w\(writer)-line-\(i)-padding\n", to: url, limit: 200)
+            }
+        }
+        let current = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let archive = (try? String(contentsOf: url.appendingPathExtension("1"), encoding: .utf8)) ?? ""
+        let allLines = (current + archive).split(separator: "\n")
+        XCTAssertFalse(allLines.isEmpty)
+        XCTAssertTrue(allLines.allSatisfy { $0.hasPrefix("w") && $0.hasSuffix("-padding") }, "No interleaved/corrupted log lines")
     }
     #endif
 }

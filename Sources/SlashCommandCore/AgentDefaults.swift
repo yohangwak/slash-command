@@ -27,13 +27,22 @@ enum DefaultsFile {
 
     /// Resolves symlinks for atomic writes, including a dangling symlink whose destination file does not exist yet
     /// (`URL.resolvingSymlinksInPath()` returns the link itself when the target is absent, so atomic write would replace the link).
+    /// Resolves each symlink's containing directory before applying relative destinations (`..`) so symlinked config directories match OS resolution.
     static func writableTarget(for url: URL) -> URL {
+        if FileManager.default.fileExists(atPath: url.path) {
+            return url.resolvingSymlinksInPath()
+        }
         var current = url
         for _ in 0..<16 {
-            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: current.path) else {
+            let parent = current.deletingLastPathComponent().resolvingSymlinksInPath()
+            let candidate = parent.appendingPathComponent(current.lastPathComponent)
+            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: candidate.path) else {
+                return candidate
+            }
+            current = URL(fileURLWithPath: destination, relativeTo: parent).standardizedFileURL
+            if FileManager.default.fileExists(atPath: current.path) {
                 return current.resolvingSymlinksInPath()
             }
-            current = URL(fileURLWithPath: destination, relativeTo: current.deletingLastPathComponent()).standardizedFileURL
         }
         return current.resolvingSymlinksInPath()
     }

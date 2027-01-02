@@ -1,4 +1,6 @@
-#if canImport(Darwin)
+#if os(Windows)
+import WinSDK
+#elseif canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
@@ -9,17 +11,34 @@ import Foundation
 /// past `limit` bytes the current file is moved to `<name>.1` (the previous `.1` is discarded), and outside Windows the folder is 0700 and the file is 0600.
 /// A failure is ignored on purpose: a log problem must never stop the app.
 public enum LogFile {
+    #if os(Windows)
+    private static let windowsLock = NSLock()
+    #endif
+
     public static func append(_ line: String, to url: URL, limit: Int = 2_000_000) {
         let manager = FileManager.default
-        #if !os(Windows)
         let folder = url.deletingLastPathComponent()
+        #if !os(Windows)
         try? manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // A folder made by an earlier version keeps its old mode unless it is set here.
         if let mode = (try? manager.attributesOfItem(atPath: folder.path))?[.posixPermissions] as? NSNumber, mode.intValue != 0o700 {
             try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         }
+        // Serialize size check, rotation, and append across threads and processes (app + CLI `follow`) using an advisory lock on the log folder.
+        let lockFD = open(folder.path, O_RDONLY)
+        if lockFD >= 0 {
+            while flock(lockFD, LOCK_EX) < 0 && errno == EINTR {}
+        }
+        defer {
+            if lockFD >= 0 {
+                _ = flock(lockFD, LOCK_UN)
+                close(lockFD)
+            }
+        }
         #else
-        try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        windowsLock.lock()
+        defer { windowsLock.unlock() }
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
         #endif
         if let size = (try? manager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber, size.intValue > limit {
             let old = url.appendingPathExtension("1")
@@ -49,12 +68,23 @@ public enum LogFile {
             }
         }
         #else
-        if let handle = try? FileHandle(forWritingTo: url) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-        } else {
-            try? data.write(to: url)
+        // FILE_APPEND_DATA without FILE_WRITE_DATA makes every WriteFile atomically append at EOF across threads and processes.
+        let handle = url.path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(FILE_APPEND_DATA), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                        nil, DWORD(OPEN_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        if let handle, handle != INVALID_HANDLE_VALUE {
+            defer { CloseHandle(handle) }
+            data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                var written = 0
+                while written < raw.count {
+                    var count: DWORD = 0
+                    let chunk = DWORD(min(raw.count - written, Int(DWORD.max)))
+                    guard WriteFile(handle, base + written, chunk, &count, nil), count > 0 else { break }
+                    written += Int(count)
+                }
+            }
         }
         #endif
         #if !os(Windows)
