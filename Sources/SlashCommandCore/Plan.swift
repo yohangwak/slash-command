@@ -106,13 +106,15 @@ public enum Launch {
     public static func currentTerminal(environment: [String: String]) -> TerminalHost? {
         func value(_ name: String) -> String? { environment[name].flatMap { $0.isEmpty ? nil : $0 } }
         // TMUX = `<socket path>,<server pid>,<session>`.
-        if let tmux = value("TMUX"), let pane = value("TMUX_PANE"), let socket = tmux.split(separator: ",").first, socket.hasPrefix("/") {
+        if let tmux = value("TMUX"), let pane = value("TMUX_PANE"),
+           let socket = tmux.split(separator: ",", omittingEmptySubsequences: false).first, socket.hasPrefix("/") {
             return .tmux(socket: String(socket), pane: pane)
         }
         if let handle = value("ORCA_TERMINAL_HANDLE") { return .orca(handle: handle) }
         // ITERM_SESSION_ID = `w0t1p0:<session unique id>`.
-        if let session = value("ITERM_SESSION_ID"), let id = session.split(separator: ":").last, session.contains(":"), !id.isEmpty {
-            return .iterm(sessionID: String(id))
+        if let session = value("ITERM_SESSION_ID"), let colon = session.firstIndex(of: ":") {
+            let id = session[session.index(after: colon)...]
+            if !id.isEmpty { return .iterm(sessionID: String(id)) }
         }
         if let pane = value("WEZTERM_PANE") { return .wezterm(socket: value("WEZTERM_UNIX_SOCKET"), pane: pane) }
         if let window = value("KITTY_WINDOW_ID"), let socket = value("KITTY_LISTEN_ON") { return .kitty(socket: socket, window: window) }

@@ -332,12 +332,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func confirmAutomation(bundleID: String, appName: String, action: Action) throws {
         let asked = try AutomationConsent.ensure(bundleID: bundleID, appName: appName, willAsk: {
             DispatchQueue.main.async {
+                self.cancelProgress()
                 self.hud.show(loc("Allow Slash Command to control %@", appName),
                               detail: loc("macOS is asking for permission. Click Allow and the switch continues."), seconds: nil)
             }
         }, note: { Log.write("\(action.label): \($0)") })
         guard asked else { return }
         Log.write("\(action.label): automation \(appName): allowed")
+        DispatchQueue.main.async {
+            guard self.busy, !self.awaitingConfirmation else { return }
+            self.progressShown = true
+            self.showNotice(Notice.progress(target: self.progressTarget))
+        }
         try AutomationConsent.requireFront(bundleID: bundleID, appName: appName)
     }
 

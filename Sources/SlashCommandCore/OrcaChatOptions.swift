@@ -106,7 +106,7 @@ public enum OrcaChatOptions {
         }
         var selected: [String: String] = [:]
         for key in ["model", "effort"] {
-            guard let value = current[key] else { continue }
+            guard let value = current[key], !(value is NSNull) else { continue }
             guard let text = value as? String else { return nil }
             if !text.isEmpty { selected[key] = text }
         }

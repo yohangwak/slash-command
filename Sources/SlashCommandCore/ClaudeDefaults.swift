@@ -169,17 +169,25 @@ public struct ClaudeDefaults: Sendable {
         let pattern: String
         let parts = key.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         if parts.count == 1 {
-            pattern = "(?m)^(  \"\(NSRegularExpression.escapedPattern(for: key))\": \")[^\"]*(\")"
+            pattern = "(?m)^(  \"\(NSRegularExpression.escapedPattern(for: key))\": \")(?:[^\"\\\\]|\\\\.)*(\")"
         } else if parts.count >= 3, parts.first == "modelSettings", parts.last == "effortLevel" {
             let id = parts[1..<(parts.count - 1)].joined(separator: ".")
-            pattern = "(\"\(NSRegularExpression.escapedPattern(for: id))\": \\{\\s*\"effortLevel\": \")[^\"]*(\")"
+            pattern = "(\"\(NSRegularExpression.escapedPattern(for: id))\": \\{\\s*\"effortLevel\": \")(?:[^\"\\\\]|\\\\.)*(\")"
         } else {
             return nil
         }
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        guard let encodedValue = jsonStringContent(value),
+              let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         guard regex.numberOfMatches(in: text, range: range) == 1 else { return nil }
-        let template = "$1" + NSRegularExpression.escapedTemplate(for: value) + "$2"
+        let template = "$1" + NSRegularExpression.escapedTemplate(for: encodedValue) + "$2"
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+    }
+
+    private static func jsonStringContent(_ value: String) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]),
+              let array = String(data: data, encoding: .utf8),
+              array.count >= 4, array.hasPrefix("[\""), array.hasSuffix("\"]") else { return nil }
+        return String(array.dropFirst(2).dropLast(2))
     }
 }

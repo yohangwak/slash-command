@@ -186,15 +186,30 @@ public enum OrcaState {
     static func databaseURL() -> URL { databaseURL(in: supportDirectory) }
     #endif
 
-    private static func databaseURL(in supportDirectory: URL) -> URL {
+    static func databaseURL(in supportDirectory: URL) -> URL {
         var profile = "local-default"
         let index = supportDirectory.appendingPathComponent("orca-profile-index.json")
         if let data = try? Data(contentsOf: index),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let active = json["activeProfileId"] as? String, !active.isEmpty {
+           let active = json["activeProfileId"] as? String,
+           isSafeProfileID(active) {
             profile = active
         }
-        return supportDirectory.appendingPathComponent("profiles/\(profile)/profile-state.db")
+        return supportDirectory.appendingPathComponent("profiles").appendingPathComponent(profile).appendingPathComponent("profile-state.db")
+    }
+
+    static func isSafeProfileID(_ id: String) -> Bool {
+        !id.isEmpty && id != "." && id != ".."
+            && !id.contains("/") && !id.contains("\\") && !id.contains("\0")
+    }
+
+    /// Percent-encodes `?`, `#`, and `%` so SQLite's `file:<path>?mode=ro` URI parser treats them as literal path bytes.
+    static func sqliteReadOnlyURI(path: String) -> String {
+        let escaped = path
+            .replacingOccurrences(of: "%", with: "%25")
+            .replacingOccurrences(of: "?", with: "%3F")
+            .replacingOccurrences(of: "#", with: "%23")
+        return "file:\(escaped)?mode=ro"
     }
 
     /// Refusal when Orca's state database does not authoritatively record the visible tab (Orca 1.4.255+ splits
@@ -247,7 +262,7 @@ public enum OrcaState {
             #if os(Windows)
             return WindowsOrcaState.query(database: database.path, sql: sql)
             #else
-            return Proc.run("/usr/bin/sqlite3", ["-readonly", "file:\(database.path)?mode=ro", sql], timeout: 5)
+            return Proc.run("/usr/bin/sqlite3", ["-readonly", sqliteReadOnlyURI(path: database.path), sql], timeout: 5)
             #endif
         }
     }

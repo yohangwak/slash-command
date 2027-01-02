@@ -25,9 +25,31 @@ enum DefaultsFile {
         case failed(String)
     }
 
+    /// Resolves symlinks for atomic writes, including a dangling symlink whose destination file does not exist yet
+    /// (`URL.resolvingSymlinksInPath()` returns the link itself when the target is absent, so atomic write would replace the link).
+    /// Resolves each symlink's containing directory before applying relative destinations (`..`) so symlinked config directories match OS resolution.
+    static func writableTarget(for url: URL) -> URL {
+        if FileManager.default.fileExists(atPath: url.path) {
+            return url.resolvingSymlinksInPath()
+        }
+        var current = url
+        for _ in 0..<16 {
+            let parent = current.deletingLastPathComponent().resolvingSymlinksInPath()
+            let candidate = parent.appendingPathComponent(current.lastPathComponent)
+            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: candidate.path) else {
+                return candidate
+            }
+            current = URL(fileURLWithPath: destination, relativeTo: parent).standardizedFileURL
+            if FileManager.default.fileExists(atPath: current.path) {
+                return current.resolvingSymlinksInPath()
+            }
+        }
+        return current.resolvingSymlinksInPath()
+    }
+
     /// Atomic replacement must replace the linked file, not the link, and keep its permissions.
     static func write(_ data: Data, to url: URL) throws {
-        let target = url.resolvingSymlinksInPath()
+        let target = writableTarget(for: url)
         let permissions = FileManager.default.fileExists(atPath: target.path)
             ? try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] : nil
         try data.write(to: target, options: .atomic)

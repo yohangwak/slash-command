@@ -603,15 +603,16 @@ public struct ConfigStore: Sendable {
         guard config.slots.count <= SlashCommandConfig.maxSlots else {
             throw SlashCommandError(loc("At most %@ presets are allowed (there are %@): %@", SlashCommandConfig.maxSlots, config.slots.count, url.path), reason: .presetInvalid)
         }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+        // If the preset file is a link (tools that manage config files in one place), write to the file the link points to
+        // (including when the target does not exist yet) — writing in place of the link would turn it into a regular file.
+        let target = DefaultsFile.writableTarget(for: url)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         var data = try encoder.encode(config)
         data.append(0x0A)
-        // If the preset file is a link (tools that manage config files in one place), write to the file the link points to —
-        // writing in place of the link would turn the link into a regular file because of the "replace with a new file" step.
-        try data.write(to: url.resolvingSymlinksInPath(), options: .atomic)
+        try data.write(to: target, options: .atomic)
     }
 }
 
