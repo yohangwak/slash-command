@@ -181,26 +181,49 @@ public enum TmuxFront {
 
     static func clients(listOutput: String) -> [Client] {
         listOutput.split(separator: "\n").compactMap { line in
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            let fields = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
             guard fields.count == 4, let pid = Int32(fields[0]), fields[1].hasPrefix("%") else { return nil }
             return Client(pid: pid, pane: fields[1], paneTTY: fields[2], name: fields[3])
         }
     }
 
-    /// `-L name` and `-S path` on the client command line (also when written together like `-Lname`). nil if absent (default socket).
+    /// `-L name` and `-S path` on the client command line (including clustered short flags like `-uL name` and attached forms like `-Lname`). nil if absent (default socket).
     static func socket(clientArguments arguments: [String]) -> String? {
+        let valueFlags: Set<Character> = ["c", "f", "L", "S", "T"]
+        var found: String?
         var index = 1
         while index < arguments.count {
             let argument = arguments[index]
-            for flag in ["-L", "-S"] where argument.hasPrefix(flag) {
-                if argument.count > 2 { return String(argument.dropFirst(2)) }
-                return index + 1 < arguments.count ? arguments[index + 1] : nil
-            }
+            if argument == "--" { break }
             // After the options end and the command (`new`, `attach` …) starts, a later `-L` does not belong to tmux.
-            if !argument.hasPrefix("-") { break }
-            index += ["-c", "-f", "-T"].contains(argument) ? 2 : 1
+            guard argument.hasPrefix("-"), argument.count > 1 else { break }
+            var cursor = argument.index(after: argument.startIndex)
+            var consumedNext = false
+            while cursor < argument.endIndex {
+                let flag = argument[cursor]
+                let next = argument.index(after: cursor)
+                if flag == "L" || flag == "S" {
+                    let value: String?
+                    if next < argument.endIndex {
+                        value = String(argument[next...])
+                    } else if index + 1 < arguments.count {
+                        consumedNext = true
+                        value = arguments[index + 1]
+                    } else {
+                        value = nil
+                    }
+                    found = value.flatMap { $0.isEmpty ? nil : $0 }
+                    break
+                }
+                if valueFlags.contains(flag) {
+                    if next == argument.endIndex { consumedNext = true }
+                    break
+                }
+                cursor = next
+            }
+            index += consumedNext ? 2 : 1
         }
-        return nil
+        return found
     }
 
     static func arguments(socket: String?) -> [String] {

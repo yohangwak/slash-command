@@ -1,3 +1,8 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import Foundation
 
 /// The one place that appends a line to a log file. The app, the Windows tray app and the CLI all write through it, so they follow the same rules:
@@ -22,17 +27,36 @@ public enum LogFile {
             try? manager.moveItem(at: url, to: old)
         }
         let data = Data(line.utf8)
+        #if !os(Windows)
+        // O_CREAT | O_APPEND avoids the race between opening an existing file and truncating via createFile when
+        // multiple processes (app + CLI `follow`) write or rotate concurrently.
+        let fd = open(url.path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+        if fd >= 0 {
+            defer { close(fd) }
+            data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                var written = 0
+                while written < raw.count {
+                    let count = write(fd, base + written, raw.count - written)
+                    if count > 0 {
+                        written += count
+                    } else if count < 0 && errno == EINTR {
+                        continue
+                    } else {
+                        break
+                    }
+                }
+            }
+        }
+        #else
         if let handle = try? FileHandle(forWritingTo: url) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()
             try? handle.write(contentsOf: data)
         } else {
-            #if !os(Windows)
-            _ = manager.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600])
-            #else
             try? data.write(to: url)
-            #endif
         }
+        #endif
         #if !os(Windows)
         // The current file and the rotated one, which an earlier version may have left readable by others.
         for file in [url, url.appendingPathExtension("1")] {

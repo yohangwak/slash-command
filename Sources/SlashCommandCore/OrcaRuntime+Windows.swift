@@ -58,11 +58,14 @@ extension OrcaRuntime {
         while Date() < deadline {
             let count = chunk.withUnsafeMutableBytes { pipeIO(pipe, buffer: $0.baseAddress!, count: $0.count, writing: false, deadline: deadline) }
             guard let count, count > 0 else { return .failure(.failed(loc("The Orca app did not respond"))) }
+            let previousEnd = pending.endIndex
             pending.append(contentsOf: chunk.prefix(count))
-            guard pending.count <= 16 * 1024 * 1024 else { return .failure(.failed(loc("Could not parse the Orca app's response"))) }
-            while let newline = pending.firstIndex(of: 0x0A) {
+            guard pending.count <= maxPendingBytes else { return .failure(.failed(loc("Could not parse the Orca app's response"))) }
+            var searchFrom = previousEnd
+            while let newline = pending[searchFrom...].firstIndex(of: 0x0A) {
                 let line = pending.subdata(in: pending.startIndex..<newline)
                 pending.removeSubrange(pending.startIndex...newline)
+                searchFrom = pending.startIndex
                 switch frame(line, expectingID: id, runtimeID: meta.runtimeID) {
                 case .skip: continue
                 case .done(let result):

@@ -115,8 +115,9 @@ public enum ModelLists {
         let file = File(lists: Dictionary(uniqueKeysWithValues: lists.map { ($0.key.rawValue, $0.value) }))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try encoder.encode(file).write(to: url, options: .atomic)
+        let target = DefaultsFile.writableTarget(for: url)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(file).write(to: target, options: .atomic)
         return lists
     }
 }

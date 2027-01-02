@@ -17,13 +17,21 @@ enum ProcessTable {
         /// (one stopped with Ctrl-Z or `tmux suspend-client` is different).
         var processGroup: Int32 = 0
         var foregroundGroup: Int32 = 0
-        var isForeground: Bool { processGroup != 0 && processGroup == foregroundGroup }
+        var isForeground: Bool { processGroup > 0 && processGroup == foregroundGroup }
         let arguments: [String]
         let environment: [String]
         /// Path of the file actually running (symlinks resolved). The first word of the command line can be just a name like `claude`.
         let executable: String
         /// When the process started (`startTime(of:)`), read with the rest. 0 when unknown.
         var started: UInt64 = 0
+    }
+
+    static func makeEntry(pid: Int32, info: proc_bsdinfo, arguments: [String], environment: [String], executable: String) -> Entry {
+        Entry(pid: pid, parent: Int32(bitPattern: info.pbi_ppid), hasTerminal: true, terminalDevice: info.e_tdev,
+              processGroup: Int32(bitPattern: info.pbi_pgid), foregroundGroup: Int32(bitPattern: info.e_tpgid),
+              arguments: arguments, environment: environment,
+              executable: executable,
+              started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
     }
 
     /// Processes that are attached to a terminal and readable, plus the parent relations of all processes.
@@ -34,14 +42,11 @@ enum ProcessTable {
             var info = proc_bsdinfo()
             let size = Int32(MemoryLayout<proc_bsdinfo>.size)
             guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { continue }
-            parents[pid] = Int32(info.pbi_ppid)
+            parents[pid] = Int32(bitPattern: info.pbi_ppid)
             // If e_tdev is NODEV (-1), the process has no terminal; it is not an agent session, so its command line is not read.
             guard info.e_tdev != UInt32.max, let (arguments, environment) = commandLine(of: pid) else { continue }
-            entries.append(Entry(pid: pid, parent: Int32(info.pbi_ppid), hasTerminal: true, terminalDevice: info.e_tdev,
-                                 processGroup: Int32(info.pbi_pgid), foregroundGroup: Int32(info.e_tpgid),
-                                 arguments: arguments, environment: environment,
-                                 executable: executablePath(of: pid),
-                                 started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec))
+            entries.append(makeEntry(pid: pid, info: info, arguments: arguments, environment: environment,
+                                     executable: executablePath(of: pid)))
         }
         return (entries, parents)
     }
@@ -80,10 +85,8 @@ enum ProcessTable {
               info.pbi_pgid == info.e_tpgid else { return false }
         guard let agent else { return true }
         guard let (arguments, environment) = commandLine(of: pid) else { return false }
-        let entry = Entry(pid: pid, parent: Int32(info.pbi_ppid), hasTerminal: true, terminalDevice: info.e_tdev,
-                          processGroup: Int32(bitPattern: info.pbi_pgid), foregroundGroup: Int32(bitPattern: info.e_tpgid),
-                          arguments: arguments, environment: environment,
-                          executable: executablePath(of: pid), started: actualStarted)
+        let entry = makeEntry(pid: pid, info: info, arguments: arguments, environment: environment,
+                              executable: executablePath(of: pid))
         return AgentProcesses.agent(of: entry) == agent
     }
 

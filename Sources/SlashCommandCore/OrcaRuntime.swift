@@ -111,6 +111,7 @@ public enum OrcaRuntime {
                 return .failure(sent == 0 ? .unavailable(loc("Could not write the request to the Orca app")) : .failed(loc("The connection dropped while writing the request to the Orca app")))
             }
             let written = payload.withUnsafeBytes { write(fd, $0.baseAddress! + sent, payload.count - sent) }
+            if written < 0 && errno == EINTR { continue }
             if written <= 0 {
                 // If not a single byte was written, nothing was delivered. If some was written, a request without a newline is not executed, but we do not assume that.
                 return .failure(sent == 0 ? .unavailable(loc("Could not write the request to the Orca app")) : .failed(loc("The connection dropped while writing the request to the Orca app")))
@@ -119,8 +120,12 @@ public enum OrcaRuntime {
         }
 
         return response(expectingID: id, runtimeID: meta.runtimeID, deadline: deadline) { buffer in
-            guard limitToRemaining(SO_RCVTIMEO) else { return 0 }
-            return read(fd, &buffer, buffer.count)
+            while limitToRemaining(SO_RCVTIMEO) {
+                let count = read(fd, &buffer, buffer.count)
+                if count < 0 && errno == EINTR { continue }
+                return count
+            }
+            return 0
         }
         #elseif os(Windows)
         return windowsCall(method, params, timeout: timeout)
@@ -136,7 +141,8 @@ public enum OrcaRuntime {
 
         init(seconds: TimeInterval, now: @escaping () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }) {
             self.now = now
-            end = now() &+ UInt64(max(0, seconds) * 1_000_000_000)
+            let clamped = seconds.isFinite ? min(max(0, seconds), 3600) : 0
+            end = now() &+ UInt64(clamped * 1_000_000_000)
         }
 
         /// Seconds left, or nil once the deadline has passed.
@@ -155,6 +161,9 @@ public enum OrcaRuntime {
         #endif
     }
 
+    /// Maximum buffered response bytes before aborting (matches Windows named-pipe transport).
+    static let maxPendingBytes = 16 * 1024 * 1024
+
     /// Reads response lines until the one answering `id`, skipping keepalives, and gives up when `deadline` passes even if
     /// keepalives keep arriving. `read` fills the buffer and returns the byte count (0 or less: closed, timed out or failed).
     static func response(expectingID id: String, runtimeID: String?, deadline: Deadline,
@@ -164,10 +173,16 @@ public enum OrcaRuntime {
         while deadline.remaining != nil {
             let count = read(&chunk)
             guard count > 0 else { break }
+            let previousEnd = pending.endIndex
             pending.append(contentsOf: chunk[0..<count])
-            while let newline = pending.firstIndex(of: 0x0A) {
+            guard pending.count <= maxPendingBytes else {
+                return .failure(.failed(loc("Could not parse the Orca app's response")))
+            }
+            var searchFrom = previousEnd
+            while let newline = pending[searchFrom...].firstIndex(of: 0x0A) {
                 let line = pending.subdata(in: pending.startIndex..<newline)
                 pending.removeSubrange(pending.startIndex...newline)
+                searchFrom = pending.startIndex
                 switch frame(line, expectingID: id, runtimeID: runtimeID) {
                 case .skip: continue
                 case .done(let result): return result

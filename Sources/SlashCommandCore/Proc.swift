@@ -152,7 +152,7 @@ public enum Proc {
     static func batchArguments(_ exe: String, _ args: [String]) -> [String]? {
         guard isBatchFile(exe), !exe.contains("\""), !exe.contains("%"), !exe.contains("!") else { return nil }
         let unsafe = CharacterSet(charactersIn: "&|<>^()@,;")
-        guard exe.unicodeScalars.allSatisfy({ !unsafe.contains($0) }) else { return nil }
+        guard exe.unicodeScalars.allSatisfy({ !unsafe.contains($0) && $0.value > 0x1F && $0.value != 0x7F }) else { return nil }
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.=:/\\")
         guard args.allSatisfy({ !$0.isEmpty && $0.unicodeScalars.allSatisfy(plain.contains) }) else { return nil }
         return ["/d", "/c", exe] + args
@@ -186,6 +186,7 @@ public enum Proc {
 
     /// GUI apps do not inherit the login shell's PATH, so look in the usual install locations directly.
     public static func locate(_ name: String, extra: [String] = []) -> String? {
+        guard !name.isEmpty else { return nil }
         #if os(Windows)
         var dirs = extra
         // Environment keys are case-insensitive on Windows; Foundation's dictionary is not.
@@ -217,8 +218,13 @@ public enum Proc {
             dirs.append(contentsOf: path.split(separator: ":").map(String.init))
         }
         for dir in dirs {
-            let candidate = "\(dir)/\(name)"
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+            let candidate = URL(fileURLWithPath: dir).appendingPathComponent(name).path
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory),
+               !isDirectory.boolValue,
+               FileManager.default.isExecutableFile(atPath: candidate) {
+                return candidate
+            }
         }
         return nil
         #endif
